@@ -202,7 +202,7 @@ async function destroyGroup(group) {
             <header>
                 <h1 class="text-2xl font-black text-surface-900 dark:text-white">إدارة التدريس والتسعير</h1>
                 <p class="text-sm text-surface-500 dark:text-surface-400 mt-1">
-                    الإدارة تنشئ الإسنادات والمجموعات وتحدد السعة والأسعار، والمدرس يحدد المواعيد وينشر الحصص والمحتوى والاختبارات.
+                    الإدارة تُسند المواد وتتحكم في عدد الطلاب بالمجموعة (السعة) والأسعار فقط، بينما ينشئ المعلم مجموعاته ويحدد مواعيدها وينشر المحتوى والاختبارات.
                 </p>
             </header>
 
@@ -218,7 +218,7 @@ async function destroyGroup(group) {
                     <button
                         v-for="item in [
                             { key: 'assignments', label: 'إسناد المواد وتسعير البرايفيت' },
-                            { key: 'groups', label: 'إنشاء مجموعة وتسعيرها' },
+                            { key: 'groups', label: 'التحكم في السعة والأسعار للمجموعات' },
                         ]"
                         :key="item.key"
                         type="button"
@@ -350,37 +350,32 @@ async function destroyGroup(group) {
                 </div>
 
                 <div v-else-if="managementTab === 'groups'" class="p-5 space-y-6">
-                    <form class="space-y-4" @submit.prevent="storeGroup">
-                        <div class="grid md:grid-cols-3 gap-3">
-                            <select v-model="groupForm.teaching_assignment_id" class="input" required>
-                                <option value="">اختر المعلم والمادة والصف</option>
-                                <option v-for="assignment in assignments.filter((item) => item.is_active)" :key="assignment.id" :value="assignment.id">
-                                    {{ assignment.teacher?.name }} — {{ assignment.subject?.name }} — {{ assignment.grade?.name }}
-                                </option>
-                            </select>
-                            <select v-model="groupForm.academic_term_id" class="input">
-                                <option value="">بدون فصل محدد</option>
-                                <option v-for="item in terms" :key="item.id" :value="item.id">{{ item.name }} {{ item.year_label }}</option>
-                            </select>
-                            <input v-model="groupForm.name" maxlength="100" class="input" placeholder="اسم المجموعة" required />
-                            <input v-model.number="groupForm.capacity" type="number" min="1" max="1000" class="input" placeholder="السعة (الافتراضي 5)" />
-                            <input v-model.number="groupForm.monthly_price_qar" type="number" min="0" max="1000000" step="0.01" class="input" placeholder="السعر الشهري ر.ق" required />
-                            <button type="submit" class="btn-primary" :disabled="groupForm.processing">إنشاء وتسعير المجموعة</button>
-                        </div>
-                        <p class="text-xs text-surface-500">السعة الافتراضية للمجموعة 5 طلاب، ويمكن للإدارة تعديلها لكل مجموعة.</p>
-                        <p v-if="Object.keys(groupForm.errors).length" class="text-xs text-red-500">{{ Object.values(groupForm.errors)[0] }}</p>
-                    </form>
+                    <div v-if="!groupEdit.id" class="rounded-xl border border-primary-500/20 bg-primary-500/5 p-4 text-xs text-surface-600 dark:text-surface-300 leading-relaxed">
+                        <strong>صلاحيات الإدارة للمجموعات:</strong> يتم إنشاء المجموعات من قِبل المعلم من تبويب «مجموعاتي»، وتتحكم الإدارة هنا في <strong>عدد الطلاب بالمجموعة (السعة) والأسعار</strong> فقط. اضغط «تعديل» بجانب أي مجموعة في الجدول أدناه لتحديث سعتها وسعرها.
+                    </div>
 
                     <form v-if="groupEdit.id" class="rounded-xl border border-primary-500/20 p-4 grid md:grid-cols-3 gap-3 items-end" @submit.prevent="updateGroup">
-                        <input v-model="groupEdit.name" maxlength="100" class="input" placeholder="اسم المجموعة" required />
-                        <input v-model.number="groupEdit.capacity" type="number" min="1" max="1000" class="input" placeholder="السعة" required />
-                        <input v-model.number="groupEdit.monthly_price_qar" type="number" min="0" max="1000000" step="0.01" class="input" placeholder="السعر الشهري ر.ق" required />
+                        <div>
+                            <label class="text-[11px] font-bold text-surface-500 block mb-1">اسم المجموعة</label>
+                            <input v-model="groupEdit.name" maxlength="100" class="input w-full" placeholder="اسم المجموعة" required />
+                        </div>
+                        <div>
+                            <label class="text-[11px] font-bold text-surface-500 block mb-1">عدد الطلاب بالمجموعة (السعة)</label>
+                            <input v-model.number="groupEdit.capacity" type="number" min="1" max="1000" class="input w-full" placeholder="السعة" required />
+                        </div>
+                        <div>
+                            <label class="text-[11px] font-bold text-surface-500 block mb-1">السعر الشهري (ر.ق)</label>
+                            <input v-model.number="groupEdit.monthly_price_qar" type="number" min="0" max="1000000" step="0.01" class="input w-full" placeholder="السعر الشهري ر.ق" required />
+                        </div>
                         <select v-model="groupEdit.academic_term_id" class="input">
                             <option value="">بدون فصل محدد</option>
                             <option v-for="item in terms" :key="item.id" :value="item.id">{{ item.name }} {{ item.year_label }}</option>
                         </select>
                         <label class="flex items-center gap-2 text-sm"><input v-model="groupEdit.is_active" type="checkbox" /> المجموعة مفعّلة</label>
-                        <button type="submit" class="btn-primary">حفظ تعديلات الإدارة</button>
+                        <div class="flex items-center gap-2">
+                            <button type="submit" class="btn-primary flex-1">حفظ السعة والسعر</button>
+                            <button type="button" class="btn-ghost btn-sm" @click="groupEdit.reset()">إلغاء</button>
+                        </div>
                     </form>
                 </div>
 

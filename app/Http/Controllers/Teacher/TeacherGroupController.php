@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Teacher;
 
 use App\Application\Scheduling\Services\TeacherPrivateSlotsForGroups;
+use App\Domain\Academic\Models\AcademicTerm;
 use App\Domain\Learning\Models\GroupMaterial;
 use App\Domain\Learning\Models\Worksheet;
 use App\Domain\Scheduling\Models\TeachingAssignment;
@@ -12,6 +13,7 @@ use App\Domain\Scheduling\Models\TeachingGroup;
 use App\Domain\User\Models\User;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -108,9 +110,24 @@ class TeacherGroupController extends Controller
                 ];
             });
 
+        $privateSlots = app(TeacherPrivateSlotsForGroups::class)->forTeacher($teacherId);
+
+        $regularGroups = $groups->filter(fn (array $g): bool => ! $g['is_private'])->values();
+        $privateGroups = $groups->filter(fn (array $g): bool => $g['is_private'])->values();
+
+        $formattedAssignments = $assignments->map(fn (TeachingAssignment $assignment): array => [
+            'id' => $assignment->id,
+            'subject' => $assignment->subject?->only(['id', 'name']),
+            'grade' => $assignment->gradeLevel?->only(['id', 'key', 'name', 'stage', 'track']),
+            'accepts_private' => (bool) $assignment->accepts_private,
+            'private_monthly_price' => (int) $assignment->private_monthly_price,
+        ])->values();
+
         return Inertia::render('Teacher/Groups', [
             'groups' => $groups,
-            'privateSlots' => app(TeacherPrivateSlotsForGroups::class)->forTeacher($teacherId),
+            'privateSlots' => $privateSlots,
+            'assignments' => $formattedAssignments,
+            'terms' => AcademicTerm::orderByDesc('starts_on')->get(['id', 'year_label', 'name']),
             'assignedGrades' => $assignedGrades,
             'assignedSubjects' => $assignedSubjects,
             'stats' => [
@@ -118,8 +135,63 @@ class TeacherGroupController extends Controller
                 'active_groups' => $groups->where('is_active', true)->count(),
                 'total_students' => $totalStudents,
                 'total_capacity' => (int) $groups->sum('capacity'),
+                // Dedicated group-only and private-only metrics for the dual stats strips
+                'regular_groups_total' => $regularGroups->count(),
+                'regular_groups_active' => $regularGroups->where('is_active', true)->count(),
+                'regular_groups_students' => (int) $regularGroups->sum('students_count'),
+                'regular_groups_capacity' => (int) $regularGroups->sum('capacity'),
+                'private_total' => $privateGroups->count() + $privateSlots->count(),
+                'private_active' => $privateGroups->where('is_active', true)->count() + $privateSlots->count(),
+                'private_students' => (int) $privateGroups->sum('students_count') + (int) $privateSlots->sum('students_count'),
+                'private_capacity' => (int) $privateGroups->sum('capacity') + (int) $privateSlots->sum('capacity'),
             ],
         ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'teaching_assignment_id' => ['required', 'integer', 'min:1', 'exists:teaching_assignments,id'],
+            'academic_term_id' => ['nullable', 'integer', 'min:1', 'exists:academic_terms,id'],
+            'name' => ['required', 'string', 'min:2', 'max:100'],
+            'type' => ['nullable', 'string', 'in:group,private'],
+            'timezone' => ['nullable', 'timezone'],
+        ], [
+            'teaching_assignment_id.required' => 'يرجى اختيار المادة والمرحلة والصف أولاً.',
+            'name.required' => 'يرجى كتابة اسم المجموعة.',
+            'name.min' => 'اسم المجموعة يجب أن يكون حرفين على الأقل.',
+        ]);
+
+        $assignment = TeachingAssignment::query()
+            ->where('teacher_id', Auth::id())
+            ->where('is_active', true)
+            ->findOrFail((int) $data['teaching_assignment_id']);
+
+        $isPrivate = ($data['type'] ?? 'group') === 'private';
+        $termId = ! empty($data['academic_term_id'])
+            ? (int) $data['academic_term_id']
+            : AcademicTerm::currentOrNext()?->id;
+
+        TeachingGroup::create([
+            'teaching_assignment_id' => $assignment->id,
+            'academic_term_id' => $termId,
+            'name' => trim($data['name']),
+            'capacity' => $isPrivate ? 1 : 5,
+            'is_private' => $isPrivate,
+            'monthly_price' => $isPrivate ? (int) ($assignment->private_monthly_price ?? 0) : 0,
+            'currency' => $assignment->currency ?? 'QAR',
+            'day_of_week' => 0,
+            'start_time' => '00:00',
+            'end_time' => '00:00',
+            'duration_minutes' => 0,
+            'timezone' => $data['timezone'] ?? 'Asia/Qatar',
+            'is_active' => true,
+            'created_by' => Auth::id(),
+        ]);
+
+        $label = $isPrivate ? 'البرايفت' : 'المجموعة';
+
+        return back()->with('success', "تم إنشاء {$label} «{$data['name']}» بنجاح. يمكنك الآن تحديد مواعيدها، وتتحكم الإدارة في السعة والأسعار.");
     }
 
     public function workspace(int $groupId): Response

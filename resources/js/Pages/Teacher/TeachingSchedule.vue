@@ -1,662 +1,1313 @@
 <script setup>
-import { ref, watch } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { ref, computed, watch } from 'vue';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
-import ScheduleModal from '@/Components/Teacher/ScheduleModal.vue';
 import { formatTime12 } from '@/lib/money';
 
 const props = defineProps({
     assignments: { type: Array, default: () => [] },
+    terms: { type: Array, default: () => [] },
 });
 
-const days = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
-const lessonDrafts = ref({});
-const scheduleDrafts = ref({});
-const freeSlotDrafts = ref({});
-const privateSlotDrafts = ref({});
-const selectedGroupForStudents = ref(null);
-const studentSearchQuery = ref('');
-const showScheduleModal = ref(false);
-const activeGroupForSchedule = ref(null);
+// ─── Constants (Days & Hours — NO DATES) ────────────────────────────────────
+const DAYS_ORDER = [
+    { value: 6, label: 'السبت' },
+    { value: 0, label: 'الأحد' },
+    { value: 1, label: 'الإثنين' },
+    { value: 2, label: 'الثلاثاء' },
+    { value: 3, label: 'الأربعاء' },
+    { value: 4, label: 'الخميس' },
+    { value: 5, label: 'الجمعة' },
+];
 
-function openScheduleModal(group) {
-    activeGroupForSchedule.value = group;
-    showScheduleModal.value = true;
-}
+const DAY_NAMES = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
-function autoScheduleAll(groupId) {
-    router.post(route('teacher.teaching-schedule.groups.auto-schedule', groupId), {}, {
-        preserveScroll: true,
-    });
-}
+const STAGE_LABELS = {
+    primary: 'ابتدائي',
+    preparatory: 'إعدادي',
+    secondary: 'ثانوي',
+};
 
-function openStudentsModal(group) {
-    selectedGroupForStudents.value = group;
-    studentSearchQuery.value = '';
-}
+const TRACK_LABELS = {
+    science: 'المسار العلمي',
+    arts: 'مسار الآداب والإنسانيات',
+    technology: 'المسار التكنولوجي',
+};
 
-function closeStudentsModal() {
-    selectedGroupForStudents.value = null;
-    studentSearchQuery.value = '';
-}
+// Hours 08:00 to 23:00 (each column is a 1-hour slot)
+const HOURS = Array.from({ length: 16 }, (_, idx) => {
+    const h = idx + 8;
+    const start = `${String(h).padStart(2, '0')}:00`;
+    const end = `${String(h + 1).padStart(2, '0')}:00`;
+    const hour12 = h % 12 === 0 ? 12 : h % 12;
+    const period = h < 12 ? 'ص' : 'م';
+    return {
+        hour: h,
+        start,
+        end,
+        shortLabel: `${hour12} ${period}`,
+    };
+});
 
-function localDateTimeValue(date = new Date()) {
-    const pad = (value) => String(value).padStart(2, '0');
+// ─── Active Mode: 'search' | 'create' | 'edit' ──────────────────────────────
+const activeMode = ref('search');
 
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-const minSlotDateTime = localDateTimeValue();
-
-const privateGroupDrafts = ref({});
-
-watch(() => props.assignments, (assignments) => {
-    assignments.flatMap((item) => item.groups || []).forEach((group) => {
-        lessonDrafts.value[group.id] ??= { title: '', description: '' };
-        scheduleDrafts.value[group.id] ??= { day_of_week: 0, start_time: '', end_time: '' };
-    });
-    assignments.forEach((assignment) => {
-        freeSlotDrafts.value[assignment.id] ??= { starts_at: '', ends_at: '' };
-        privateSlotDrafts.value[assignment.id] ??= { starts_at: '', ends_at: '' };
-        privateGroupDrafts.value[assignment.id] ??= { days: [6, 2], start_time: '18:00', duration_minutes: 60 };
-    });
-}, { immediate: true });
-
-function togglePrivateDay(assignmentId, dayVal) {
-    if (!privateGroupDrafts.value[assignmentId]) {
-        privateGroupDrafts.value[assignmentId] = { days: [6, 2], start_time: '18:00', duration_minutes: 60 };
+// ─── Normalized Assignment Helpers ──────────────────────────────────────────
+function extractBaseGrade(grade) {
+    if (!grade) return { key: '', name: '' };
+    const key = String(grade.key || '');
+    const name = String(grade.name || '');
+    const m = key.match(/^grade_(11|12)(?:_.+)?$/);
+    if (m) {
+        return {
+            key: `grade_${m[1]}`,
+            name: m[1] === '11' ? 'الصف الحادي عشر' : 'الصف الثاني عشر',
+        };
     }
-    const daysArr = privateGroupDrafts.value[assignmentId].days;
-    const idx = daysArr.indexOf(dayVal);
-    if (idx > -1) {
-        if (daysArr.length > 2) {
-            daysArr.splice(idx, 1);
+    if (grade.track) {
+        return {
+            key: key.replace(/_(science|arts|technology|literary)$/, ''),
+            name: name.split('—')[0].trim() || name,
+        };
+    }
+    return { key, name };
+}
+
+const normalizedAssignments = computed(() =>
+    props.assignments.map((a) => {
+        const gl = a.grade_level || {};
+        const base = extractBaseGrade(gl);
+        return {
+            ...a,
+            subject_id: a.subject_id ?? a.subject?.id,
+            subject_name: a.subject?.name ?? 'مادة',
+            stage_key: gl.stage ?? '',
+            stage_name: STAGE_LABELS[gl.stage] ?? gl.stage ?? '',
+            base_grade_key: base.key,
+            base_grade_name: base.name,
+            track_key: gl.track ?? '',
+            track_name: gl.track ? (TRACK_LABELS[gl.track] ?? gl.track) : '',
+        };
+    })
+);
+
+function buildFilterOptions(subjectId, stageKey, baseGradeKey) {
+    const subjectsMap = new Map();
+    for (const a of normalizedAssignments.value) {
+        if (a.subject_id && !subjectsMap.has(a.subject_id)) {
+            subjectsMap.set(a.subject_id, { id: a.subject_id, name: a.subject_name });
         }
+    }
+
+    const stagesMap = new Map();
+    const bySubj = subjectId
+        ? normalizedAssignments.value.filter((a) => Number(a.subject_id) === Number(subjectId))
+        : normalizedAssignments.value;
+    for (const a of bySubj) {
+        if (a.stage_key && !stagesMap.has(a.stage_key)) {
+            stagesMap.set(a.stage_key, { key: a.stage_key, name: a.stage_name });
+        }
+    }
+
+    const gradesMap = new Map();
+    const byStage = stageKey ? bySubj.filter((a) => a.stage_key === stageKey) : bySubj;
+    for (const a of byStage) {
+        if (a.base_grade_key && !gradesMap.has(a.base_grade_key)) {
+            gradesMap.set(a.base_grade_key, { key: a.base_grade_key, name: a.base_grade_name });
+        }
+    }
+
+    const tracksMap = new Map();
+    const byGrade = baseGradeKey ? byStage.filter((a) => a.base_grade_key === baseGradeKey) : byStage;
+    for (const a of byGrade) {
+        if (a.track_key && !tracksMap.has(a.track_key)) {
+            tracksMap.set(a.track_key, { key: a.track_key, name: a.track_name });
+        }
+    }
+
+    return {
+        subjects: Array.from(subjectsMap.values()),
+        stages: Array.from(stagesMap.values()),
+        grades: Array.from(gradesMap.values()),
+        tracks: Array.from(tracksMap.values()),
+    };
+}
+
+// ─── Unified Flat List of ALL Teacher Appointments (for Grid + Search + Edit) ───
+const allAppointments = computed(() => {
+    const items = [];
+
+    for (const assignment of normalizedAssignments.value) {
+        for (const group of assignment.groups || []) {
+            const isPrivate = Boolean(group.is_private || Number(group.capacity) === 1);
+            items.push({
+                uid: `group-${group.id}`,
+                entityType: 'group',
+                id: group.id,
+                type: isPrivate ? 'private' : 'group',
+                typeLabel: isPrivate ? 'برايفت' : 'مجموعة',
+                name: group.name,
+                assignmentId: assignment.id,
+                subjectId: assignment.subject_id,
+                subjectName: assignment.subject_name,
+                stageKey: assignment.stage_key,
+                stageName: assignment.stage_name,
+                baseGradeKey: assignment.base_grade_key,
+                baseGradeName: assignment.base_grade_name,
+                gradeName: assignment.grade_level?.name ?? assignment.base_grade_name,
+                trackKey: assignment.track_key,
+                trackName: assignment.track_name,
+                capacity: group.capacity,
+                studentsCount: group.students_count ?? group.active_bookings_count ?? 0,
+                students: group.students || [],
+                schedules: (group.schedules || []).map((s) => ({
+                    id: s.id,
+                    day_of_week: Number(s.day_of_week),
+                    start_time: String(s.start_time || '').slice(0, 5),
+                    end_time: String(s.end_time || '').slice(0, 5),
+                })),
+                raw: group,
+            });
+        }
+
+        for (const slot of assignment.private_slots || []) {
+            if (slot.status === 'cancelled') continue;
+            const isFree = Boolean(slot.is_free_intro);
+            items.push({
+                uid: `slot-${slot.id}`,
+                entityType: 'slot',
+                id: slot.id,
+                type: isFree ? 'free' : 'private',
+                typeLabel: isFree ? 'مجاني' : 'برايفت',
+                name: isFree ? `حصة مجانية — ${assignment.subject_name}` : `حصة برايفت — ${assignment.subject_name}`,
+                assignmentId: assignment.id,
+                subjectId: assignment.subject_id,
+                subjectName: assignment.subject_name,
+                stageKey: assignment.stage_key,
+                stageName: assignment.stage_name,
+                baseGradeKey: assignment.base_grade_key,
+                baseGradeName: assignment.base_grade_name,
+                gradeName: assignment.grade_level?.name ?? assignment.base_grade_name,
+                trackKey: assignment.track_key,
+                trackName: assignment.track_name,
+                status: slot.status,
+                studentName: slot.booking?.student?.name ?? null,
+                schedules: [
+                    {
+                        id: slot.id,
+                        day_of_week: Number(slot.day_of_week ?? 0),
+                        start_time: String(slot.start_time || '').slice(0, 5),
+                        end_time: String(slot.end_time || '').slice(0, 5),
+                    },
+                ],
+                raw: slot,
+            });
+        }
+    }
+
+    return items;
+});
+
+function formatSlotDayTime(slot) {
+    if (!slot || !slot.start_time) return '—';
+    const dayName = DAY_NAMES[Number(slot.day_of_week)] ?? '';
+    const start12 = formatTime12(slot.start_time);
+    const end12 = slot.end_time ? formatTime12(slot.end_time) : '';
+    return end12 ? `${dayName} · ${start12} إلى ${end12}` : `${dayName} · ${start12}`;
+}
+
+// ─── Weekly Occupancy Map (day-hour -> appointment) for Zero-Conflict Grid ──
+function getOccupiedCell(dayOfWeek, hourStart, hourEnd, ignoreUid = null) {
+    for (const appt of allAppointments.value) {
+        if (ignoreUid && appt.uid === ignoreUid) continue;
+        for (const s of appt.schedules) {
+            if (Number(s.day_of_week) !== Number(dayOfWeek)) continue;
+            if (!s.start_time || !s.end_time) continue;
+            if (s.start_time < hourEnd && s.end_time > hourStart) {
+                return appt;
+            }
+        }
+    }
+    return null;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MODE 1: SEARCH APPOINTMENTS (بحث موعد)
+// ═══════════════════════════════════════════════════════════════════════════
+const searchFilter = ref({
+    subject_id: '',
+    stage: '',
+    grade: '',
+    track: '',
+    type: '', // '' | 'group' | 'private' | 'free'
+});
+const appliedSearch = ref({ ...searchFilter.value });
+
+const searchOptions = computed(() =>
+    buildFilterOptions(searchFilter.value.subject_id, searchFilter.value.stage, searchFilter.value.grade)
+);
+
+const searchRequiresTrack = computed(() =>
+    searchFilter.value.stage === 'secondary' &&
+    (searchFilter.value.grade === 'grade_11' || searchFilter.value.grade === 'grade_12' || searchOptions.value.tracks.length > 0)
+);
+
+watch(() => searchFilter.value.subject_id, () => {
+    searchFilter.value.stage = '';
+    searchFilter.value.grade = '';
+    searchFilter.value.track = '';
+});
+watch(() => searchFilter.value.stage, () => {
+    searchFilter.value.grade = '';
+    searchFilter.value.track = '';
+});
+watch(() => searchFilter.value.grade, () => {
+    searchFilter.value.track = '';
+});
+
+function runSearch() {
+    appliedSearch.value = { ...searchFilter.value };
+}
+
+function resetSearch() {
+    searchFilter.value = { subject_id: '', stage: '', grade: '', track: '', type: '' };
+    appliedSearch.value = { ...searchFilter.value };
+}
+
+const filteredAppointments = computed(() => {
+    const f = appliedSearch.value;
+    return allAppointments.value.filter((appt) => {
+        if (f.subject_id && Number(appt.subjectId) !== Number(f.subject_id)) return false;
+        if (f.stage && appt.stageKey !== f.stage) return false;
+        if (f.grade && appt.baseGradeKey !== f.grade) return false;
+        if (f.track && appt.trackKey !== f.track) return false;
+        if (f.type && appt.type !== f.type) return false;
+        return true;
+    });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MODE 2: CREATE APPOINTMENT (إنشاء موعد)
+// ═══════════════════════════════════════════════════════════════════════════
+const createFilter = ref({
+    subject_id: '',
+    stage: '',
+    grade: '',
+    track: '',
+    type: '', // 'free' | 'private' | 'group'
+});
+
+const createOptions = computed(() =>
+    buildFilterOptions(createFilter.value.subject_id, createFilter.value.stage, createFilter.value.grade)
+);
+
+const createRequiresTrack = computed(() =>
+    createFilter.value.stage === 'secondary' &&
+    (createFilter.value.grade === 'grade_11' || createFilter.value.grade === 'grade_12' || createOptions.value.tracks.length > 0)
+);
+
+watch(() => createFilter.value.subject_id, () => {
+    createFilter.value.stage = '';
+    createFilter.value.grade = '';
+    createFilter.value.track = '';
+});
+watch(() => createFilter.value.stage, () => {
+    createFilter.value.grade = '';
+    createFilter.value.track = '';
+});
+watch(() => createFilter.value.grade, () => {
+    createFilter.value.track = '';
+});
+
+const matchedCreateAssignment = computed(() => {
+    const f = createFilter.value;
+    if (!f.subject_id || !f.stage || !f.grade) return null;
+    if (createRequiresTrack.value && !f.track) return null;
+
+    return (
+        normalizedAssignments.value.find(
+            (a) =>
+                Number(a.subject_id) === Number(f.subject_id) &&
+                a.stage_key === f.stage &&
+                a.base_grade_key === f.grade &&
+                (!createRequiresTrack.value || a.track_key === f.track)
+        ) ?? null
+    );
+});
+
+const canOpenCreateGrid = computed(() => Boolean(matchedCreateAssignment.value && createFilter.value.type));
+const createGridOpen = ref(false);
+const selectedCreateSlots = ref([]); // [{ key: '6-18:00', day_of_week: 6, start_time: '18:00', end_time: '19:00' }]
+const selectedTargetGroupId = ref('');
+const newPrivateName = ref('');
+const createSubmitting = ref(false);
+const createError = ref('');
+
+// Inline Quick Group Creation inside Create Mode (if teacher has no group yet or wants a new one)
+const showQuickGroupForm = ref(false);
+const quickGroupForm = useForm({
+    teaching_assignment_id: '',
+    name: '',
+    type: 'group',
+    academic_term_id: '',
+});
+
+const groupsForCreateAssignment = computed(() => {
+    if (!matchedCreateAssignment.value) return [];
+    const wantPrivate = createFilter.value.type === 'private';
+    return (matchedCreateAssignment.value.groups || []).filter(
+        (g) => Boolean(g.is_private || Number(g.capacity) === 1) === wantPrivate
+    );
+});
+
+watch(matchedCreateAssignment, () => {
+    selectedTargetGroupId.value = '';
+    showQuickGroupForm.value = false;
+});
+
+function startCreateFlow() {
+    createError.value = '';
+    if (!canOpenCreateGrid.value) {
+        createError.value = 'يرجى اختيار المادة والمرحلة والصف (والمسار إن وجد) ونوع الموعد أولاً.';
+        return;
+    }
+    createGridOpen.value = true;
+}
+
+function toggleCreateCell(dayValue, hourObj) {
+    createError.value = '';
+    if (getOccupiedCell(dayValue, hourObj.start, hourObj.end)) {
+        return; // Conflict prevented
+    }
+    const key = `${dayValue}-${hourObj.start}`;
+    const idx = selectedCreateSlots.value.findIndex((s) => s.key === key);
+    if (idx >= 0) {
+        selectedCreateSlots.value.splice(idx, 1);
     } else {
-        daysArr.push(dayVal);
+        selectedCreateSlots.value.push({
+            key,
+            day_of_week: dayValue,
+            start_time: hourObj.start,
+            end_time: hourObj.end,
+        });
     }
 }
 
-function publishPrivateGroup(assignmentId) {
-    const draft = privateGroupDrafts.value[assignmentId];
-    if (!draft || draft.days.length < 2 || !draft.start_time) {
-        alert('يرجى اختيار يومين للحصة الأسبوعية ووقت البدء.');
+function isCreateCellSelected(dayValue, hourObj) {
+    return selectedCreateSlots.value.some((s) => s.key === `${dayValue}-${hourObj.start}`);
+}
+
+function createQuickGroup() {
+    if (!matchedCreateAssignment.value || !quickGroupForm.name.trim()) return;
+    quickGroupForm.teaching_assignment_id = matchedCreateAssignment.value.id;
+    quickGroupForm.type = createFilter.value.type === 'private' ? 'private' : 'group';
+    quickGroupForm.post(route('teacher.groups.store'), {
+        preserveScroll: true,
+        onSuccess: () => {
+            quickGroupForm.reset('name');
+            showQuickGroupForm.value = false;
+        },
+    });
+}
+
+function confirmCreateSlots() {
+    createError.value = '';
+    if (!matchedCreateAssignment.value) {
+        createError.value = 'يرجى اختيار المادة والمرحلة والصف أولاً.';
+        return;
+    }
+    if (!selectedCreateSlots.value.length) {
+        createError.value = 'يرجى الضغط على المواعيد المتاحة (الخضراء) في الجدول أولاً.';
         return;
     }
 
-    router.post(
-        route('teacher.teaching-schedule.private-groups.store', assignmentId),
-        {
-            teaching_assignment_id: assignmentId,
-            days: draft.days,
-            start_time: draft.start_time,
-            duration_minutes: draft.duration_minutes || 60,
-            timezone: 'Asia/Qatar',
-        },
-        {
-            preserveScroll: true,
-            onSuccess: () => {
-                privateGroupDrafts.value[assignmentId] = { days: [6, 2], start_time: '18:00', duration_minutes: 60 };
-            },
+    const slotsPayload = selectedCreateSlots.value.map((s) => ({
+        day_of_week: s.day_of_week,
+        start_time: s.start_time,
+        end_time: s.end_time,
+    }));
+
+    const type = createFilter.value.type;
+
+    if (type === 'group') {
+        if (!selectedTargetGroupId.value) {
+            createError.value = 'يرجى اختيار المجموعة المحدد لها هذه المواعيد (أو أنشئ مجموعة جديدة بالزر أدناه).';
+            return;
         }
-    );
-}
+        createSubmitting.value = true;
+        router.post(
+            route('teacher.teaching-schedule.groups.schedules.sync', selectedTargetGroupId.value),
+            { slots: slotsPayload, replace: false },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    selectedCreateSlots.value = [];
+                },
+                onError: (errors) => {
+                    createError.value = Object.values(errors)[0] || 'تعذر حفظ المواعيد، تأكد من عدم وجود تعارض.';
+                },
+                onFinish: () => {
+                    createSubmitting.value = false;
+                },
+            }
+        );
+        return;
+    }
 
-function removePrivateGroup(groupId) {
-    if (!confirm('هل أنت متأكد من حذف موعد البرايفيت هذا؟')) return;
-    router.delete(route('teacher.teaching-schedule.private-groups.destroy', groupId), {
-        preserveScroll: true,
-    });
-}
+    if (type === 'private') {
+        createSubmitting.value = true;
+        if (selectedTargetGroupId.value) {
+            router.post(
+                route('teacher.teaching-schedule.groups.schedules.sync', selectedTargetGroupId.value),
+                { slots: slotsPayload, replace: false },
+                {
+                    preserveScroll: true,
+                    onSuccess: () => {
+                        selectedCreateSlots.value = [];
+                    },
+                    onError: (errors) => {
+                        createError.value = Object.values(errors)[0] || 'تعذر حفظ مواعيد البرايفت.';
+                    },
+                    onFinish: () => {
+                        createSubmitting.value = false;
+                    },
+                }
+            );
+        } else {
+            router.post(
+                route('teacher.teaching-schedule.private-groups.store', matchedCreateAssignment.value.id),
+                {
+                    teaching_assignment_id: matchedCreateAssignment.value.id,
+                    name: newPrivateName.value.trim() || undefined,
+                    slots: slotsPayload,
+                    timezone: 'Asia/Qatar',
+                },
+                {
+                    preserveScroll: true,
+                    onSuccess: () => {
+                        selectedCreateSlots.value = [];
+                        newPrivateName.value = '';
+                    },
+                    onError: (errors) => {
+                        createError.value = Object.values(errors)[0] || 'تعذر إنشاء موعد البرايفت.';
+                    },
+                    onFinish: () => {
+                        createSubmitting.value = false;
+                    },
+                }
+            );
+        }
+        return;
+    }
 
-function formatGroupSchedules(group) {
-    if (!group?.schedules?.length) return 'الموعد بالتنسيق';
-    return group.schedules.map(s => `${days[s.day_of_week]} (${formatTime12(s.start_time)} إلى ${formatTime12(s.end_time)})`).join(' و ');
-}
-
-function addLesson(groupId) {
-    const draft = lessonDrafts.value[groupId] || {};
-    if (!draft.title?.trim()) return;
-
-    router.post(route('teacher.teaching-schedule.groups.lessons.store', groupId), draft, {
-        preserveScroll: true,
-        onSuccess: () => {
-            lessonDrafts.value[groupId] = { title: '', description: '' };
-        },
-    });
-}
-
-function scheduleLesson(id) {
-    router.post(route('teacher.teaching-schedule.group-lessons.schedule', id), {}, {
-        preserveScroll: true,
-        replace: true,
-    });
-}
-
-function addGroupSchedule(groupId) {
-    router.post(
-        route('teacher.teaching-schedule.groups.schedules.store', groupId),
-        scheduleDrafts.value[groupId],
-        {
-            preserveScroll: true,
-            onSuccess: () => {
-                scheduleDrafts.value[groupId] = { day_of_week: 0, start_time: '', end_time: '' };
+    if (type === 'free') {
+        createSubmitting.value = true;
+        router.post(
+            route('teacher.free-intro-sessions.store'),
+            {
+                teaching_assignment_id: matchedCreateAssignment.value.id,
+                slots: slotsPayload,
+                timezone: 'Asia/Qatar',
             },
-        },
-    );
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    selectedCreateSlots.value = [];
+                },
+                onError: (errors) => {
+                    createError.value = Object.values(errors)[0] || 'تعذر نشر الموعد المجاني.';
+                },
+                onFinish: () => {
+                    createSubmitting.value = false;
+                },
+            }
+        );
+    }
 }
 
-function removeGroupSchedule(scheduleId) {
-    router.delete(route('teacher.teaching-schedule.group-schedules.destroy', scheduleId), {
-        preserveScroll: true,
-    });
+// ═══════════════════════════════════════════════════════════════════════════
+// MODE 3: EDIT APPOINTMENT (تعديل موعد)
+// ═══════════════════════════════════════════════════════════════════════════
+const editTypeFilter = ref('');
+const selectedEditUid = ref('');
+const editSlots = ref([]); // [{ key, day_of_week, start_time, end_time }]
+const editSubmitting = ref(false);
+const editError = ref('');
+
+const editableAppointments = computed(() =>
+    allAppointments.value.filter((appt) => !editTypeFilter.value || appt.type === editTypeFilter.value)
+);
+
+const activeEditAppointment = computed(() =>
+    allAppointments.value.find((appt) => appt.uid === selectedEditUid.value) ?? null
+);
+
+function loadAppointmentIntoEditor(appt) {
+    if (!appt) return;
+    selectedEditUid.value = appt.uid;
+    editError.value = '';
+    editSlots.value = appt.schedules
+        .filter((s) => s.start_time && s.end_time)
+        .map((s) => ({
+            key: `${s.day_of_week}-${s.start_time}`,
+            day_of_week: Number(s.day_of_week),
+            start_time: s.start_time,
+            end_time: s.end_time,
+        }));
+    activeMode.value = 'edit';
 }
 
-function publishFreeSlot(assignmentId) {
-    const draft = freeSlotDrafts.value[assignmentId];
+watch(selectedEditUid, (uid) => {
+    const found = allAppointments.value.find((a) => a.uid === uid);
+    if (found) {
+        editError.value = '';
+        editSlots.value = found.schedules
+            .filter((s) => s.start_time && s.end_time)
+            .map((s) => ({
+                key: `${s.day_of_week}-${s.start_time}`,
+                day_of_week: Number(s.day_of_week),
+                start_time: s.start_time,
+                end_time: s.end_time,
+            }));
+    } else {
+        editSlots.value = [];
+    }
+});
 
-    router.post(route('teacher.free-intro-sessions.store'), {
-        teaching_assignment_id: assignmentId,
-        starts_at: draft.starts_at,
-        ends_at: draft.ends_at,
-        timezone: 'Asia/Qatar',
-    }, {
-        preserveScroll: true,
-        onSuccess: () => {
-            freeSlotDrafts.value[assignmentId] = { starts_at: '', ends_at: '' };
-        },
-    });
-}
+function toggleEditCell(dayValue, hourObj) {
+    editError.value = '';
+    if (!activeEditAppointment.value) return;
+    // Block if occupied by ANOTHER appointment
+    if (getOccupiedCell(dayValue, hourObj.start, hourObj.end, activeEditAppointment.value.uid)) {
+        return;
+    }
 
-function cancelFreeSlot(slotId) {
-    router.delete(route('teacher.free-intro-sessions.destroy', slotId), { preserveScroll: true });
-}
+    const key = `${dayValue}-${hourObj.start}`;
 
-function publishPrivateSlot(assignmentId) {
-    const draft = privateSlotDrafts.value[assignmentId];
+    // Free intro slots are single-slot records — replace selection on click
+    if (activeEditAppointment.value.entityType === 'slot') {
+        editSlots.value = [{
+            key,
+            day_of_week: dayValue,
+            start_time: hourObj.start,
+            end_time: hourObj.end,
+        }];
+        return;
+    }
 
-    router.post(route('teacher.private-slots.store'), {
-        teaching_assignment_id: assignmentId,
-        starts_at: draft.starts_at,
-        ends_at: draft.ends_at,
-        timezone: 'Asia/Qatar',
-    }, {
-        preserveScroll: true,
-        onSuccess: () => {
-            privateSlotDrafts.value[assignmentId] = { starts_at: '', ends_at: '' };
-        },
-    });
-}
-
-function cancelPrivateSlot(slotId) {
-    router.delete(route('teacher.private-slots.destroy', slotId), { preserveScroll: true });
-}
-
-function formatDate(value, timeZone = 'Asia/Qatar') {
-    if (!value) return '—';
-    try {
-        return new Date(value).toLocaleString('ar-QA-u-nu-latn', {
-            timeZone: timeZone || 'Asia/Qatar',
-            dateStyle: 'medium',
-            timeStyle: 'short',
-        });
-    } catch {
-        return new Date(value).toLocaleString('ar-EG-u-nu-latn', {
-            dateStyle: 'medium',
-            timeStyle: 'short',
+    const idx = editSlots.value.findIndex((s) => s.key === key);
+    if (idx >= 0) {
+        editSlots.value.splice(idx, 1);
+    } else {
+        editSlots.value.push({
+            key,
+            day_of_week: dayValue,
+            start_time: hourObj.start,
+            end_time: hourObj.end,
         });
     }
+}
+
+function isEditCellSelected(dayValue, hourObj) {
+    return editSlots.value.some((s) => Number(s.day_of_week) === Number(dayValue) && s.start_time < hourObj.end && s.end_time > hourObj.start);
+}
+
+function saveEditedAppointment() {
+    editError.value = '';
+    const appt = activeEditAppointment.value;
+    if (!appt) return;
+    if (!editSlots.value.length) {
+        editError.value = 'يرجى تحديد موعد واحد على الأقل من الجدول.';
+        return;
+    }
+
+    editSubmitting.value = true;
+
+    if (appt.entityType === 'group') {
+        router.post(
+            route('teacher.teaching-schedule.groups.schedules.sync', appt.id),
+            {
+                slots: editSlots.value.map((s) => ({
+                    day_of_week: s.day_of_week,
+                    start_time: s.start_time,
+                    end_time: s.end_time,
+                })),
+                replace: true,
+            },
+            {
+                preserveScroll: true,
+                onError: (errors) => {
+                    editError.value = Object.values(errors)[0] || 'تعذر حفظ التعديل، تحقق من عدم وجود تعارض.';
+                },
+                onFinish: () => {
+                    editSubmitting.value = false;
+                },
+            }
+        );
+    } else {
+        const chosen = editSlots.value[0];
+        router.put(
+            route('teacher.free-intro-sessions.update', appt.id),
+            {
+                day_of_week: chosen.day_of_week,
+                start_time: chosen.start_time,
+                end_time: chosen.end_time,
+                timezone: 'Asia/Qatar',
+            },
+            {
+                preserveScroll: true,
+                onError: (errors) => {
+                    editError.value = Object.values(errors)[0] || 'تعذر تعديل الموعد المجاني.';
+                },
+                onFinish: () => {
+                    editSubmitting.value = false;
+                },
+            }
+        );
+    }
+}
+
+function deleteAppointment(appt) {
+    if (appt.entityType === 'slot') {
+        if (!confirm('هل أنت متأكد من إلغاء هذا الموعد المجاني؟')) return;
+        const routeName = appt.type === 'free' ? 'teacher.free-intro-sessions.destroy' : 'teacher.private-slots.destroy';
+        router.delete(route(routeName, appt.id), { preserveScroll: true });
+        return;
+    }
+    if (appt.type === 'private') {
+        if (!confirm('هل أنت متأكد من حذف موعد البرايفيت هذا؟')) return;
+        router.delete(route('teacher.teaching-schedule.private-groups.destroy', appt.id), { preserveScroll: true });
+    }
+}
+
+function removeSingleSchedule(scheduleId) {
+    if (!confirm('حذف هذا الموعد من المجموعة؟')) return;
+    router.delete(route('teacher.teaching-schedule.group-schedules.destroy', scheduleId), { preserveScroll: true });
+}
+
+// ─── Grid Cell Visual Helper ────────────────────────────────────────────────
+function cellMeta(occupied, isSelected) {
+    if (isSelected) {
+        return {
+            classes: 'bg-primary-600 text-white border-primary-400 ring-2 ring-accent-400 font-black cursor-pointer shadow-sm',
+            text: '✓ محدد',
+            tooltip: 'موعد محدد — اضغط لإلغاء التحديد',
+        };
+    }
+    if (!occupied) {
+        return {
+            classes: 'bg-emerald-500/15 hover:bg-emerald-500/35 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 cursor-pointer',
+            text: 'متاح',
+            tooltip: 'موعد متاح — اضغط للاختيار',
+        };
+    }
+    if (occupied.type === 'free') {
+        return {
+            classes: 'bg-yellow-400/90 text-surface-950 border-yellow-500 font-bold cursor-not-allowed',
+            text: 'مجاني',
+            tooltip: `${occupied.name} (${occupied.gradeName})`,
+        };
+    }
+    if (occupied.type === 'private') {
+        return {
+            classes: 'bg-orange-500/90 text-white border-orange-600 font-bold cursor-not-allowed',
+            text: 'برايفت',
+            tooltip: `${occupied.name} (${occupied.gradeName})`,
+        };
+    }
+    return {
+        classes: 'bg-red-600/90 text-white border-red-700 font-bold cursor-not-allowed',
+        text: 'مجموعة',
+        tooltip: `${occupied.name} (${occupied.subjectName} — ${occupied.gradeName})`,
+    };
 }
 </script>
 
 <template>
     <DashboardLayout>
-        <Head title="تحديد المواعيد وجدول الحصص" />
+        <Head title="تحديد المواعيد" />
 
-        <div class="container-app px-4 py-8 space-y-7">
-            <header>
-                <h1 class="text-3xl font-black text-surface-900 dark:text-white">تحديد المواعيد وجدول الحصص</h1>
-                <p class="text-surface-500 mt-2">
-                    حدد مواعيد مجموعاتك الأسبوعية، مواعيد الحصص الخاصة (البرايفت)، والحصص المجانية.
-                </p>
-            </header>
-
-            <div class="rounded-2xl border border-accent-500/25 bg-accent-500/10 p-4 flex items-start gap-3">
-                <Icon name="info" class="w-5 h-5 text-accent-600 shrink-0 mt-0.5" />
+        <div class="container-app px-4 py-7 space-y-6">
+            <!-- ── Header + 3 Core Action Buttons (بحث موعد | إنشاء موعد | تعديل موعد) ── -->
+            <header class="flex flex-wrap items-center justify-between gap-4 border-b border-surface-200 dark:border-surface-800 pb-4">
                 <div>
-                    <h2 class="font-bold text-sm text-surface-900 dark:text-white">فصل واضح للصلاحيات</h2>
-                    <p class="text-xs text-surface-500 dark:text-surface-400 mt-1">
-                        تواصل مع الإدارة للإسناد والتسعير والسعة. نشر المواعيد والمنهج والمحتوى والاختبارات والحصص المباشرة مسؤوليتك.
+                    <h1 class="text-2xl sm:text-3xl font-black text-surface-900 dark:text-white flex items-center gap-2.5">
+                        <Icon name="calendar" class="w-7 h-7 text-accent-500" />
+                        <span>تحديد المواعيد</span>
+                    </h1>
+                    <p class="text-xs sm:text-sm text-surface-500 dark:text-surface-400 mt-1">
+                        إدارة مواعيد المجموعات والبرايفت والمجانية بالأيام والساعات فقط — مع منع التعارض تلقائياً.
                     </p>
                 </div>
-            </div>
 
-            <section v-for="assignment in assignments" :key="assignment.id" class="card p-6 space-y-5">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <h2 class="font-bold text-lg text-surface-900 dark:text-white">
-                            {{ assignment.subject.name }} — {{ assignment.grade_level.name }}
-                        </h2>
-                        <p class="text-xs text-surface-400 mt-1">{{ assignment.groups.length }} مجموعة مسندة إليك</p>
-                    </div>
+                <!-- 3 Top Buttons -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        class="px-4 py-2.5 rounded-xl text-sm font-black transition-all flex items-center gap-2 border"
+                        :class="activeMode === 'search'
+                            ? 'bg-accent-500 text-surface-950 border-accent-500 shadow-md'
+                            : 'bg-white dark:bg-surface-900 text-surface-700 dark:text-surface-200 border-surface-200 dark:border-surface-700 hover:border-accent-500/60'"
+                        @click="activeMode = 'search'"
+                    >
+                        <Icon name="search" class="w-4 h-4" />
+                        <span>بحث موعد</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        class="px-4 py-2.5 rounded-xl text-sm font-black transition-all flex items-center gap-2 border"
+                        :class="activeMode === 'create'
+                            ? 'bg-accent-500 text-surface-950 border-accent-500 shadow-md'
+                            : 'bg-white dark:bg-surface-900 text-surface-700 dark:text-surface-200 border-surface-200 dark:border-surface-700 hover:border-accent-500/60'"
+                        @click="activeMode = 'create'"
+                    >
+                        <Icon name="plus" class="w-4 h-4" />
+                        <span>إنشاء موعد</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        class="px-4 py-2.5 rounded-xl text-sm font-black transition-all flex items-center gap-2 border"
+                        :class="activeMode === 'edit'
+                            ? 'bg-accent-500 text-surface-950 border-accent-500 shadow-md'
+                            : 'bg-white dark:bg-surface-900 text-surface-700 dark:text-surface-200 border-surface-200 dark:border-surface-700 hover:border-accent-500/60'"
+                        @click="activeMode = 'edit'"
+                    >
+                        <Icon name="edit" class="w-4 h-4" />
+                        <span>تعديل موعد</span>
+                    </button>
                 </div>
-
-                <div class="rounded-2xl border border-accent-500/25 bg-accent-500/5 p-5 space-y-4">
-                    <div>
-                        <h3 class="font-black text-surface-900 dark:text-white">الحصة التجريبية المجانية (توقيت الدوحة)</h3>
-                        <p class="text-xs text-surface-500 mt-1">
-                            انشر مواعيد متاحة ليحجز الطالب حصة واحدة معك مسبقًا وبدون أي رسوم (تُحسب الأوقات بتوقيت الدوحة GMT+3).
-                        </p>
-                    </div>
-
-                    <form class="grid md:grid-cols-3 gap-3" @submit.prevent="publishFreeSlot(assignment.id)">
-                        <input v-model="freeSlotDrafts[assignment.id].starts_at" type="datetime-local" :min="minSlotDateTime" class="input" required />
-                        <input v-model="freeSlotDrafts[assignment.id].ends_at" type="datetime-local" :min="minSlotDateTime" class="input" required />
-                        <button type="submit" class="btn-accent">نشر الموعد المجاني</button>
-                    </form>
-
-                    <div v-if="assignment.private_slots?.length" class="grid md:grid-cols-2 gap-3">
-                        <div
-                            v-for="slot in assignment.private_slots.filter(item => item.is_free_intro)"
-                            :key="slot.id"
-                            class="rounded-xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 p-3 flex items-center justify-between gap-3"
-                        >
-                            <div>
-                                <p class="text-sm font-bold">{{ formatDate(slot.starts_at, slot.timezone) }}</p>
-                                <p class="text-xs mt-1" :class="slot.status === 'booked' ? 'text-green-600' : 'text-surface-500'">
-                                    {{ slot.status === 'booked' ? `محجوزة بواسطة ${slot.booking?.student?.name ?? 'طالب'}` : 'متاحة للحجز (بتوقيت الدوحة)' }}
-                                </p>
-                            </div>
-                            <button
-                                v-if="slot.status !== 'booked'"
-                                type="button"
-                                class="btn-ghost btn-sm text-red-500"
-                                @click="cancelFreeSlot(slot.id)"
-                            >
-                                إلغاء
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Private Section (2 days like group) -->
-                <div v-if="assignment.accepts_private" class="rounded-2xl border border-primary-500/25 bg-primary-500/5 p-5 space-y-4">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                            <h3 class="font-black text-surface-900 dark:text-white flex items-center gap-2">
-                                <span>مواعيد البرايفيت الأسبوعية (يومين زي المجموعة)</span>
-                                <span class="badge-primary text-[10px]">اشتراك شهري · طالب واحد فقط</span>
-                            </h3>
-                            <p class="text-xs text-surface-500 mt-1">
-                                حدد يومين في الأسبوع والتوقيت لحصة البرايفيت. كل موعد متاح لطالب واحد فقط ويُحجز باشتراك شهري.
-                            </p>
-                        </div>
-                    </div>
-
-                    <form class="space-y-3 p-4 rounded-xl bg-white dark:bg-surface-900 border border-primary-500/20" @submit.prevent="publishPrivateGroup(assignment.id)">
-                        <!-- Days of week (Select 2 days) -->
-                        <div class="space-y-1.5">
-                            <div class="flex items-center justify-between">
-                                <label class="text-xs font-bold text-surface-800 dark:text-surface-200">
-                                    أيام الحصة (اختر يومين مثل المجموعة):
-                                </label>
-                                <span class="text-[11px] font-bold text-primary-600">
-                                    المحدد: {{ (privateGroupDrafts[assignment.id]?.days || []).map(d => days[d]).join(' و ') || 'اختر يومين' }}
-                                </span>
-                            </div>
-                            <div class="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
-                                <button
-                                    v-for="(dayName, dIdx) in days"
-                                    :key="dIdx"
-                                    type="button"
-                                    @click="togglePrivateDay(assignment.id, dIdx)"
-                                    :class="[
-                                        'py-2 px-1 rounded-xl text-xs font-bold transition-all border text-center',
-                                        privateGroupDrafts[assignment.id]?.days?.includes(dIdx)
-                                            ? 'bg-primary-600 text-white border-primary-600 shadow-sm'
-                                            : 'bg-surface-100 dark:bg-surface-800 text-surface-700 dark:text-surface-300 border-transparent hover:border-surface-300'
-                                    ]"
-                                >
-                                    {{ dayName }}
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- Time & Duration -->
-                        <div class="grid sm:grid-cols-3 gap-3 pt-1">
-                            <div>
-                                <label class="block text-xs font-bold text-surface-800 dark:text-surface-200 mb-1">وقت البدء (توقيت الدوحة):</label>
-                                <input v-model="privateGroupDrafts[assignment.id].start_time" type="time" class="input text-sm font-bold" required />
-                            </div>
-                            <div>
-                                <label class="block text-xs font-bold text-surface-800 dark:text-surface-200 mb-1">المدة:</label>
-                                <select v-model.number="privateGroupDrafts[assignment.id].duration_minutes" class="input text-sm font-bold">
-                                    <option :value="30">30 دقيقة</option>
-                                    <option :value="45">45 دقيقة</option>
-                                    <option :value="60">ساعة (60 دقيقة)</option>
-                                    <option :value="90">ساعة ونصف (90 دقيقة)</option>
-                                </select>
-                            </div>
-                            <div class="flex items-end">
-                                <button type="submit" class="btn-primary w-full h-[42px] flex items-center justify-center gap-1.5 font-bold" :disabled="(privateGroupDrafts[assignment.id]?.days?.length || 0) < 2">
-                                    <Icon name="check" class="w-4 h-4" />
-                                    <span>نشر موعد برايفيت (يومان أسبوعياً)</span>
-                                </button>
-                            </div>
-                        </div>
-                    </form>
-
-                    <!-- Published Private Appointments (Groups with capacity 1) -->
-                    <div v-if="assignment.groups?.some(g => g.is_private || g.capacity === 1)" class="grid md:grid-cols-2 gap-3">
-                        <div
-                            v-for="pGroup in assignment.groups.filter(g => g.is_private || g.capacity === 1)"
-                            :key="pGroup.id"
-                            class="rounded-xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 p-4 flex flex-col justify-between gap-3 shadow-sm"
-                        >
-                            <div>
-                                <div class="flex items-start justify-between gap-2">
-                                    <div>
-                                        <h4 class="font-bold text-sm text-surface-900 dark:text-white flex items-center gap-1.5">
-                                            <span>👤</span>
-                                            <span>{{ pGroup.name }}</span>
-                                        </h4>
-                                        <p class="text-xs text-primary-600 font-bold mt-1">
-                                            {{ formatGroupSchedules(pGroup) }}
-                                        </p>
-                                    </div>
-                                    <span v-if="pGroup.students?.length" class="badge-green text-[10px]">
-                                        محجوز (طالب مشترك)
-                                    </span>
-                                    <span v-else class="badge-primary text-[10px]">
-                                        متاح للحجز (طالب واحد)
-                                    </span>
-                                </div>
-
-                                <div v-if="pGroup.students?.length" class="mt-3 pt-2.5 border-t border-surface-100 dark:border-surface-800 flex items-center gap-2">
-                                    <div class="w-7 h-7 rounded-full bg-primary-500/10 text-primary-600 flex items-center justify-center font-bold text-xs overflow-hidden shrink-0">
-                                        <img v-if="pGroup.students[0].avatar" :src="pGroup.students[0].avatar" :alt="pGroup.students[0].name" class="w-full h-full object-cover" />
-                                        <span v-else>{{ pGroup.students[0].name?.charAt(0) }}</span>
-                                    </div>
-                                    <div class="text-xs truncate">
-                                        <span class="text-surface-500">الطالب: </span>
-                                        <strong class="text-surface-900 dark:text-white">{{ pGroup.students[0].name }}</strong>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="pt-2 border-t border-surface-100 dark:border-surface-800 flex items-center justify-between gap-2">
-                                <button
-                                    type="button"
-                                    class="text-xs text-primary-600 font-bold hover:underline flex items-center gap-1"
-                                    @click="openScheduleModal(pGroup)"
-                                >
-                                    <Icon name="calendar" class="w-3.5 h-3.5" />
-                                    <span>تعديل المواعيد</span>
-                                </button>
-                                <button
-                                    v-if="!pGroup.students?.length"
-                                    type="button"
-                                    class="btn-ghost btn-xs text-red-500"
-                                    @click="removePrivateGroup(pGroup.id)"
-                                >
-                                    إلغاء الموعد
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                    <p v-else class="text-xs text-surface-400">لم تنشر مواعيد برايفيت أسبوعية بعد.</p>
-                </div>
-
-                <article
-                    v-for="group in (assignment.groups || []).filter(g => !g.is_private && g.capacity > 1)"
-                    :key="group.id"
-                    class="rounded-2xl border border-surface-200 dark:border-surface-700 p-5 space-y-4"
-                >
-                    <div class="flex flex-wrap justify-between gap-3">
-                        <div>
-                            <h3 class="font-black text-surface-900 dark:text-white">{{ group.name }}</h3>
-                            <p class="text-xs text-primary-600 mt-1">{{ group.active_bookings_count }} من {{ group.capacity }} طالب محجوز</p>
-                        </div>
-                        <div class="flex flex-wrap gap-2">
-                            <button
-                                type="button"
-                                class="btn-primary btn-sm flex items-center gap-1.5"
-                                @click="openScheduleModal(group)"
-                            >
-                                <Icon name="calendar" class="w-4 h-4" />
-                                <span>المواعيد والجدولة الذكية</span>
-                            </button>
-                            <button
-                                type="button"
-                                class="btn-outline btn-sm flex items-center gap-1.5"
-                                @click="openStudentsModal(group)"
-                            >
-                                <Icon name="users" class="w-4 h-4 text-primary-500" />
-                                <span>الطلاب ({{ group.students?.length ?? group.active_bookings_count }})</span>
-                            </button>
-                            <Link :href="route('teacher.materials', { groupId: group.id })" class="btn-outline btn-sm">المواد</Link>
-                            <Link :href="route('teacher.worksheets.index', { groupId: group.id })" class="btn-ghost btn-sm">الواجبات</Link>
-                        </div>
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-3 rounded-xl border border-surface-200 dark:border-surface-700 p-4">
-                        <span class="text-sm font-bold">سعة المجموعة: {{ group.capacity }} طالب</span>
-                        <span class="text-xs text-surface-400">المحجوز {{ group.active_bookings_count }} · المتبقي {{ Math.max(0, group.capacity - group.active_bookings_count) }} مقعد</span>
-                        <span class="text-xs text-surface-400">تعديل السعة من لوحة الإدارة فقط</span>
-                    </div>
-
-                    <!-- Enrolled Students Strip -->
-                    <div class="rounded-xl bg-surface-50 dark:bg-surface-800/60 p-3.5 border border-surface-200 dark:border-surface-700 space-y-2">
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="text-xs font-bold text-surface-700 dark:text-surface-300 flex items-center gap-1.5">
-                                <Icon name="users" class="w-3.5 h-3.5 text-primary-500" />
-                                <span>الطلاب المشتركون في هذه المجموعة ({{ group.students?.length ?? group.active_bookings_count }})</span>
-                            </span>
-                            <button
-                                v-if="group.students?.length"
-                                type="button"
-                                class="text-[11px] font-semibold text-primary-600 hover:underline"
-                                @click="openStudentsModal(group)"
-                            >
-                                عرض التفاصيل
-                            </button>
-                        </div>
-
-                        <div v-if="group.students?.length" class="flex flex-wrap items-center gap-2">
-                            <div
-                                v-for="student in group.students"
-                                :key="student.id"
-                                class="inline-flex items-center gap-2 rounded-xl bg-white dark:bg-surface-900 px-3 py-1.5 text-xs border border-surface-200 dark:border-surface-700 shadow-sm"
-                            >
-                                <div class="w-6 h-6 rounded-full bg-primary-500/10 text-primary-600 flex items-center justify-center font-bold text-[10px] overflow-hidden shrink-0">
-                                    <img v-if="student.avatar" :src="student.avatar" :alt="student.name" class="w-full h-full object-cover" />
-                                    <span v-else>{{ student.name?.charAt(0) }}</span>
-                                </div>
-                                <div class="flex flex-col">
-                                    <span class="font-bold text-surface-900 dark:text-surface-100 leading-tight">{{ student.name }}</span>
-                                    <span class="text-[10px] text-surface-400 font-mono">{{ student.email }}</span>
-                                </div>
-                            </div>
-                        </div>
-                        <p v-else class="text-xs text-surface-400">لا يوجد طلاب مسجلون في هذه المجموعة حالياً.</p>
-                    </div>
-
-                    <div class="rounded-xl border border-primary-500/20 bg-primary-500/5 p-4 space-y-3">
-                        <div class="flex flex-wrap gap-2">
-                        <span
-                            v-for="schedule in group.schedules"
-                            :key="schedule.id"
-                            class="inline-flex items-center gap-2 rounded-full bg-primary-500/10 px-3 py-1 text-sm text-primary-700 dark:text-primary-300"
-                        >
-                            {{ days[schedule.day_of_week] }} · {{ formatTime12(schedule.start_time) }} إلى {{ formatTime12(schedule.end_time) }}
-                            <button
-                                type="button"
-                                class="font-black text-red-500"
-                                aria-label="حذف الموعد"
-                                @click="removeGroupSchedule(schedule.id)"
-                            >
-                                ×
-                            </button>
-                        </span>
-                        <p v-if="!group.schedules.length" class="text-xs text-surface-500">حدد أول موعد للمجموعة لتظهر للطلاب وتتم جدولة الحصص عليه.</p>
-                        </div>
-
-                        <form class="grid md:grid-cols-4 gap-3" @submit.prevent="addGroupSchedule(group.id)">
-                            <select v-model.number="scheduleDrafts[group.id].day_of_week" class="input" required>
-                                <option v-for="(day, index) in days" :key="day" :value="index">{{ day }}</option>
-                            </select>
-                            <input v-model="scheduleDrafts[group.id].start_time" type="time" class="input" required />
-                            <input v-model="scheduleDrafts[group.id].end_time" type="time" class="input" required />
-                        <button type="submit" class="btn-outline">إضافة موعد للمجموعة</button>
-                        </form>
-                    </div>
-
-                    <div class="rounded-xl bg-surface-50 dark:bg-surface-900/50 p-4">
-                        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                            <div>
-                                <h4 class="font-bold flex items-center gap-2">
-                                    <span>جدولة الحصص المباشرة للمجموعة</span>
-                                    <span class="badge-primary text-[10px]">Live Sessions</span>
-                                </h4>
-                                <p class="text-xs text-surface-500 mt-0.5">
-                                    تُجدول تلقائياً في مواعيد المجموعة التالية.
-                                </p>
-                            </div>
-                            <button
-                                v-if="group.lessons?.some((l) => l.status === 'pending')"
-                                type="button"
-                                class="btn-primary btn-sm text-xs flex items-center gap-1.5"
-                                @click="autoScheduleAll(group.id)"
-                            >
-                                <Icon name="calendar" class="w-3.5 h-3.5" />
-                                <span>⚡ جدولة كافة الحصص المعلقة تلقائياً</span>
-                            </button>
-                        </div>
-
-                        <div v-if="group.lessons.length" class="space-y-2 mb-4">
-                            <div
-                                v-for="(lesson, index) in group.lessons"
-                                :key="lesson.id"
-                                class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-surface-200 dark:border-surface-700 p-3"
-                            >
-                                <div>
-                                    <b>{{ lesson.position }}. {{ lesson.title }}</b>
-                                    <p v-if="lesson.live_session" class="text-xs text-primary-600 mt-1">
-                                        مجدولة: {{ formatDate(lesson.live_session.scheduled_at) }}
-                                    </p>
-                                    <p v-else class="text-xs text-surface-500 mt-1">بانتظار الجدولة</p>
-                                </div>
-
-                                <button
-                                    v-if="lesson.status === 'pending' && index === group.lessons.findIndex((row) => row.status === 'pending')"
-                                    type="button"
-                                    class="btn-primary btn-sm"
-                                    @click="scheduleLesson(lesson.id)"
-                                >
-                                    جدولة حصة مباشرة
-                                </button>
-                                <span v-else-if="lesson.status !== 'pending'" class="badge-green text-xs">تمت الجدولة</span>
-                            </div>
-                        </div>
-
-                        <form class="grid md:grid-cols-4 gap-3" @submit.prevent="addLesson(group.id)">
-                            <input v-model="lessonDrafts[group.id].title" class="input md:col-span-2" minlength="3" maxlength="255" placeholder="عنوان الحصة المباشرة" required />
-                            <input v-model="lessonDrafts[group.id].description" class="input" maxlength="2000" placeholder="ملاحظات الحصة" />
-                            <button type="submit" class="btn-outline">+ إضافة للجدول</button>
-                        </form>
-                    </div>
-                </article>
-
-                <div v-if="!assignment.groups?.some(g => !g.is_private && g.capacity > 1)" class="rounded-xl bg-surface-50 dark:bg-surface-900 p-6 text-center text-sm text-surface-500">
-                    لم تنشئ الإدارة مجموعة دراسية لهذا الإسناد بعد.
-                </div>
-            </section>
+            </header>
 
             <div v-if="!assignments.length" class="card p-12 text-center">
                 <Icon name="book" class="w-12 h-12 text-surface-300 mx-auto mb-3" />
                 <h2 class="font-bold text-surface-800 dark:text-white">لا توجد مواد مسندة إليك بعد</h2>
-                <p class="text-sm text-surface-500 mt-2">تواصل مع الإدارة لإسناد المادة والصف الدراسي.</p>
+                <p class="text-sm text-surface-500 mt-2">تواصل مع الإدارة لإسناد المادة والصف الدراسي أولاً.</p>
             </div>
-        </div>
 
-        <!-- Students Modal -->
-        <div
-            v-if="selectedGroupForStudents"
-            class="modal-overlay z-[70] bg-black/60 flex items-center justify-center p-4"
-            role="dialog"
-            aria-modal="true"
-            :aria-label="`طلاب ${selectedGroupForStudents.name}`"
-            @click.self="closeStudentsModal"
-        >
-            <div class="card w-full max-w-2xl max-h-[85vh] flex flex-col p-6 space-y-4 shadow-2xl">
-                <div class="flex items-start justify-between gap-3 border-b border-surface-200 dark:border-surface-700 pb-4">
-                    <div>
-                        <h2 class="text-xl font-black text-surface-900 dark:text-white flex items-center gap-2">
-                            <Icon name="users" class="w-6 h-6 text-primary-500" />
-                            <span>طلاب مجموعة: {{ selectedGroupForStudents.name }}</span>
+            <template v-else>
+                <!-- ═════════════════════════════════════════════════════════════════ -->
+                <!-- MODE 1: بحث موعد (Search & Filter Appointments)                    -->
+                <!-- ═════════════════════════════════════════════════════════════════ -->
+                <section v-if="activeMode === 'search'" class="space-y-5">
+                    <div class="card p-5 space-y-4">
+                        <h2 class="text-base font-black text-surface-900 dark:text-white">
+                            فلتر البحث وعرض مواعيد المجموعات والبرايفت والمجانية
                         </h2>
-                        <p class="text-xs text-surface-500 mt-1">
-                            {{ selectedGroupForStudents.students?.length ?? 0 }} طالب مسجل · سعة المجموعة {{ selectedGroupForStudents.capacity }} مقعد
-                        </p>
-                    </div>
-                    <button type="button" class="text-surface-400 hover:text-surface-600 text-lg font-bold" @click="closeStudentsModal">✕</button>
-                </div>
 
-                <div v-if="selectedGroupForStudents.students?.length" class="space-y-2">
-                    <input
-                        v-model="studentSearchQuery"
-                        type="text"
-                        class="input text-xs"
-                        placeholder="ابحث بالاسم أو البريد الإلكتروني..."
-                    />
-                </div>
-
-                <div class="overflow-y-auto no-scrollbar flex-1 space-y-2.5 py-1">
-                    <div
-                        v-for="(student, sIdx) in (selectedGroupForStudents.students || []).filter(s => !studentSearchQuery || s.name.toLowerCase().includes(studentSearchQuery.toLowerCase()) || s.email.toLowerCase().includes(studentSearchQuery.toLowerCase()))"
-                        :key="student.id"
-                        class="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-900/60 hover:bg-surface-100 dark:hover:bg-surface-800 transition-colors"
-                    >
-                        <div class="flex items-center gap-3 min-w-0">
-                            <span class="text-xs font-mono text-surface-400 w-5">{{ sIdx + 1 }}.</span>
-                            <div class="w-10 h-10 rounded-full bg-primary-500/10 text-primary-600 flex items-center justify-center font-bold text-sm overflow-hidden shrink-0">
-                                <img v-if="student.avatar" :src="student.avatar" :alt="student.name" class="w-full h-full object-cover" />
-                                <span v-else>{{ student.name?.charAt(0) }}</span>
+                        <div class="flex flex-wrap items-end gap-3">
+                            <div class="flex-1 min-w-[140px]">
+                                <label class="input-label">المادة</label>
+                                <select v-model="searchFilter.subject_id" class="input text-sm font-bold">
+                                    <option value="">كل المواد</option>
+                                    <option v-for="s in searchOptions.subjects" :key="s.id" :value="s.id">{{ s.name }}</option>
+                                </select>
                             </div>
-                            <div class="min-w-0">
-                                <p class="font-bold text-sm text-surface-900 dark:text-white truncate">{{ student.name }}</p>
-                                <p class="text-xs text-surface-500 dark:text-surface-400 font-mono truncate">{{ student.email }}</p>
+
+                            <div class="flex-1 min-w-[130px]">
+                                <label class="input-label">المرحلة</label>
+                                <select v-model="searchFilter.stage" class="input text-sm font-bold">
+                                    <option value="">كل المراحل</option>
+                                    <option v-for="st in searchOptions.stages" :key="st.key" :value="st.key">{{ st.name }}</option>
+                                </select>
+                            </div>
+
+                            <div class="flex-1 min-w-[150px]">
+                                <label class="input-label">الصف</label>
+                                <select v-model="searchFilter.grade" class="input text-sm font-bold">
+                                    <option value="">كل الصفوف</option>
+                                    <option v-for="g in searchOptions.grades" :key="g.key" :value="g.key">{{ g.name }}</option>
+                                </select>
+                            </div>
+
+                            <div v-if="searchRequiresTrack" class="flex-1 min-w-[160px]">
+                                <label class="input-label">المسار</label>
+                                <select v-model="searchFilter.track" class="input text-sm font-bold">
+                                    <option value="">كل المسارات</option>
+                                    <option v-for="t in searchOptions.tracks" :key="t.key" :value="t.key">{{ t.name }}</option>
+                                </select>
+                            </div>
+
+                            <div class="flex-1 min-w-[140px]">
+                                <label class="input-label">نوع الموعد</label>
+                                <select v-model="searchFilter.type" class="input text-sm font-bold">
+                                    <option value="">جميع الأنواع</option>
+                                    <option value="group">مجموعات</option>
+                                    <option value="private">برايفت</option>
+                                    <option value="free">مجانية</option>
+                                </select>
+                            </div>
+
+                            <div class="flex items-center gap-2 shrink-0">
+                                <button type="button" class="btn-primary h-[42px] px-5 font-black" @click="runSearch">
+                                    بحث موعد
+                                </button>
+                                <button
+                                    type="button"
+                                    class="h-[42px] px-4 rounded-xl border border-accent-500/60 bg-accent-500/10 hover:bg-accent-500/20 text-accent-700 dark:text-accent-300 text-sm font-black transition-colors flex items-center gap-1.5"
+                                    @click="activeMode = 'edit'"
+                                >
+                                    <Icon name="edit" class="w-4 h-4" />
+                                    <span>تعديل موعد</span>
+                                </button>
+                                <button
+                                    v-if="searchFilter.subject_id || searchFilter.stage || searchFilter.grade || searchFilter.track || searchFilter.type"
+                                    type="button"
+                                    class="btn-ghost h-[42px] px-3 text-xs"
+                                    @click="resetSearch"
+                                >
+                                    إلغاء
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Color Legend Strip -->
+                    <div class="flex flex-wrap items-center gap-4 text-xs font-bold px-1">
+                        <span class="text-surface-500">دليل الألوان:</span>
+                        <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-emerald-500/40 border border-emerald-500"></span> متاح</span>
+                        <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-red-600"></span> مجموعة</span>
+                        <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-orange-500"></span> برايفت</span>
+                        <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-yellow-400"></span> مجاني</span>
+                        <span class="ms-auto text-surface-400">عدد النتائج: {{ filteredAppointments.length }}</span>
+                    </div>
+
+                    <!-- Results List (Days & Hours ONLY — No Dates) -->
+                    <div v-if="filteredAppointments.length" class="grid md:grid-cols-2 gap-4">
+                        <article
+                            v-for="appt in filteredAppointments"
+                            :key="appt.uid"
+                            class="card p-5 space-y-3 border-r-4"
+                            :class="{
+                                'border-r-red-600': appt.type === 'group',
+                                'border-r-orange-500': appt.type === 'private',
+                                'border-r-yellow-400': appt.type === 'free',
+                            }"
+                        >
+                            <div class="flex items-start justify-between gap-3">
+                                <div>
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span
+                                            class="px-2.5 py-0.5 rounded-full text-[11px] font-black"
+                                            :class="{
+                                                'bg-red-600 text-white': appt.type === 'group',
+                                                'bg-orange-500 text-white': appt.type === 'private',
+                                                'bg-yellow-400 text-surface-950': appt.type === 'free',
+                                            }"
+                                        >
+                                            {{ appt.typeLabel }}
+                                        </span>
+                                        <h3 class="font-black text-surface-900 dark:text-white text-base">
+                                            {{ appt.name }}
+                                        </h3>
+                                    </div>
+                                    <p class="text-xs text-surface-500 dark:text-surface-400 mt-1">
+                                        {{ appt.subjectName }} · {{ appt.stageName }} · {{ appt.gradeName }}
+                                    </p>
+                                </div>
+
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                        type="button"
+                                        class="btn-outline btn-xs px-3 py-1.5 font-bold flex items-center gap-1"
+                                        @click="loadAppointmentIntoEditor(appt)"
+                                    >
+                                        <Icon name="edit" class="w-3.5 h-3.5" />
+                                        <span>تعديل</span>
+                                    </button>
+                                    <button
+                                        v-if="appt.type !== 'group' && !appt.studentsCount && appt.status !== 'booked'"
+                                        type="button"
+                                        class="btn-ghost btn-xs text-red-500 px-2 py-1.5"
+                                        @click="deleteAppointment(appt)"
+                                    >
+                                        حذف
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Day + Hour chips ONLY (No Dates) -->
+                            <div class="flex flex-wrap gap-2 pt-2 border-t border-surface-100 dark:border-surface-800">
+                                <span
+                                    v-for="s in appt.schedules"
+                                    :key="s.id"
+                                    class="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold bg-surface-100 dark:bg-surface-800 text-surface-800 dark:text-surface-200"
+                                >
+                                    <Icon name="clock" class="w-3.5 h-3.5 text-accent-500" />
+                                    <span>{{ formatSlotDayTime(s) }}</span>
+                                    <button
+                                        v-if="appt.entityType === 'group'"
+                                        type="button"
+                                        class="text-red-500 hover:text-red-700 font-black ms-1"
+                                        title="حذف هذا الموعد"
+                                        @click="removeSingleSchedule(s.id)"
+                                    >
+                                        ×
+                                    </button>
+                                </span>
+                                <span v-if="!appt.schedules.length" class="text-xs text-amber-600 dark:text-amber-400 font-semibold">
+                                    لم يتم تحديد مواعيد بعد — اضغط «تعديل» أو «إنشاء موعد» لإضافة المواعيد.
+                                </span>
+                            </div>
+                        </article>
+                    </div>
+
+                    <div v-else class="card p-10 text-center text-surface-400 space-y-2">
+                        <Icon name="calendar" class="w-10 h-10 mx-auto opacity-50" />
+                        <p class="font-bold text-surface-700 dark:text-surface-300">لا توجد مواعيد مطابقة للبحث الحالي.</p>
+                        <button type="button" class="btn-primary btn-sm mt-2" @click="activeMode = 'create'">
+                            + إنشاء موعد جديد
+                        </button>
+                    </div>
+                </section>
+
+                <!-- ═════════════════════════════════════════════════════════════════ -->
+                <!-- MODE 2: إنشاء موعد (Create Appointment + Color-Coded Weekly Grid)  -->
+                <!-- ═════════════════════════════════════════════════════════════════ -->
+                <section v-if="activeMode === 'create'" class="space-y-5">
+                    <div class="card p-5 space-y-4">
+                        <div class="flex items-center justify-between flex-wrap gap-2">
+                            <h2 class="text-base font-black text-surface-900 dark:text-white">
+                                إنشاء موعد جديد (اختر التصنيف ونوع الموعد ثم حدد الأوقات المتاحة من الجدول)
+                            </h2>
+                        </div>
+
+                        <div class="flex flex-wrap items-end gap-3">
+                            <div class="flex-1 min-w-[140px]">
+                                <label class="input-label">المادة</label>
+                                <select v-model="createFilter.subject_id" class="input text-sm font-bold">
+                                    <option value="">اختر المادة...</option>
+                                    <option v-for="s in createOptions.subjects" :key="s.id" :value="s.id">{{ s.name }}</option>
+                                </select>
+                            </div>
+
+                            <div class="flex-1 min-w-[130px]">
+                                <label class="input-label">المرحلة</label>
+                                <select v-model="createFilter.stage" class="input text-sm font-bold" :disabled="!createFilter.subject_id">
+                                    <option value="">اختر المرحلة...</option>
+                                    <option v-for="st in createOptions.stages" :key="st.key" :value="st.key">{{ st.name }}</option>
+                                </select>
+                            </div>
+
+                            <div class="flex-1 min-w-[150px]">
+                                <label class="input-label">الصف</label>
+                                <select v-model="createFilter.grade" class="input text-sm font-bold" :disabled="!createFilter.stage">
+                                    <option value="">اختر الصف...</option>
+                                    <option v-for="g in createOptions.grades" :key="g.key" :value="g.key">{{ g.name }}</option>
+                                </select>
+                            </div>
+
+                            <div v-if="createRequiresTrack" class="flex-1 min-w-[160px]">
+                                <label class="input-label">المسار</label>
+                                <select v-model="createFilter.track" class="input text-sm font-bold" :disabled="!createFilter.grade">
+                                    <option value="">اختر المسار...</option>
+                                    <option v-for="t in createOptions.tracks" :key="t.key" :value="t.key">{{ t.name }}</option>
+                                </select>
+                            </div>
+
+                            <div class="flex-1 min-w-[140px]">
+                                <label class="input-label">نوع الموعد</label>
+                                <select v-model="createFilter.type" class="input text-sm font-bold">
+                                    <option value="">اختر النوع...</option>
+                                    <option value="free">مجاني</option>
+                                    <option value="private">برايفت</option>
+                                    <option value="group">مجموعة</option>
+                                </select>
+                            </div>
+
+                            <div class="shrink-0">
+                                <button
+                                    type="button"
+                                    class="btn-primary h-[42px] px-5 font-black disabled:opacity-50"
+                                    :disabled="!canOpenCreateGrid"
+                                    @click="startCreateFlow"
+                                >
+                                    إنشاء موعد
+                                </button>
                             </div>
                         </div>
 
-                        <div class="flex items-center gap-2 shrink-0">
-                            <span class="badge-green text-xs">مشترك</span>
-                            <Link :href="route('chat.index')" class="btn-ghost btn-sm text-primary-600">
-                                رسالة
-                            </Link>
+                        <p v-if="createError" class="text-xs font-bold text-red-500">{{ createError }}</p>
+                    </div>
+
+                    <!-- Color-Coded Weekly Timetable Grid -->
+                    <div v-if="createGridOpen || canOpenCreateGrid" class="card p-5 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <h3 class="font-black text-base text-surface-900 dark:text-white">
+                                    جدول المواعيد الأسبوعي (الأيام والساعات)
+                                </h3>
+                                <p class="text-xs text-surface-500 dark:text-surface-400 mt-0.5">
+                                    اضغط على الخانات الخضراء (المتاحة) لاختيار المواعيد — الخانات الملونة محجوزة مسبقاً ولا يمكن التعارض معها.
+                                </p>
+                            </div>
+
+                            <!-- Color Legend -->
+                            <div class="flex flex-wrap items-center gap-3 text-xs font-bold">
+                                <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-emerald-500/40 border border-emerald-500"></span> أخضر: متاح</span>
+                                <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-yellow-400"></span> أصفر: مجاني</span>
+                                <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-orange-500"></span> برتقالي: برايفت</span>
+                                <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-red-600"></span> أحمر: مجموعة</span>
+                                <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-primary-600 ring-2 ring-accent-400"></span> محدد الآن</span>
+                            </div>
+                        </div>
+
+                        <div class="overflow-x-auto pb-2">
+                            <table class="w-full border-separate border-spacing-1 text-center text-xs min-w-[920px]">
+                                <thead>
+                                    <tr>
+                                        <th class="sticky right-0 z-10 bg-surface-100 dark:bg-surface-800 rounded-lg px-3 py-2 font-black text-surface-800 dark:text-white w-24">
+                                            اليوم / الساعة
+                                        </th>
+                                        <th
+                                            v-for="h in HOURS"
+                                            :key="h.hour"
+                                            class="bg-surface-100 dark:bg-surface-800 rounded-lg px-1.5 py-2 font-bold text-surface-700 dark:text-surface-200 whitespace-nowrap"
+                                        >
+                                            {{ h.shortLabel }}
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr v-for="day in DAYS_ORDER" :key="day.value">
+                                        <td class="sticky right-0 z-10 bg-surface-100 dark:bg-surface-800 rounded-lg px-3 py-2.5 font-black text-surface-900 dark:text-white whitespace-nowrap">
+                                            {{ day.label }}
+                                        </td>
+                                        <td v-for="h in HOURS" :key="`${day.value}-${h.hour}`" class="p-0">
+                                            <button
+                                                type="button"
+                                                class="w-full h-10 rounded-lg border text-[11px] transition-all flex items-center justify-center"
+                                                :class="cellMeta(getOccupiedCell(day.value, h.start, h.end), isCreateCellSelected(day.value, h)).classes"
+                                                :title="cellMeta(getOccupiedCell(day.value, h.start, h.end), isCreateCellSelected(day.value, h)).tooltip"
+                                                :disabled="Boolean(getOccupiedCell(day.value, h.start, h.end))"
+                                                @click="toggleCreateCell(day.value, h)"
+                                            >
+                                                {{ cellMeta(getOccupiedCell(day.value, h.start, h.end), isCreateCellSelected(day.value, h)).text }}
+                                            </button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Step 2: Confirm selected slots & pick Group / Private / Free -->
+                        <div class="rounded-2xl border border-accent-500/40 bg-accent-500/5 p-4 space-y-4">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <span class="text-sm font-black text-surface-900 dark:text-white">
+                                    المواعيد المختارة ({{ selectedCreateSlots.length }}):
+                                </span>
+                                <button
+                                    v-if="selectedCreateSlots.length"
+                                    type="button"
+                                    class="text-xs font-bold text-red-500 hover:underline"
+                                    @click="selectedCreateSlots = []"
+                                >
+                                    مسح التحديد
+                                </button>
+                            </div>
+
+                            <div v-if="selectedCreateSlots.length" class="flex flex-wrap gap-2">
+                                <span
+                                    v-for="s in selectedCreateSlots"
+                                    :key="s.key"
+                                    class="inline-flex items-center gap-2 rounded-xl bg-primary-600 text-white px-3 py-1.5 text-xs font-bold"
+                                >
+                                    <span>{{ formatSlotDayTime(s) }}</span>
+                                    <button type="button" class="text-white/80 hover:text-white font-black" @click="selectedCreateSlots = selectedCreateSlots.filter(x => x.key !== s.key)">×</button>
+                                </span>
+                            </div>
+                            <p v-else class="text-xs text-surface-500">
+                                اضغط على أي خانة خضراء (متاحة) في الجدول أعلاه لإضافتها إلى قائمة المواعيد المختارة.
+                            </p>
+
+                            <!-- Group Selection Step (when type === 'group') -->
+                            <div v-if="createFilter.type === 'group'" class="space-y-3 pt-2 border-t border-surface-200 dark:border-surface-800">
+                                <div class="flex flex-wrap items-end gap-3">
+                                    <div class="flex-1 min-w-[220px]">
+                                        <label class="input-label">اختر المجموعة المحدد لها المواعيد</label>
+                                        <select v-model="selectedTargetGroupId" class="input font-bold text-sm">
+                                            <option value="">اختر المجموعة...</option>
+                                            <option v-for="g in groupsForCreateAssignment" :key="g.id" :value="g.id">
+                                                {{ g.name }}
+                                            </option>
+                                        </select>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        class="btn-outline h-[42px] px-4 text-xs font-bold"
+                                        @click="showQuickGroupForm = !showQuickGroupForm"
+                                    >
+                                        + إنشاء مجموعة جديدة
+                                    </button>
+                                </div>
+
+                                <!-- Inline Quick Create Group -->
+                                <form v-if="showQuickGroupForm" class="p-3.5 rounded-xl bg-white dark:bg-surface-900 border border-primary-500/30 flex flex-wrap items-end gap-3" @submit.prevent="createQuickGroup">
+                                    <div class="flex-1 min-w-[200px]">
+                                        <label class="input-label">اسم المجموعة الجديدة</label>
+                                        <input v-model="quickGroupForm.name" type="text" maxlength="100" class="input text-sm font-bold" placeholder="مثال: المجموعة الأولى - سابع رياضيات" required />
+                                    </div>
+                                    <div class="min-w-[160px]">
+                                        <label class="input-label">الفصل الدراسي (اختياري)</label>
+                                        <select v-model="quickGroupForm.academic_term_id" class="input text-sm">
+                                            <option value="">الفصل الحالي</option>
+                                            <option v-for="t in terms" :key="t.id" :value="t.id">{{ t.name }} {{ t.year_label }}</option>
+                                        </select>
+                                    </div>
+                                    <button type="submit" class="btn-primary h-[42px] px-4 text-xs font-black" :disabled="quickGroupForm.processing">
+                                        {{ quickGroupForm.processing ? 'جارٍ الإنشاء...' : 'حفظ اسم المجموعة' }}
+                                    </button>
+                                </form>
+                            </div>
+
+                            <!-- Private Selection Step (when type === 'private') -->
+                            <div v-if="createFilter.type === 'private'" class="grid sm:grid-cols-2 gap-3 pt-2 border-t border-surface-200 dark:border-surface-800">
+                                <div>
+                                    <label class="input-label">اختر برايفت قائم (اختياري — أو اتركه فارغاً لإنشاء برايفت جديد)</label>
+                                    <select v-model="selectedTargetGroupId" class="input text-sm font-bold">
+                                        <option value="">إنشاء موعد برايفت جديد</option>
+                                        <option v-for="g in groupsForCreateAssignment" :key="g.id" :value="g.id">{{ g.name }}</option>
+                                    </select>
+                                </div>
+                                <div v-if="!selectedTargetGroupId">
+                                    <label class="input-label">اسم موعد البرايفت (اختياري)</label>
+                                    <input v-model="newPrivateName" type="text" maxlength="100" class="input text-sm font-bold" placeholder="مثال: برايفت رياضيات مسائي" />
+                                </div>
+                            </div>
+
+                            <div class="flex justify-end pt-2">
+                                <button
+                                    type="button"
+                                    class="px-6 py-2.5 rounded-xl bg-accent-500 hover:bg-accent-600 text-surface-950 font-black text-sm shadow-md disabled:opacity-50 transition-colors"
+                                    :disabled="createSubmitting || !selectedCreateSlots.length"
+                                    @click="confirmCreateSlots"
+                                >
+                                    {{ createSubmitting ? 'جارٍ التأكيد والحفظ...' : 'تأكيد المواعيد' }}
+                                </button>
+                            </div>
                         </div>
                     </div>
+                </section>
 
-                    <div v-if="!selectedGroupForStudents.students?.length" class="py-12 text-center text-surface-400 text-sm">
-                        لا يوجد طلاب مسجلون في هذه المجموعة بعد.
-                    </div>
-                    <div v-else-if="studentSearchQuery && !(selectedGroupForStudents.students || []).some(s => s.name.toLowerCase().includes(studentSearchQuery.toLowerCase()) || s.email.toLowerCase().includes(studentSearchQuery.toLowerCase()))" class="py-8 text-center text-surface-400 text-xs">
-                        لا يوجد نتائج تطابق بحثك.
-                    </div>
-                </div>
+                <!-- ═════════════════════════════════════════════════════════════════ -->
+                <!-- MODE 3: تعديل موعد (Edit Existing Appointment on Weekly Grid)      -->
+                <!-- ═════════════════════════════════════════════════════════════════ -->
+                <section v-if="activeMode === 'edit'" class="space-y-5">
+                    <div class="card p-5 space-y-4">
+                        <h2 class="text-base font-black text-surface-900 dark:text-white">
+                            تعديل موعد قائم (مجموعة / برايفت / مجاني)
+                        </h2>
 
-                <div class="pt-3 border-t border-surface-200 dark:border-surface-700 flex justify-end">
-                    <button type="button" class="btn-outline btn-sm" @click="closeStudentsModal">إغلاق</button>
-                </div>
-            </div>
+                        <div class="grid sm:grid-cols-3 gap-3">
+                            <div>
+                                <label class="input-label">تصفية حسب النوع</label>
+                                <select v-model="editTypeFilter" class="input text-sm font-bold">
+                                    <option value="">جميع الأنواع</option>
+                                    <option value="group">مجموعة</option>
+                                    <option value="private">برايفت</option>
+                                    <option value="free">مجاني</option>
+                                </select>
+                            </div>
+
+                            <div class="sm:col-span-2">
+                                <label class="input-label">اختر المجموعة أو الموعد المراد تعديله</label>
+                                <select v-model="selectedEditUid" class="input text-sm font-bold">
+                                    <option value="">اختر موعداً للتعديل...</option>
+                                    <option v-for="appt in editableAppointments" :key="appt.uid" :value="appt.uid">
+                                        [{{ appt.typeLabel }}] {{ appt.name }} — {{ appt.subjectName }} ({{ appt.gradeName }})
+                                    </option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <p v-if="editError" class="text-xs font-bold text-red-500">{{ editError }}</p>
+                    </div>
+
+                    <div v-if="activeEditAppointment" class="card p-5 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <h3 class="font-black text-base text-surface-900 dark:text-white">
+                                    تعديل مواعيد: {{ activeEditAppointment.name }}
+                                </h3>
+                                <p class="text-xs text-surface-500 mt-0.5">
+                                    المواعيد الحالية مظللة بالأزرق — اضغط عليها لإلغائها أو اضغط على الخانات الخضراء المتاحة لإضافة مواعيد بديلة.
+                                </p>
+                            </div>
+                            <span
+                                class="px-3 py-1 rounded-full text-xs font-black"
+                                :class="{
+                                    'bg-red-600 text-white': activeEditAppointment.type === 'group',
+                                    'bg-orange-500 text-white': activeEditAppointment.type === 'private',
+                                    'bg-yellow-400 text-surface-950': activeEditAppointment.type === 'free',
+                                }"
+                            >
+                                {{ activeEditAppointment.typeLabel }}
+                            </span>
+                        </div>
+
+                        <div class="overflow-x-auto pb-2">
+                            <table class="w-full border-separate border-spacing-1 text-center text-xs min-w-[920px]">
+                                <thead>
+                                    <tr>
+                                        <th class="sticky right-0 z-10 bg-surface-100 dark:bg-surface-800 rounded-lg px-3 py-2 font-black text-surface-800 dark:text-white w-24">
+                                            اليوم / الساعة
+                                        </th>
+                                        <th
+                                            v-for="h in HOURS"
+                                            :key="h.hour"
+                                            class="bg-surface-100 dark:bg-surface-800 rounded-lg px-1.5 py-2 font-bold text-surface-700 dark:text-surface-200 whitespace-nowrap"
+                                        >
+                                            {{ h.shortLabel }}
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr v-for="day in DAYS_ORDER" :key="day.value">
+                                        <td class="sticky right-0 z-10 bg-surface-100 dark:bg-surface-800 rounded-lg px-3 py-2.5 font-black text-surface-900 dark:text-white whitespace-nowrap">
+                                            {{ day.label }}
+                                        </td>
+                                        <td v-for="h in HOURS" :key="`${day.value}-${h.hour}`" class="p-0">
+                                            <button
+                                                type="button"
+                                                class="w-full h-10 rounded-lg border text-[11px] transition-all flex items-center justify-center"
+                                                :class="cellMeta(getOccupiedCell(day.value, h.start, h.end, activeEditAppointment.uid), isEditCellSelected(day.value, h)).classes"
+                                                :title="cellMeta(getOccupiedCell(day.value, h.start, h.end, activeEditAppointment.uid), isEditCellSelected(day.value, h)).tooltip"
+                                                :disabled="Boolean(getOccupiedCell(day.value, h.start, h.end, activeEditAppointment.uid))"
+                                                @click="toggleEditCell(day.value, h)"
+                                            >
+                                                {{ cellMeta(getOccupiedCell(day.value, h.start, h.end, activeEditAppointment.uid), isEditCellSelected(day.value, h)).text }}
+                                            </button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-surface-100 dark:border-surface-800">
+                            <div class="flex flex-wrap gap-2">
+                                <span
+                                    v-for="s in editSlots"
+                                    :key="s.key"
+                                    class="inline-flex items-center gap-1.5 rounded-xl bg-primary-600 text-white px-3 py-1.5 text-xs font-bold"
+                                >
+                                    <span>{{ formatSlotDayTime(s) }}</span>
+                                </span>
+                            </div>
+
+                            <button
+                                type="button"
+                                class="px-6 py-2.5 rounded-xl bg-accent-500 hover:bg-accent-600 text-surface-950 font-black text-sm shadow-md disabled:opacity-50"
+                                :disabled="editSubmitting || !editSlots.length"
+                                @click="saveEditedAppointment"
+                            >
+                                {{ editSubmitting ? 'جارٍ الحفظ...' : 'حفظ تعديل المواعيد' }}
+                            </button>
+                        </div>
+                    </div>
+                </section>
+            </template>
         </div>
-
-        <!-- Schedule Modal -->
-        <ScheduleModal
-            v-model="showScheduleModal"
-            :group="activeGroupForSchedule"
-            @saved="activeGroupForSchedule = null"
-        />
     </DashboardLayout>
 </template>

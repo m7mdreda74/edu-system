@@ -1,16 +1,19 @@
 <script setup>
 import { ref, computed, watch } from 'vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 import axios from 'axios';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
 import StatCard from '@/Components/StatCard.vue';
+import ScheduleModal from '@/Components/Teacher/ScheduleModal.vue';
 import { formatTime12 } from '@/lib/money';
 import { filterTeacherGroups } from '@/lib/teacherGroupFilters';
 
 const props = defineProps({
     groups: { type: Array, default: () => [] },
     privateSlots: { type: Array, default: () => [] },
+    assignments: { type: Array, default: () => [] },
+    terms: { type: Array, default: () => [] },
     assignedGrades: { type: Array, default: () => [] },
     assignedSubjects: { type: Array, default: () => [] },
     stats: { type: Object, default: () => ({}) },
@@ -40,18 +43,33 @@ const rosterLoading = ref(false);
 const rosterError = ref('');
 let rosterRequestId = 0;
 
+// Schedule editing modal (accessible directly from "تفاصيل المجموعة")
+const showScheduleModal = ref(false);
+const activeGroupForSchedule = ref(null);
+
+function openScheduleEditor(group) {
+    if (!group || group.source === 'private_slot') return;
+    activeGroupForSchedule.value = group;
+    showScheduleModal.value = true;
+}
+
 const days = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const stageOrder = ['primary', 'preparatory', 'secondary'];
 const stageLabels = { primary: 'ابتدائي', preparatory: 'إعدادي', secondary: 'ثانوي' };
-const trackLabels = { science: 'العلمي', arts: 'الآداب والإنسانيات', technology: 'التكنولوجي' };
+const trackLabels = { science: 'المسار العلمي', arts: 'مسار الآداب والإنسانيات', technology: 'المسار التكنولوجي' };
 const allGroups = computed(() => [...props.groups, ...props.privateSlots]);
 
+// Display Days and Hours ONLY — NO DATES
 function formatSchedule(schedule) {
-    const date = schedule.date ? new Date(`${schedule.date.slice(0, 10)}T00:00:00`).toLocaleDateString('ar-EG-u-nu-latn', { dateStyle: 'medium' }) : null;
-    const endDate = schedule.end_date && schedule.end_date !== schedule.date
-        ? new Date(`${schedule.end_date.slice(0, 10)}T00:00:00`).toLocaleDateString('ar-EG-u-nu-latn', { dateStyle: 'medium' })
-        : null;
-    return `${days[schedule.day_of_week]}${date ? ` ${date}` : ''} · ${formatTime12(schedule.start_time)}${schedule.end_time ? ` إلى ${formatTime12(schedule.end_time)}${endDate ? ` ${endDate}` : ''}` : ''}${schedule.timezone ? ` (${schedule.timezone})` : ''}`;
+    const dayName = days[Number(schedule.day_of_week)] ?? '';
+    const start12 = formatTime12(schedule.start_time);
+    const end12 = schedule.end_time ? formatTime12(schedule.end_time) : '';
+    return end12 ? `${dayName} · ${start12} إلى ${end12}` : `${dayName} · ${start12}`;
+}
+
+function cleanGradeLabel(grade) {
+    if (!grade) return '';
+    return String(grade.name || '').replace(/\s*—\s*المسار\s*العلمي/gu, '').replace(/\s*-\s*العلمي/gu, '').trim() || grade.name;
 }
 
 function uniqueOptions(values, key = 'id') {
@@ -73,11 +91,6 @@ watch(selectedStage, () => {
         selectedGrade.value = '';
     }
 });
-
-const subjects = computed(() => uniqueOptions([
-    ...props.assignedSubjects,
-    ...allGroups.value.map(group => group.subject),
-]));
 
 const stages = computed(() => {
     const present = new Set(grades.value.map(grade => grade.stage).filter(Boolean));
@@ -112,6 +125,172 @@ const hasActiveFilter = computed(() => Boolean(
 ));
 
 const filteredGroups = computed(() => filterTeacherGroups(allGroups.value, appliedFilters.value));
+
+// ─── Teacher Create Group / Private Bar & Name Modal ─────────────────────────
+function extractBaseGrade(grade) {
+    if (!grade) return { key: '', name: '' };
+    const key = String(grade.key || '');
+    const name = String(grade.name || '');
+    const m = key.match(/^grade_(11|12)(?:_.+)?$/);
+    if (m) {
+        return {
+            key: `grade_${m[1]}`,
+            name: m[1] === '11' ? 'الصف الحادي عشر' : 'الصف الثاني عشر',
+        };
+    }
+    if (grade.track) {
+        return {
+            key: key.replace(/_(science|arts|technology|literary)$/, ''),
+            name: name.split('—')[0].trim() || name,
+        };
+    }
+    return { key, name };
+}
+
+const normalizedAssignments = computed(() =>
+    props.assignments.map((a) => {
+        const g = a.grade || {};
+        const base = extractBaseGrade(g);
+        return {
+            ...a,
+            subject_id: a.subject?.id,
+            subject_name: a.subject?.name ?? 'مادة',
+            stage_key: g.stage ?? '',
+            stage_name: stageLabels[g.stage] ?? g.stage ?? '',
+            base_grade_key: base.key,
+            base_grade_name: base.name,
+            track_key: g.track ?? '',
+            track_name: g.track ? (trackLabels[g.track] ?? g.track) : '',
+        };
+    })
+);
+
+const createBar = ref({
+    subject_id: '',
+    stage: '',
+    grade: '',
+    track: '',
+    type: 'group', // 'group' | 'private'
+});
+
+const createSubjects = computed(() => {
+    const map = new Map();
+    for (const a of normalizedAssignments.value) {
+        if (a.subject_id && !map.has(a.subject_id)) {
+            map.set(a.subject_id, { id: a.subject_id, name: a.subject_name });
+        }
+    }
+    return Array.from(map.values());
+});
+
+const createStages = computed(() => {
+    if (!createBar.value.subject_id) return [];
+    const map = new Map();
+    for (const a of normalizedAssignments.value.filter(x => Number(x.subject_id) === Number(createBar.value.subject_id))) {
+        if (a.stage_key && !map.has(a.stage_key)) {
+            map.set(a.stage_key, { key: a.stage_key, name: a.stage_name });
+        }
+    }
+    return Array.from(map.values());
+});
+
+const createGrades = computed(() => {
+    if (!createBar.value.subject_id || !createBar.value.stage) return [];
+    const map = new Map();
+    for (const a of normalizedAssignments.value.filter(
+        x => Number(x.subject_id) === Number(createBar.value.subject_id) && x.stage_key === createBar.value.stage
+    )) {
+        if (a.base_grade_key && !map.has(a.base_grade_key)) {
+            map.set(a.base_grade_key, { key: a.base_grade_key, name: a.base_grade_name });
+        }
+    }
+    return Array.from(map.values());
+});
+
+const createTracks = computed(() => {
+    if (!createBar.value.subject_id || createBar.value.stage !== 'secondary' || !createBar.value.grade) return [];
+    const map = new Map();
+    for (const a of normalizedAssignments.value.filter(
+        x => Number(x.subject_id) === Number(createBar.value.subject_id) &&
+            x.stage_key === 'secondary' &&
+            x.base_grade_key === createBar.value.grade &&
+            Boolean(x.track_key)
+    )) {
+        if (a.track_key && !map.has(a.track_key)) {
+            map.set(a.track_key, { key: a.track_key, name: a.track_name });
+        }
+    }
+    return Array.from(map.values());
+});
+
+const createRequiresTrack = computed(() =>
+    createBar.value.stage === 'secondary' &&
+    (createBar.value.grade === 'grade_11' || createBar.value.grade === 'grade_12' || createTracks.value.length > 0)
+);
+
+watch(() => createBar.value.subject_id, () => {
+    createBar.value.stage = '';
+    createBar.value.grade = '';
+    createBar.value.track = '';
+});
+watch(() => createBar.value.stage, () => {
+    createBar.value.grade = '';
+    createBar.value.track = '';
+});
+watch(() => createBar.value.grade, () => {
+    createBar.value.track = '';
+});
+
+const matchedCreateAssignment = computed(() => {
+    const f = createBar.value;
+    if (!f.subject_id || !f.stage || !f.grade) return null;
+    if (createRequiresTrack.value && !f.track) return null;
+    return normalizedAssignments.value.find(
+        (a) =>
+            Number(a.subject_id) === Number(f.subject_id) &&
+            a.stage_key === f.stage &&
+            a.base_grade_key === f.grade &&
+            (!createRequiresTrack.value || a.track_key === f.track)
+    ) ?? null;
+});
+
+const createGroupModalOpen = ref(false);
+const createGroupForm = useForm({
+    teaching_assignment_id: '',
+    academic_term_id: '',
+    name: '',
+    type: 'group',
+});
+
+function openCreateGroupModal() {
+    if (!matchedCreateAssignment.value) return;
+    createGroupForm.reset();
+    createGroupForm.clearErrors();
+    createGroupForm.teaching_assignment_id = matchedCreateAssignment.value.id;
+    createGroupForm.type = createBar.value.type || 'group';
+    createGroupForm.academic_term_id = props.terms[0]?.id ?? '';
+    createGroupModalOpen.value = true;
+}
+
+function submitCreateGroup() {
+    createGroupForm.post(route('teacher.groups.store'), {
+        preserveScroll: true,
+        onSuccess: () => {
+            createGroupModalOpen.value = false;
+            createGroupForm.reset();
+        },
+    });
+}
+
+// Keep modal group object synced after Inertia reloads (e.g. after editing schedules)
+watch(() => props.groups, (latestGroups) => {
+    if (selectedGroupForStudents.value && selectedGroupForStudents.value.source === 'group') {
+        const refreshed = latestGroups.find(g => g.id === selectedGroupForStudents.value.id);
+        if (refreshed) {
+            selectedGroupForStudents.value = refreshed;
+        }
+    }
+});
 
 async function openStudentsModal(group) {
     selectedGroupForStudents.value = group;
@@ -170,7 +349,7 @@ async function fetchRoster(page = 1) {
     <DashboardLayout>
         <Head title="مجموعاتي التعليمية" />
 
-        <div class="container-app px-4 py-8 space-y-7">
+        <div class="container-app px-4 py-8 space-y-6">
             <header class="flex flex-wrap items-center justify-between gap-4">
                 <div>
                     <h1 class="text-3xl font-black text-surface-900 dark:text-white flex items-center gap-3">
@@ -178,45 +357,116 @@ async function fetchRoster(page = 1) {
                         <span>مجموعاتي التعليمية</span>
                     </h1>
                     <p class="text-surface-500 dark:text-surface-400 mt-1">
-                        إدارة مجموعاتك الدراسية، ومتابعة الطلاب المسجلين بكل مجموعة ومواعيدها الأسبوعية.
+                        إنشاء وإدارة مجموعاتك وحصص البرايفت، ومتابعة الطلاب المسجلين ومواعيد الحصص الأسبوعية.
                     </p>
                 </div>
-
             </header>
 
-            <!-- Stats Grid -->
-            <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <StatCard label="إجمالي المجموعات" :value="stats.total_groups || groups.length" icon="courses" tone="primary" />
-                <StatCard label="المجموعات النشطة" :value="stats.active_groups || groups.length" icon="success" tone="green" />
-                <StatCard label="الطلاب المسجلون في المجموعات" :value="stats.total_students || 0" icon="student" tone="accent" />
-                <StatCard label="السعة الإجمالية" :value="stats.total_capacity || 0" icon="users" tone="primary" />
+            <!-- ── 1. Teacher Create Group / Private Bar ── -->
+            <section v-if="assignments.length" class="card p-5 space-y-3 border border-accent-500/30">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h2 class="text-sm font-black text-surface-900 dark:text-white flex items-center gap-2">
+                        <Icon name="plus" class="w-4 h-4 text-accent-500" />
+                        <span>إنشاء مجموعة أو برايفت جديد</span>
+                    </h2>
+                    <span class="text-[11px] text-surface-400 font-semibold">
+                        تتحكم الإدارة فقط في عدد الطلاب بالمجموعة (السعة) والأسعار
+                    </span>
+                </div>
+
+                <div class="flex flex-wrap items-end gap-3">
+                    <div class="flex-1 min-w-[140px]">
+                        <label class="input-label">المادة</label>
+                        <select v-model="createBar.subject_id" class="input text-sm font-bold">
+                            <option value="">اختر المادة...</option>
+                            <option v-for="s in createSubjects" :key="s.id" :value="s.id">{{ s.name }}</option>
+                        </select>
+                    </div>
+
+                    <div class="flex-1 min-w-[130px]">
+                        <label class="input-label">المرحلة</label>
+                        <select v-model="createBar.stage" class="input text-sm font-bold" :disabled="!createBar.subject_id">
+                            <option value="">اختر المرحلة...</option>
+                            <option v-for="st in createStages" :key="st.key" :value="st.key">{{ st.name }}</option>
+                        </select>
+                    </div>
+
+                    <div class="flex-1 min-w-[150px]">
+                        <label class="input-label">الصف</label>
+                        <select v-model="createBar.grade" class="input text-sm font-bold" :disabled="!createBar.stage">
+                            <option value="">اختر الصف...</option>
+                            <option v-for="g in createGrades" :key="g.key" :value="g.key">{{ g.name }}</option>
+                        </select>
+                    </div>
+
+                    <div v-if="createRequiresTrack" class="flex-1 min-w-[160px]">
+                        <label class="input-label">المسار</label>
+                        <select v-model="createBar.track" class="input text-sm font-bold" :disabled="!createBar.grade">
+                            <option value="">اختر المسار...</option>
+                            <option v-for="t in createTracks" :key="t.key" :value="t.key">{{ t.name }}</option>
+                        </select>
+                    </div>
+
+                    <div class="flex-1 min-w-[130px]">
+                        <label class="input-label">النوع</label>
+                        <select v-model="createBar.type" class="input text-sm font-bold">
+                            <option value="group">مجموعة</option>
+                            <option value="private">برايفت</option>
+                        </select>
+                    </div>
+
+                    <div class="shrink-0">
+                        <button
+                            type="button"
+                            class="h-[42px] px-6 rounded-xl bg-accent-500 hover:bg-accent-600 text-surface-950 font-black text-sm shadow-md disabled:opacity-50 transition-colors"
+                            :disabled="!matchedCreateAssignment"
+                            @click="openCreateGroupModal"
+                        >
+                            إنشاء
+                        </button>
+                    </div>
+                </div>
             </section>
 
-            <!-- Filters -->
+            <!-- ── 2. Stats Grid: Groups + Private ── -->
+            <section class="space-y-3">
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    <StatCard label="إجمالي المجموعات" :value="stats.regular_groups_total ?? stats.total_groups ?? 0" icon="courses" tone="primary" />
+                    <StatCard label="المجموعات النشطة" :value="stats.regular_groups_active ?? stats.active_groups ?? 0" icon="success" tone="green" />
+                    <StatCard label="الطلاب المسجلون في المجموعات" :value="stats.regular_groups_students ?? stats.total_students ?? 0" icon="student" tone="accent" />
+                    <StatCard label="السعة الإجمالية للمجموعات" :value="stats.regular_groups_capacity ?? stats.total_capacity ?? 0" icon="users" tone="primary" />
+                </div>
+
+                <!-- Private Stats Row -->
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    <StatCard label="إجمالي البرايفت" :value="stats.private_total ?? 0" icon="courses" tone="accent" />
+                    <StatCard label="البرايفت النشط" :value="stats.private_active ?? 0" icon="success" tone="green" />
+                    <StatCard label="الطلاب المسجلون في البرايفت" :value="stats.private_students ?? 0" icon="student" tone="primary" />
+                    <StatCard label="السعة الإجمالية للبرايفت" :value="stats.private_capacity ?? 0" icon="users" tone="accent" />
+                </div>
+            </section>
+
+            <!-- ── 3. Search & Filter Bar (Clean Grade Labels without duplicate "العلمي") ── -->
             <div class="card p-4 space-y-3">
                 <div class="flex flex-wrap items-center gap-3">
-                    <!-- 1. جميع المراحل (ابتدائي / إعدادي / ثانوي) -->
                     <select v-model="selectedStage" aria-label="المرحلة الدراسية" class="input text-sm w-auto min-w-[170px]">
                         <option value="">جميع المراحل</option>
                         <option v-for="stage in stages" :key="stage" :value="stage">{{ stageLabels[stage] || stage }}</option>
                     </select>
 
-                    <!-- 2. جميع المجموعات (مجموعة / برايفيت) -->
                     <select v-model="selectedType" aria-label="نوع المجموعة" class="input text-sm w-auto min-w-[170px]">
                         <option value="">جميع المجموعات</option>
                         <option value="group">مجموعة</option>
-                        <option value="private">برايفيت</option>
+                        <option value="private">برايفت</option>
                     </select>
 
-                    <!-- 3. جميع الصفوف (حسب المرحلة المسندة للمعلم) -->
                     <select v-model="selectedGrade" aria-label="الصف الدراسي" class="input text-sm w-auto min-w-[190px]">
                         <option value="">جميع الصفوف</option>
                         <option v-for="grade in availableGrades" :key="grade.id" :value="String(grade.id)">
-                            {{ grade.name }}{{ grade.track ? ` - ${trackLabels[grade.track] || grade.track}` : '' }}
+                            {{ cleanGradeLabel(grade) }}
                         </option>
                     </select>
 
-                    <!-- 4. زر تطبيق الفلتر -->
                     <button type="button" class="btn-primary btn-sm px-5" @click="applyFilters">
                         تطبيق الفلتر
                     </button>
@@ -231,19 +481,21 @@ async function fetchRoster(page = 1) {
                 </div>
             </div>
 
-            <!-- Groups Grid -->
+            <!-- ── 4. Groups Grid ── -->
             <section v-if="filteredGroups.length" class="grid md:grid-cols-2 gap-6">
                 <article
                     v-for="group in filteredGroups"
                     :key="`${group.source}-${group.id}`"
                     class="card p-6 flex flex-col justify-between space-y-5 hover:border-primary-500/40 transition-colors"
                 >
-                    <div class="space-y-4">
+                    <div class="space-y-3">
                         <div class="flex items-start justify-between gap-3">
                             <div>
                                 <h2 class="text-xl font-black text-surface-900 dark:text-white">{{ group.name }}</h2>
                                 <div class="flex flex-wrap items-center gap-2 mt-1 text-xs text-surface-500">
-                                    <span>{{ group.is_private ? 'برايفت' : 'مجموعة' }}</span>
+                                    <span class="font-bold" :class="group.is_private ? 'text-orange-500' : 'text-primary-500'">
+                                        {{ group.is_private ? 'برايفت' : 'مجموعة' }}
+                                    </span>
                                     <span>·</span>
                                     <span class="font-bold text-primary-600 dark:text-primary-400">{{ group.subject?.name }}</span>
                                     <span>·</span>
@@ -256,6 +508,16 @@ async function fetchRoster(page = 1) {
                             </span>
                         </div>
 
+                        <!-- Group Schedule Summary (Days & Hours ONLY — No Dates) -->
+                        <div class="text-xs text-surface-600 dark:text-surface-300 flex items-center gap-1.5 flex-wrap">
+                            <Icon name="clock" class="w-3.5 h-3.5 text-accent-500 shrink-0" />
+                            <span v-if="group.schedules?.length" class="font-semibold">
+                                {{ group.schedules.map(formatSchedule).join(' ، ') }}
+                            </span>
+                            <span v-else class="text-amber-600 dark:text-amber-400 font-semibold">
+                                لم يتم تحديد مواعيد بعد
+                            </span>
+                        </div>
                     </div>
 
                     <!-- Actions -->
@@ -271,6 +533,7 @@ async function fetchRoster(page = 1) {
 
                         <div v-if="group.source === 'group'" class="flex items-center gap-1.5">
                             <Link :href="route('teacher.groups.workspace', { groupId: group.id })" class="btn-primary btn-sm">مساحة المجموعة</Link>
+                            <Link v-if="group.assignment_id" :href="route('teacher.curriculum', { assignment: group.assignment_id })" class="btn-outline btn-sm">المنهج</Link>
                             <Link :href="route('teacher.materials', { groupId: group.id })" class="btn-outline btn-sm">المواد</Link>
                             <Link :href="route('teacher.worksheets.index', { groupId: group.id })" class="btn-ghost btn-sm">الواجبات</Link>
                         </div>
@@ -284,7 +547,76 @@ async function fetchRoster(page = 1) {
             </div>
         </div>
 
-        <!-- Students Modal -->
+        <!-- ── Create Group Name Modal (opens immediately on clicking إنشاء) ── -->
+        <div
+            v-if="createGroupModalOpen"
+            class="modal-overlay z-[75] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="إنشاء مجموعة جديدة"
+            @click.self="createGroupModalOpen = false"
+        >
+            <form
+                class="card w-full max-w-md p-6 space-y-5 shadow-2xl"
+                @submit.prevent="submitCreateGroup"
+            >
+                <div class="flex items-start justify-between gap-3 border-b border-surface-200 dark:border-surface-700 pb-3">
+                    <div>
+                        <h3 class="text-lg font-black text-surface-900 dark:text-white">
+                            {{ createGroupForm.type === 'private' ? 'إنشاء برايفت جديد' : 'إنشاء مجموعة جديدة' }}
+                        </h3>
+                        <p class="text-xs text-surface-500 mt-1">
+                            {{ matchedCreateAssignment?.subject_name }} · {{ matchedCreateAssignment?.stage_name }} · {{ matchedCreateAssignment?.grade?.name }}
+                        </p>
+                    </div>
+                    <button type="button" class="text-surface-400 hover:text-surface-600 text-lg font-bold" @click="createGroupModalOpen = false">✕</button>
+                </div>
+
+                <div class="space-y-4">
+                    <div>
+                        <label for="teacher-new-group-name" class="input-label">
+                            {{ createGroupForm.type === 'private' ? 'اسم البرايفت' : 'اسم المجموعة' }} <span class="text-red-500">*</span>
+                        </label>
+                        <input
+                            id="teacher-new-group-name"
+                            v-model="createGroupForm.name"
+                            type="text"
+                            maxlength="100"
+                            class="input font-bold text-sm"
+                            :placeholder="createGroupForm.type === 'private' ? 'مثال: برايفت رياضيات مسائي' : 'مثال: المجموعة الأولى - سابع رياضيات'"
+                            required
+                            autofocus
+                        />
+                        <p v-if="createGroupForm.errors.name" class="error-msg mt-1">{{ createGroupForm.errors.name }}</p>
+                    </div>
+
+                    <div v-if="terms.length">
+                        <label for="teacher-new-group-term" class="input-label">الفصل الدراسي</label>
+                        <select id="teacher-new-group-term" v-model="createGroupForm.academic_term_id" class="input text-sm font-bold">
+                            <option value="">الفصل الدراسي الحالي</option>
+                            <option v-for="t in terms" :key="t.id" :value="t.id">{{ t.name }} {{ t.year_label }}</option>
+                        </select>
+                    </div>
+
+                    <div class="rounded-xl bg-accent-500/10 border border-accent-500/25 p-3 text-xs text-surface-700 dark:text-surface-300 leading-relaxed">
+                        بعد الإنشاء يمكنك تحديد وتعديل مواعيد المجموعة من «تفاصيل المجموعة» أو تبويب «تحديد المواعيد». يتم التحكم في <strong>عدد الطلاب بالمجموعة والأسعار</strong> من خلال لوحة الأدمن فقط.
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-2 border-t border-surface-100 dark:border-surface-800">
+                    <button type="button" class="btn-ghost btn-sm" @click="createGroupModalOpen = false">إلغاء</button>
+                    <button
+                        type="submit"
+                        class="px-5 py-2 rounded-xl bg-accent-500 hover:bg-accent-600 text-surface-950 font-black text-sm shadow-md disabled:opacity-50"
+                        :disabled="createGroupForm.processing || !createGroupForm.name.trim()"
+                    >
+                        {{ createGroupForm.processing ? 'جارٍ الإنشاء...' : 'تأكيد الإنشاء' }}
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- ── Group Details & Students Modal (with Edit Schedules button + Days/Hours ONLY) ── -->
         <div
             v-if="selectedGroupForStudents"
             class="modal-overlay z-[70] bg-black/60 flex items-center justify-center p-4"
@@ -307,21 +639,36 @@ async function fetchRoster(page = 1) {
                     <button type="button" class="text-surface-400 hover:text-surface-600 text-lg font-bold" @click="closeStudentsModal">✕</button>
                 </div>
 
-                <div class="text-sm text-surface-700 dark:text-surface-300">
-                    <span class="font-bold">{{ selectedGroupForStudents.source === 'private_slot' ? 'موعد الحصة:' : 'المواعيد الأسبوعية:' }} </span>
-                    <span v-if="selectedGroupForStudents.schedules?.length">{{ selectedGroupForStudents.schedules.map(formatSchedule).join('، ') }}</span>
-                    <span v-else>لم يتم تحديد مواعيد بعد.</span>
+                <!-- Schedule Box (Days & Hours ONLY + Edit Button for Teacher) -->
+                <div class="rounded-xl bg-surface-50 dark:bg-surface-800/60 border border-surface-200 dark:border-surface-700 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                    <div class="text-sm text-surface-700 dark:text-surface-300">
+                        <span class="font-bold">المواعيد (الأيام والساعة): </span>
+                        <span v-if="selectedGroupForStudents.schedules?.length" class="font-semibold text-primary-600 dark:text-primary-400">
+                            {{ selectedGroupForStudents.schedules.map(formatSchedule).join(' ، ') }}
+                        </span>
+                        <span v-else class="text-amber-600 dark:text-amber-400 font-semibold">لم يتم تحديد مواعيد بعد.</span>
+                    </div>
+
+                    <button
+                        v-if="selectedGroupForStudents.source === 'group'"
+                        type="button"
+                        class="btn-primary btn-xs px-3.5 py-1.5 font-bold flex items-center gap-1.5 shrink-0"
+                        @click="openScheduleEditor(selectedGroupForStudents)"
+                    >
+                        <Icon name="edit" class="w-3.5 h-3.5" />
+                        <span>تعديل مواعيد المجموعة</span>
+                    </button>
                 </div>
 
-                <div class="space-y-2">
+                <div class="flex items-center gap-2">
                     <input
                         v-model="studentSearchQuery"
                         type="text"
-                        class="input text-xs"
+                        class="input text-xs flex-1"
                         placeholder="ابحث بالاسم أو البريد الإلكتروني..."
                         @keyup.enter="fetchRoster()"
                     />
-                    <button type="button" class="btn-outline btn-sm" :disabled="rosterLoading" @click="fetchRoster()">
+                    <button type="button" class="btn-outline btn-sm shrink-0" :disabled="rosterLoading" @click="fetchRoster()">
                         {{ rosterLoading ? 'جارٍ البحث...' : 'بحث' }}
                     </button>
                 </div>
@@ -373,5 +720,12 @@ async function fetchRoster(page = 1) {
                 </div>
             </div>
         </div>
+
+        <!-- Schedule Modal (edit group schedules directly from مجموعاتي) -->
+        <ScheduleModal
+            v-model="showScheduleModal"
+            :group="activeGroupForSchedule"
+            @saved="activeGroupForSchedule = null"
+        />
     </DashboardLayout>
 </template>

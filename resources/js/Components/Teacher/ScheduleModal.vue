@@ -184,7 +184,7 @@ function close() {
                         :key="s.id"
                         class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-primary-500/10 text-primary-800 dark:text-primary-200 text-xs font-bold border border-primary-500/20"
                     >
-                        <span>{{ s.day_name }} · {{ s.start_time_12 }} إلى {{ s.end_time_12 }}</span>
+                        <span>{{ s.day_name || daysList.find(d => d.value === Number(s.day_of_week))?.label || '' }} · {{ s.start_time_12 || formatTime12(s.start_time) }} إلى {{ s.end_time_12 || formatTime12(s.end_time) }}</span>
                         <button
                             type="button"
                             class="text-red-500 hover:text-red-700 font-black text-sm"

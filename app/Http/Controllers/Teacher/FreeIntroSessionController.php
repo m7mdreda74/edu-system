@@ -17,6 +17,72 @@ class FreeIntroSessionController extends Controller
 {
     public function store(Request $request): RedirectResponse
     {
+        $timezone = (string) ($request->input('timezone') ?: 'Asia/Qatar');
+
+        // Weekly day+time mode (days & hours only, no dates required from teacher)
+        if ($request->has('slots') || $request->has('day_of_week')) {
+            $data = $request->validate([
+                'teaching_assignment_id' => ['required', 'integer', 'min:1', 'exists:teaching_assignments,id'],
+                'slots' => ['nullable', 'array', 'min:1', 'max:21'],
+                'slots.*.day_of_week' => ['required_with:slots', 'integer', 'between:0,6'],
+                'slots.*.start_time' => ['required_with:slots', 'date_format:H:i'],
+                'slots.*.end_time' => ['required_with:slots', 'date_format:H:i'],
+                'day_of_week' => ['nullable', 'integer', 'between:0,6'],
+                'start_time' => ['nullable', 'date_format:H:i'],
+                'end_time' => ['nullable', 'date_format:H:i'],
+                'timezone' => ['nullable', 'string', 'timezone'],
+            ]);
+
+            $assignment = TeachingAssignment::where('teacher_id', Auth::id())
+                ->where('is_active', true)
+                ->findOrFail($data['teaching_assignment_id']);
+
+            $rawSlots = ! empty($data['slots'])
+                ? $data['slots']
+                : [[
+                    'day_of_week' => (int) $data['day_of_week'],
+                    'start_time' => (string) $data['start_time'],
+                    'end_time' => (string) $data['end_time'],
+                ]];
+
+            $scheduleController = app(TeachingScheduleController::class);
+            $toCreate = [];
+
+            foreach ($rawSlots as $slot) {
+                $day = (int) $slot['day_of_week'];
+                $startStr = substr((string) $slot['start_time'], 0, 5);
+                $endStr = substr((string) $slot['end_time'], 0, 5);
+
+                if ($endStr <= $startStr) {
+                    throw ValidationException::withMessages([
+                        'slots' => 'وقت انتهاء الحصة يجب أن يكون بعد وقت البدء.',
+                    ]);
+                }
+
+                if ($conflictMsg = $scheduleController->findScheduleConflict((int) Auth::id(), $day, $startStr, $endStr)) {
+                    throw ValidationException::withMessages(['slots' => $conflictMsg]);
+                }
+
+                [$startsAtUtc, $endsAtUtc] = $this->nextOccurrenceForDayAndTime($day, $startStr, $endStr, $timezone);
+                $toCreate[] = [$startsAtUtc, $endsAtUtc];
+            }
+
+            foreach ($toCreate as [$startsAtUtc, $endsAtUtc]) {
+                PrivateSessionSlot::create([
+                    'teaching_assignment_id' => $assignment->id,
+                    'starts_at' => $startsAtUtc,
+                    'ends_at' => $endsAtUtc,
+                    'timezone' => $timezone,
+                    'is_free_intro' => true,
+                    'status' => 'available',
+                ]);
+            }
+
+            $count = count($toCreate);
+            return back()->with('success', "تم نشر مواعيد الحصص المجانية بنجاح ({$count} موعد).");
+        }
+
+        // Legacy datetime-local mode (backward compatible)
         $data = $request->validate([
             'teaching_assignment_id' => ['required', 'integer', 'min:1', 'exists:teaching_assignments,id'],
             'starts_at' => ['required', 'date'],
@@ -27,8 +93,6 @@ class FreeIntroSessionController extends Controller
         $assignment = TeachingAssignment::where('teacher_id', Auth::id())
             ->where('is_active', true)
             ->findOrFail($data['teaching_assignment_id']);
-
-        $timezone = $data['timezone'] ?? 'Asia/Qatar';
 
         $startsAt = Carbon::parse($data['starts_at'], $timezone)->utc();
         $endsAt = Carbon::parse($data['ends_at'], $timezone)->utc();
@@ -53,18 +117,16 @@ class FreeIntroSessionController extends Controller
             ]);
         }
 
-        $overlap = PrivateSessionSlot::whereHas(
-            'assignment',
-            fn ($query) => $query->where('teacher_id', Auth::id()),
-        )
-            ->where('status', '!=', 'cancelled')
-            ->where('starts_at', '<', $endsAt)
-            ->where('ends_at', '>', $startsAt)
-            ->exists();
-
-        if ($overlap) {
+        $localStart = $startsAt->copy()->timezone($timezone);
+        $localEnd = $endsAt->copy()->timezone($timezone);
+        if ($conflictMsg = app(TeachingScheduleController::class)->findScheduleConflict(
+            (int) Auth::id(),
+            (int) $localStart->dayOfWeek,
+            $localStart->format('H:i'),
+            $localEnd->format('H:i'),
+        )) {
             throw ValidationException::withMessages([
-                'starts_at' => 'هذا الموعد يتعارض مع حصة فردية أخرى في جدولك.',
+                'starts_at' => $conflictMsg,
             ]);
         }
 
@@ -78,6 +140,77 @@ class FreeIntroSessionController extends Controller
         ]);
 
         return back()->with('success', 'تم نشر موعد الحصة التجريبية المجانية للطلاب.');
+    }
+
+    public function update(Request $request, int $id): RedirectResponse
+    {
+        $slot = PrivateSessionSlot::with(['assignment', 'booking'])->findOrFail($id);
+
+        abort_unless(
+            $slot->is_free_intro && $slot->assignment?->teacher_id === Auth::id(),
+            403,
+        );
+
+        if ($slot->booking?->status === 'confirmed') {
+            return back()->with('error', 'لا يمكن تعديل موعد الحصة المجانية بعد حجزها.');
+        }
+
+        $data = $request->validate([
+            'day_of_week' => ['required', 'integer', 'between:0,6'],
+            'start_time' => ['required', 'date_format:H:i'],
+            'end_time' => ['required', 'date_format:H:i'],
+            'timezone' => ['nullable', 'string', 'timezone'],
+        ]);
+
+        $day = (int) $data['day_of_week'];
+        $startStr = substr($data['start_time'], 0, 5);
+        $endStr = substr($data['end_time'], 0, 5);
+
+        if ($endStr <= $startStr) {
+            throw ValidationException::withMessages([
+                'end_time' => 'وقت انتهاء الحصة يجب أن يكون بعد وقت البدء.',
+            ]);
+        }
+
+        if ($conflictMsg = app(TeachingScheduleController::class)->findScheduleConflict(
+            (int) Auth::id(),
+            $day,
+            $startStr,
+            $endStr,
+            null,
+            $slot->id,
+        )) {
+            throw ValidationException::withMessages(['start_time' => $conflictMsg]);
+        }
+
+        $timezone = $data['timezone'] ?? ($slot->timezone ?: 'Asia/Qatar');
+        [$startsAtUtc, $endsAtUtc] = $this->nextOccurrenceForDayAndTime($day, $startStr, $endStr, $timezone);
+
+        $slot->update([
+            'starts_at' => $startsAtUtc,
+            'ends_at' => $endsAtUtc,
+            'timezone' => $timezone,
+        ]);
+
+        return back()->with('success', 'تم تعديل موعد الحصة المجانية بنجاح.');
+    }
+
+    /** @return array{0: Carbon, 1: Carbon} */
+    private function nextOccurrenceForDayAndTime(int $dayOfWeek, string $startTime, string $endTime, string $timezone): array
+    {
+        $now = Carbon::now($timezone);
+        $candidate = $now->copy()->startOfDay()->setTimeFromTimeString($startTime);
+
+        $daysAhead = ($dayOfWeek - (int) $now->dayOfWeek + 7) % 7;
+        $candidate->addDays($daysAhead);
+
+        if ($candidate->lessThanOrEqualTo($now)) {
+            $candidate->addWeek();
+        }
+
+        $endCandidate = $candidate->copy()->setTimeFromTimeString($endTime);
+
+        return [$candidate->utc(), $endCandidate->utc()];
     }
 
     public function destroy(int $id): RedirectResponse

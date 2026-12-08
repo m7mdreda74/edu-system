@@ -315,6 +315,7 @@ Route::middleware(['auth', 'active', 'verified'])->group(function () {
 Route::middleware(['auth', 'active', 'role:teacher'])->prefix('teacher')->name('teacher.')->group(function () {
     Route::get('/dashboard', [App\Http\Controllers\Teacher\DashboardController::class, 'index'])->name('dashboard');
     Route::get('/my-groups', [TeacherGroupController::class, 'index'])->name('groups.index');
+    Route::post('/my-groups', [TeacherGroupController::class, 'store'])->name('groups.store');
     Route::get('/groups/{groupId}', [TeacherGroupController::class, 'workspace'])->name('groups.workspace');
     Route::get('/groups/{groupId}/students', [TeacherGroupController::class, 'rosterPage'])->name('groups.roster.page');
     Route::get('/groups/{groupId}/roster', [TeacherGroupController::class, 'roster'])
@@ -443,9 +444,11 @@ Route::middleware(['auth', 'active', 'role:teacher'])->prefix('teacher')->name('
     // Academic lesson planning for groups configured by the administration.
     Route::get('/teaching-schedule', [TeachingScheduleController::class, 'index'])->name('teaching-schedule');
     Route::post('/teaching-schedule/groups/{id}/schedules', [TeachingScheduleController::class, 'storeGroupSchedule'])->name('teaching-schedule.groups.schedules.store');
+    Route::post('/teaching-schedule/groups/{id}/schedules/sync', [TeachingScheduleController::class, 'syncGroupSchedules'])->name('teaching-schedule.groups.schedules.sync');
     Route::post('/teaching-schedule/groups/{id}/auto-schedule', [TeachingScheduleController::class, 'autoScheduleGroupLessons'])->name('teaching-schedule.groups.auto-schedule');
     Route::delete('/teaching-schedule/group-schedules/{id}', [TeachingScheduleController::class, 'destroyGroupSchedule'])->name('teaching-schedule.group-schedules.destroy');
     Route::post('/free-intro-sessions', [TeacherFreeIntroSessionController::class, 'store'])->name('free-intro-sessions.store');
+    Route::put('/free-intro-sessions/{id}', [TeacherFreeIntroSessionController::class, 'update'])->name('free-intro-sessions.update');
     Route::delete('/free-intro-sessions/{id}', [TeacherFreeIntroSessionController::class, 'destroy'])->name('free-intro-sessions.destroy');
     Route::post('/private-session-slots', [TeacherFreeIntroSessionController::class, 'storePrivate'])->name('private-slots.store');
     Route::delete('/private-session-slots/{id}', [TeacherFreeIntroSessionController::class, 'destroyPrivate'])->name('private-slots.destroy');

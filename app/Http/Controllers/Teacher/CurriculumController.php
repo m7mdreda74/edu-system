@@ -141,8 +141,10 @@ class CurriculumController extends Controller
             ->where('is_active', true)
             ->get();
 
-        // Ensure all 3 secondary tracks (science, arts, technology) are available whenever
-        // a teacher is assigned to Grade 11 or Grade 12 for a subject.
+        // Ensure valid secondary tracks are available whenever a teacher is assigned
+        // to Grade 11 or Grade 12 for a subject, while excluding Arts track for
+        // science-only subjects (Physics, Chemistry, Biology).
+        $scienceOnlySubjects = ['الفيزياء', 'الكيمياء', 'الأحياء'];
         $secondaryTrackedGrades = \App\Domain\Academic\Models\GradeLevel::query()
             ->where('stage', 'secondary')
             ->whereIn('track', ['science', 'arts', 'technology'])
@@ -160,9 +162,19 @@ class CurriculumController extends Controller
                 continue;
             }
 
-            $siblingGrades = $secondaryTrackedGrades->filter(
-                fn ($candidate) => str_starts_with((string) $candidate->key, $base['key'] . '_')
-            );
+            $subjectName = trim((string) ($existingAssignment->subject?->name ?? ''));
+            $isScienceOnly = in_array($subjectName, $scienceOnlySubjects, true);
+
+            $siblingGrades = $secondaryTrackedGrades->filter(function ($candidate) use ($base, $isScienceOnly) {
+                if (! str_starts_with((string) $candidate->key, $base['key'] . '_')) {
+                    return false;
+                }
+                if ($isScienceOnly && $candidate->track === 'arts') {
+                    return false;
+                }
+
+                return true;
+            });
 
             foreach ($siblingGrades as $siblingGrade) {
                 $alreadyLoaded = $rawAssignments->contains(
@@ -201,6 +213,11 @@ class CurriculumController extends Controller
         }
 
         $allAssignments = $rawAssignments
+            ->reject(function (TeachingAssignment $a) use ($scienceOnlySubjects): bool {
+                $subjectName = trim((string) ($a->subject?->name ?? ''));
+                return in_array($subjectName, $scienceOnlySubjects, true)
+                    && $a->gradeLevel?->track === 'arts';
+            })
             ->map(function (TeachingAssignment $a) use ($stageLabels, $trackLabels, $extractBaseGrade) {
                 $stageKey  = $a->gradeLevel?->stage ?? '';
                 $baseGrade = $extractBaseGrade($a->gradeLevel);

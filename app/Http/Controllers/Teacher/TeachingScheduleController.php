@@ -9,6 +9,7 @@ use App\Domain\Academic\Models\AcademicTerm;
 use App\Domain\Academic\Models\CurriculumUnit;
 use App\Domain\Learning\Models\GroupMaterial;
 use App\Domain\Learning\Models\LiveSession;
+use App\Domain\Scheduling\Models\PrivateSessionSlot;
 use App\Domain\Scheduling\Models\TeachingAssignment;
 use App\Domain\Scheduling\Models\TeachingGroup;
 use App\Domain\Scheduling\Models\TeachingGroupLesson;
@@ -30,7 +31,7 @@ class TeachingScheduleController extends Controller
 
         $assignments = TeachingAssignment::with([
             'subject:id,name,name_en',
-            'gradeLevel:id,key,name,name_en',
+            'gradeLevel:id,key,name,name_en,stage,track',
             'groups' => fn ($query) => $query
                 ->with([
                     'schedules',
@@ -70,10 +71,20 @@ class TeachingScheduleController extends Controller
                 $group->setAttribute('students', $students);
                 $group->setAttribute('students_count', $students->count() ?: $group->active_bookings_count);
             });
+
+            $assignment->privateSlots->each(function (PrivateSessionSlot $slot): void {
+                $tz = $slot->timezone ?: 'Asia/Qatar';
+                $start = Carbon::parse($slot->starts_at)->timezone($tz);
+                $end = Carbon::parse($slot->ends_at)->timezone($tz);
+                $slot->setAttribute('day_of_week', (int) $start->dayOfWeek);
+                $slot->setAttribute('start_time', $start->format('H:i'));
+                $slot->setAttribute('end_time', $end->format('H:i'));
+            });
         });
 
         return Inertia::render('Teacher/TeachingSchedule', [
             'assignments' => $assignments,
+            'terms' => AcademicTerm::orderByDesc('starts_on')->get(['id', 'year_label', 'name']),
         ]);
     }
 
@@ -192,19 +203,8 @@ class TeachingScheduleController extends Controller
         $createdCount = 0;
 
         foreach ($days as $day) {
-            $conflict = TeachingGroupSchedule::whereHas(
-                'group.assignment',
-                fn ($query) => $query->where('teacher_id', Auth::id()),
-            )
-                ->where('teaching_group_id', '!=', $group->id)
-                ->where('day_of_week', $day)
-                ->where('start_time', '<', $endTimeStr)
-                ->where('end_time', '>', $startTimeStr)
-                ->exists();
-
-            if ($conflict) {
-                $dayLabel = $dayNames[$day] ?? "يوم {$day}";
-                return back()->withErrors(['start_time' => "الموعد في ({$dayLabel}) يتعارض مع مجموعة أخرى في جدولك."]);
+            if ($conflictMsg = $this->findScheduleConflict((int) Auth::id(), $day, $startTimeStr, $endTimeStr, $group->id)) {
+                return back()->withErrors(['start_time' => $conflictMsg]);
             }
 
             $existing = $group->schedules->firstWhere('day_of_week', $day);
@@ -244,6 +244,162 @@ class TeachingScheduleController extends Controller
         }
 
         return back()->with('success', $msg);
+    }
+
+    /**
+     * Sync exact weekly (day_of_week, start_time, end_time) slots for a group or private group
+     * from the color-coded weekly timetable grid (supports both create-add and full edit modes).
+     */
+    public function syncGroupSchedules(Request $request, int $id): RedirectResponse
+    {
+        $group = TeachingGroup::with(['assignment', 'schedules'])->findOrFail($id);
+        abort_if($group->assignment->teacher_id !== Auth::id(), 403);
+
+        $data = $request->validate([
+            'slots' => ['required', 'array', 'min:1', 'max:21'],
+            'slots.*.day_of_week' => ['required', 'integer', 'between:0,6'],
+            'slots.*.start_time' => ['required', 'date_format:H:i'],
+            'slots.*.end_time' => ['required', 'date_format:H:i'],
+            'replace' => ['nullable', 'boolean'],
+        ], [
+            'slots.required' => 'يرجى اختيار موعد واحد على الأقل من الجدول.',
+            'slots.min' => 'يرجى اختيار موعد واحد على الأقل من الجدول.',
+        ]);
+
+        $replace = (bool) ($data['replace'] ?? false);
+        $teacherId = (int) Auth::id();
+        $normalizedSlots = [];
+
+        foreach ($data['slots'] as $rawSlot) {
+            $day = (int) $rawSlot['day_of_week'];
+            $start = Carbon::createFromFormat('H:i', $rawSlot['start_time']);
+            $end = Carbon::createFromFormat('H:i', $rawSlot['end_time']);
+
+            if ($end->lte($start)) {
+                return back()->withErrors(['slots' => 'وقت انتهاء الموعد يجب أن يكون بعد وقت البدء.']);
+            }
+
+            $duration = (int) $start->diffInMinutes($end);
+            if ($duration < 15 || $duration > 480) {
+                return back()->withErrors(['slots' => 'مدة الموعد يجب أن تكون بين 15 دقيقة و8 ساعات.']);
+            }
+
+            $startStr = $start->format('H:i');
+            $endStr = $end->format('H:i');
+
+            // Check conflict against ALL other teacher schedules (groups, private, free)
+            if ($conflictMsg = $this->findScheduleConflict($teacherId, $day, $startStr, $endStr, $group->id)) {
+                return back()->withErrors(['slots' => $conflictMsg]);
+            }
+
+            // If not replacing, also check against this group's own existing schedules to avoid duplicate overlaps
+            if (! $replace) {
+                $selfOverlap = $group->schedules->contains(
+                    fn ($s) => (int) $s->day_of_week === $day
+                        && substr((string) $s->start_time, 0, 5) < $endStr
+                        && substr((string) $s->end_time, 0, 5) > $startStr
+                );
+                if ($selfOverlap) {
+                    continue;
+                }
+            }
+
+            $normalizedSlots[] = [
+                'day_of_week' => $day,
+                'start_time' => $startStr,
+                'end_time' => $endStr,
+                'duration_minutes' => $duration,
+            ];
+        }
+
+        DB::transaction(function () use ($group, $normalizedSlots, $replace): void {
+            if ($replace) {
+                $group->schedules()->delete();
+            }
+
+            foreach ($normalizedSlots as $slot) {
+                $group->schedules()->create($slot);
+            }
+
+            $firstSchedule = $group->schedules()->orderBy('day_of_week')->orderBy('start_time')->first();
+            if ($firstSchedule) {
+                $group->update([
+                    'day_of_week' => $firstSchedule->day_of_week,
+                    'start_time' => $firstSchedule->start_time,
+                    'end_time' => $firstSchedule->end_time,
+                    'duration_minutes' => $firstSchedule->duration_minutes,
+                ]);
+            }
+        });
+
+        $autoScheduledCount = $this->autoSchedulePendingLessons($group);
+        $count = count($normalizedSlots);
+        $msg = $replace
+            ? "تم تحديث مواعيد «{$group->name}» بنجاح ({$count} موعد)."
+            : "تم تأكيد وحفظ مواعيد «{$group->name}» بنجاح ({$count} موعد).";
+
+        if ($autoScheduledCount > 0) {
+            $msg .= " وتمت جدولة {$autoScheduledCount} حصة تلقائياً!";
+        }
+
+        return back()->with('success', $msg);
+    }
+
+    /**
+     * Checks whether a weekly (day_of_week, start_time..end_time) slot conflicts with ANY
+     * other group schedule, private group schedule, or active free/private slot of the teacher.
+     */
+    public function findScheduleConflict(
+        int $teacherId,
+        int $dayOfWeek,
+        string $startTimeStr,
+        string $endTimeStr,
+        ?int $ignoreGroupId = null,
+        ?int $ignoreSlotId = null,
+    ): ?string {
+        $dayNames = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+        $dayLabel = $dayNames[$dayOfWeek] ?? "يوم {$dayOfWeek}";
+
+        $groupConflict = TeachingGroupSchedule::with('group:id,name,is_private,capacity')
+            ->whereHas('group.assignment', fn ($q) => $q->where('teacher_id', $teacherId))
+            ->when($ignoreGroupId !== null, fn ($q) => $q->where('teaching_group_id', '!=', $ignoreGroupId))
+            ->where('day_of_week', $dayOfWeek)
+            ->where('start_time', '<', $endTimeStr)
+            ->where('end_time', '>', $startTimeStr)
+            ->first();
+
+        if ($groupConflict) {
+            $kind = ($groupConflict->group?->is_private || $groupConflict->group?->capacity === 1) ? 'برايفت' : 'مجموعة';
+            $name = $groupConflict->group?->name ?? $kind;
+            return "الموعد في ({$dayLabel} · {$startTimeStr}) يتعارض مع {$kind} «{$name}» في جدولك.";
+        }
+
+        $activeSlots = PrivateSessionSlot::query()
+            ->whereHas('assignment', fn ($q) => $q->where('teacher_id', $teacherId))
+            ->where('status', '!=', 'cancelled')
+            ->where('starts_at', '>=', now())
+            ->when($ignoreSlotId !== null, fn ($q) => $q->where('id', '!=', $ignoreSlotId))
+            ->get();
+
+        foreach ($activeSlots as $slot) {
+            $tz = $slot->timezone ?: 'Asia/Qatar';
+            $slotStart = Carbon::parse($slot->starts_at)->timezone($tz);
+            $slotEnd = Carbon::parse($slot->ends_at)->timezone($tz);
+
+            if ((int) $slotStart->dayOfWeek !== $dayOfWeek) {
+                continue;
+            }
+
+            $slotStartStr = $slotStart->format('H:i');
+            $slotEndStr = $slotEnd->format('H:i');
+
+            if ($slotStartStr < $endTimeStr && $slotEndStr > $startTimeStr) {
+                $kind = $slot->is_free_intro ? 'حصة مجانية' : 'حصة برايفت';
+                return "الموعد في ({$dayLabel} · {$startTimeStr}) يتعارض مع {$kind} مسجلة مسبقاً في جدولك.";
+            }
+        }
+
+        return null;
     }
 
     public function autoScheduleGroupLessons(int $id): RedirectResponse
@@ -423,10 +579,14 @@ class TeachingScheduleController extends Controller
 
         $data = $request->validate([
             'teaching_assignment_id' => ['nullable', 'integer', 'exists:teaching_assignments,id'],
-            'days' => ['required', 'array', 'min:1', 'max:7'],
+            'days' => ['nullable', 'array', 'min:1', 'max:7'],
             'days.*' => ['integer', 'between:0,6'],
-            'start_time' => ['required', 'date_format:H:i'],
+            'start_time' => ['nullable', 'date_format:H:i'],
             'duration_minutes' => ['nullable', 'integer', 'between:15,480'],
+            'slots' => ['nullable', 'array', 'min:1', 'max:21'],
+            'slots.*.day_of_week' => ['required_with:slots', 'integer', 'between:0,6'],
+            'slots.*.start_time' => ['required_with:slots', 'date_format:H:i'],
+            'slots.*.end_time' => ['required_with:slots', 'date_format:H:i'],
             'name' => ['nullable', 'string', 'max:100'],
             'timezone' => ['nullable', 'string', 'timezone'],
         ]);
@@ -435,43 +595,56 @@ class TeachingScheduleController extends Controller
             ->where('is_active', true)
             ->findOrFail($targetAssignmentId);
 
-        abort_unless($assignment->offersPrivate(), 422, 'الحصص البرايفت غير مفعلة لهذا الصف.');
-
-        $days = array_values(array_unique(array_map('intval', $data['days'])));
-        if (count($days) < 2) {
-            return back()->withErrors(['days' => 'يرجى تحديد يومين لموعد البرايفيت الأسبوعي مثل المجموعة.']);
-        }
-
-        $startTime = Carbon::createFromFormat('H:i', $data['start_time']);
-        $duration = (int) ($data['duration_minutes'] ?? 60);
-        $endTime = $startTime->copy()->addMinutes($duration);
-
         $dayNames = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
-        $daysLabels = array_map(fn ($d) => $dayNames[$d] ?? "يوم {$d}", $days);
-        $defaultName = 'برايفت (' . implode(' و ', $daysLabels) . ')';
-        $name = !empty($data['name']) ? $data['name'] : $defaultName;
+        $slotList = [];
 
-        $startTimeStr = $startTime->format('H:i');
-        $endTimeStr = $endTime->format('H:i');
+        if (! empty($data['slots'])) {
+            foreach ($data['slots'] as $rawSlot) {
+                $start = Carbon::createFromFormat('H:i', $rawSlot['start_time']);
+                $end = Carbon::createFromFormat('H:i', $rawSlot['end_time']);
+                if ($end->lte($start)) {
+                    return back()->withErrors(['slots' => 'وقت انتهاء الموعد يجب أن يكون بعد وقت البدء.']);
+                }
+                $slotList[] = [
+                    'day_of_week' => (int) $rawSlot['day_of_week'],
+                    'start_time' => $start->format('H:i'),
+                    'end_time' => $end->format('H:i'),
+                    'duration_minutes' => (int) $start->diffInMinutes($end),
+                ];
+            }
+        } else {
+            if (empty($data['days']) || empty($data['start_time'])) {
+                return back()->withErrors(['days' => 'يرجى تحديد الأيام والوقت لموعد البرايفيت.']);
+            }
+            $days = array_values(array_unique(array_map('intval', $data['days'])));
+            $startTime = Carbon::createFromFormat('H:i', $data['start_time']);
+            $duration = (int) ($data['duration_minutes'] ?? 60);
+            $endTime = $startTime->copy()->addMinutes($duration);
 
-        // Check conflicts for teacher
-        foreach ($days as $day) {
-            $conflict = TeachingGroupSchedule::whereHas(
-                'group.assignment',
-                fn ($q) => $q->where('teacher_id', Auth::id())
-            )
-                ->where('day_of_week', $day)
-                ->where('start_time', '<', $endTimeStr)
-                ->where('end_time', '>', $startTimeStr)
-                ->exists();
-
-            if ($conflict) {
-                $dayLabel = $dayNames[$day] ?? "يوم {$day}";
-                return back()->withErrors(['start_time' => "الموعد في ({$dayLabel}) يتعارض مع حصة أو مجموعة أخرى في جدولك."]);
+            foreach ($days as $day) {
+                $slotList[] = [
+                    'day_of_week' => $day,
+                    'start_time' => $startTime->format('H:i'),
+                    'end_time' => $endTime->format('H:i'),
+                    'duration_minutes' => $duration,
+                ];
             }
         }
 
+        // Check conflicts for teacher across ALL types (groups, private, free)
+        foreach ($slotList as $slot) {
+            if ($conflictMsg = $this->findScheduleConflict((int) Auth::id(), $slot['day_of_week'], $slot['start_time'], $slot['end_time'])) {
+                return back()->withErrors(['start_time' => $conflictMsg]);
+            }
+        }
+
+        $uniqueDays = array_values(array_unique(array_column($slotList, 'day_of_week')));
+        $daysLabels = array_map(fn ($d) => $dayNames[$d] ?? "يوم {$d}", $uniqueDays);
+        $defaultName = 'برايفت (' . implode(' و ', $daysLabels) . ')';
+        $name = ! empty(trim((string) ($data['name'] ?? ''))) ? trim((string) $data['name']) : $defaultName;
+
         $term = AcademicTerm::currentOrNext();
+        $first = $slotList[0];
 
         $group = TeachingGroup::create([
             'teaching_assignment_id' => $assignment->id,
@@ -479,26 +652,22 @@ class TeachingScheduleController extends Controller
             'name' => $name,
             'capacity' => 1,
             'is_private' => true,
-            'monthly_price' => $assignment->private_monthly_price,
+            'monthly_price' => (int) ($assignment->private_monthly_price ?? 0),
             'currency' => $assignment->currency ?? 'QAR',
-            'day_of_week' => $days[0],
-            'start_time' => $startTimeStr,
-            'end_time' => $endTimeStr,
-            'duration_minutes' => $duration,
+            'day_of_week' => $first['day_of_week'],
+            'start_time' => $first['start_time'],
+            'end_time' => $first['end_time'],
+            'duration_minutes' => $first['duration_minutes'],
             'timezone' => $data['timezone'] ?? 'Asia/Qatar',
             'is_active' => true,
+            'created_by' => Auth::id(),
         ]);
 
-        foreach ($days as $day) {
-            $group->schedules()->create([
-                'day_of_week' => $day,
-                'start_time' => $startTimeStr,
-                'end_time' => $endTimeStr,
-                'duration_minutes' => $duration,
-            ]);
+        foreach ($slotList as $slot) {
+            $group->schedules()->create($slot);
         }
 
-        return back()->with('success', 'تم حفظ ونشر موعد البرايفيت بنجاح (' . implode(' و ', $daysLabels) . ') وهو متاح لطالب واحد فقط باشتراك شهري.');
+        return back()->with('success', 'تم حفظ ونشر موعد البرايفيت بنجاح (' . implode(' و ', $daysLabels) . ').');
     }
 
     public function destroyPrivateGroup(int $id): RedirectResponse
