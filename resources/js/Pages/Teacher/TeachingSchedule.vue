@@ -240,13 +240,15 @@ function handleSearchCellClick(dayValue, hourObj) {
         loadAppointmentIntoEditor(occupied);
         return;
     }
-    // Clicking an available green cell jumps straight to Create mode with that slot selected
+    // Pre-fill Create dropdowns from search filter (or teacher's first assignment) so confirm works immediately
+    prefillCreateFilterFrom(searchFilter.value);
     selectedCreateSlots.value = [{
         key: `${dayValue}-${hourObj.start}`,
         day_of_week: dayValue,
         start_time: hourObj.start,
         end_time: hourObj.end,
     }];
+    createError.value = '';
     activeMode.value = 'create';
 }
 
@@ -316,6 +318,39 @@ const createFilter = ref({
     type: '', // 'free' | 'private' | 'group'
 });
 
+function prefillCreateFilterFrom(source = null) {
+    const list = normalizedAssignments.value;
+    if (!list.length) return;
+
+    const candidate = (source && (source.subject_id || source.stage || source.grade))
+        ? list.find((a) =>
+            (!source.subject_id || Number(a.subject_id) === Number(source.subject_id)) &&
+            (!source.stage || a.stage_key === source.stage) &&
+            (!source.grade || a.base_grade_key === source.grade) &&
+            (!source.track || a.track_key === source.track)
+        ) || list[0]
+        : (list.length === 1 ? list[0] : null);
+
+    if (candidate && !createFilter.value.subject_id) {
+        createFilter.value.subject_id = candidate.subject_id;
+        createFilter.value.stage = candidate.stage_key;
+        createFilter.value.grade = candidate.base_grade_key;
+        createFilter.value.track = candidate.track_key || '';
+    }
+    if (source?.type && !createFilter.value.type) {
+        createFilter.value.type = source.type;
+    }
+}
+
+watch(normalizedAssignments, (list) => {
+    if (list.length === 1 && !createFilter.value.subject_id) {
+        createFilter.value.subject_id = list[0].subject_id;
+        createFilter.value.stage = list[0].stage_key;
+        createFilter.value.grade = list[0].base_grade_key;
+        createFilter.value.track = list[0].track_key || '';
+    }
+}, { immediate: true });
+
 const createOptions = computed(() =>
     buildFilterOptions(createFilter.value.subject_id, createFilter.value.stage, createFilter.value.grade)
 );
@@ -325,18 +360,23 @@ const createRequiresTrack = computed(() =>
     (createFilter.value.grade === 'grade_11' || createFilter.value.grade === 'grade_12' || createOptions.value.tracks.length > 0)
 );
 
-watch(() => createFilter.value.subject_id, () => {
+function onCreateSubjectChange() {
     createFilter.value.stage = '';
     createFilter.value.grade = '';
     createFilter.value.track = '';
-});
-watch(() => createFilter.value.stage, () => {
+    createError.value = '';
+}
+
+function onCreateStageChange() {
     createFilter.value.grade = '';
     createFilter.value.track = '';
-});
-watch(() => createFilter.value.grade, () => {
+    createError.value = '';
+}
+
+function onCreateGradeChange() {
     createFilter.value.track = '';
-});
+    createError.value = '';
+}
 
 const matchedCreateAssignment = computed(() => {
     const f = createFilter.value;
@@ -432,7 +472,11 @@ function createQuickGroup() {
 function confirmCreateSlots() {
     createError.value = '';
     if (!matchedCreateAssignment.value) {
-        createError.value = 'يرجى اختيار المادة والمرحلة والصف أولاً.';
+        createError.value = 'يرجى اختيار المادة والمرحلة والصف (والمسار إن وجد) من القوائم أعلاه أولاً.';
+        return;
+    }
+    if (!createFilter.value.type) {
+        createError.value = 'يرجى اختيار «نوع الموعد» (مجاني / برايفت / مجموعة) أولاً.';
         return;
     }
     if (!selectedCreateSlots.value.length) {
@@ -449,8 +493,16 @@ function confirmCreateSlots() {
     const type = createFilter.value.type;
 
     if (type === 'group') {
+        if (!selectedTargetGroupId.value && groupsForCreateAssignment.value.length === 1) {
+            selectedTargetGroupId.value = groupsForCreateAssignment.value[0].id;
+        }
         if (!selectedTargetGroupId.value) {
-            createError.value = 'يرجى اختيار المجموعة المحدد لها هذه المواعيد (أو أنشئ مجموعة جديدة بالزر أدناه).';
+            if (!groupsForCreateAssignment.value.length) {
+                showQuickGroupForm.value = true;
+                createError.value = 'لا توجد مجموعة لهذا الصف بعد — اكتب اسم المجموعة الجديدة أدناه واحفظها ثم اضغط تأكيد المواعيد.';
+            } else {
+                createError.value = 'يرجى اختيار المجموعة المحدد لها هذه المواعيد من القائمة أدناه (أو أنشئ مجموعة جديدة).';
+            }
             return;
         }
         createSubmitting.value = true;
@@ -747,7 +799,7 @@ function cellMeta(occupied, isSelected, clickableOccupied = false) {
     <DashboardLayout>
         <Head title="تحديد المواعيد" />
 
-        <div class="container-app px-4 py-7 space-y-6">
+        <div class="container-app px-4 py-7 pb-24 space-y-6">
             <!-- ── Header + 3 Core Action Buttons (بحث موعد | إنشاء موعد | تعديل موعد) ── -->
             <header class="flex flex-wrap items-center justify-between gap-4 border-b border-surface-200 dark:border-surface-800 pb-4">
                 <div>
@@ -1049,7 +1101,7 @@ function cellMeta(occupied, isSelected, clickableOccupied = false) {
                         <div class="flex flex-wrap items-end gap-3">
                             <div class="flex-1 min-w-[140px]">
                                 <label class="input-label">المادة</label>
-                                <select v-model="createFilter.subject_id" class="input text-sm font-bold">
+                                <select v-model="createFilter.subject_id" class="input text-sm font-bold" @change="onCreateSubjectChange">
                                     <option value="">اختر المادة...</option>
                                     <option v-for="s in createOptions.subjects" :key="s.id" :value="s.id">{{ s.name }}</option>
                                 </select>
@@ -1057,7 +1109,7 @@ function cellMeta(occupied, isSelected, clickableOccupied = false) {
 
                             <div class="flex-1 min-w-[130px]">
                                 <label class="input-label">المرحلة</label>
-                                <select v-model="createFilter.stage" class="input text-sm font-bold" :disabled="!createFilter.subject_id">
+                                <select v-model="createFilter.stage" class="input text-sm font-bold" :disabled="!createFilter.subject_id" @change="onCreateStageChange">
                                     <option value="">اختر المرحلة...</option>
                                     <option v-for="st in createOptions.stages" :key="st.key" :value="st.key">{{ st.name }}</option>
                                 </select>
@@ -1065,7 +1117,7 @@ function cellMeta(occupied, isSelected, clickableOccupied = false) {
 
                             <div class="flex-1 min-w-[150px]">
                                 <label class="input-label">الصف</label>
-                                <select v-model="createFilter.grade" class="input text-sm font-bold" :disabled="!createFilter.stage">
+                                <select v-model="createFilter.grade" class="input text-sm font-bold" :disabled="!createFilter.stage" @change="onCreateGradeChange">
                                     <option value="">اختر الصف...</option>
                                     <option v-for="g in createOptions.grades" :key="g.key" :value="g.key">{{ g.name }}</option>
                                 </select>
@@ -1073,7 +1125,7 @@ function cellMeta(occupied, isSelected, clickableOccupied = false) {
 
                             <div v-if="createRequiresTrack" class="flex-1 min-w-[160px]">
                                 <label class="input-label">المسار</label>
-                                <select v-model="createFilter.track" class="input text-sm font-bold" :disabled="!createFilter.grade">
+                                <select v-model="createFilter.track" class="input text-sm font-bold" :disabled="!createFilter.grade" @change="createError = ''">
                                     <option value="">اختر المسار...</option>
                                     <option v-for="t in createOptions.tracks" :key="t.key" :value="t.key">{{ t.name }}</option>
                                 </select>
@@ -1081,7 +1133,7 @@ function cellMeta(occupied, isSelected, clickableOccupied = false) {
 
                             <div class="flex-1 min-w-[140px]">
                                 <label class="input-label">نوع الموعد</label>
-                                <select v-model="createFilter.type" class="input text-sm font-bold">
+                                <select v-model="createFilter.type" class="input text-sm font-bold" @change="createError = ''">
                                     <option value="">اختر النوع...</option>
                                     <option value="free">مجاني</option>
                                     <option value="private">برايفت</option>
@@ -1249,15 +1301,39 @@ function cellMeta(occupied, isSelected, clickableOccupied = false) {
                                 </div>
                             </div>
 
-                            <div class="flex justify-end pt-2">
+                            <!-- Inline Type Selector if teacher hasn't picked type yet -->
+                            <div v-if="!createFilter.type" class="pt-2 border-t border-surface-200 dark:border-surface-800">
+                                <label class="input-label">اختر نوع الموعد قبل التأكيد <span class="text-red-500">*</span></label>
+                                <div class="flex flex-wrap gap-2 mt-1">
+                                    <button type="button" class="px-4 py-2 rounded-xl text-xs font-black bg-red-600/20 hover:bg-red-600 hover:text-white text-red-400 border border-red-600/40 transition-colors" @click="createFilter.type = 'group'; createError = ''">
+                                        🔴 مجموعة
+                                    </button>
+                                    <button type="button" class="px-4 py-2 rounded-xl text-xs font-black bg-orange-500/20 hover:bg-orange-500 hover:text-white text-orange-400 border border-orange-500/40 transition-colors" @click="createFilter.type = 'private'; createError = ''">
+                                        🟠 برايفت
+                                    </button>
+                                    <button type="button" class="px-4 py-2 rounded-xl text-xs font-black bg-yellow-400/20 hover:bg-yellow-400 hover:text-surface-950 text-yellow-300 border border-yellow-400/40 transition-colors" @click="createFilter.type = 'free'; createError = ''">
+                                        🟡 مجاني
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Prominent Inline Error Banner right above Confirm button -->
+                            <div v-if="createError" class="rounded-xl bg-red-500/15 border border-red-500/40 px-4 py-3 text-xs font-bold text-red-400">
+                                ⚠️ {{ createError }}
+                            </div>
+
+                            <div class="flex flex-wrap items-center justify-start gap-3 pt-2">
                                 <button
                                     type="button"
-                                    class="px-6 py-2.5 rounded-xl bg-accent-500 hover:bg-accent-600 text-surface-950 font-black text-sm shadow-md disabled:opacity-50 transition-colors"
+                                    class="px-7 py-2.5 rounded-xl bg-accent-500 hover:bg-accent-600 text-surface-950 font-black text-sm shadow-md disabled:opacity-50 transition-colors"
                                     :disabled="createSubmitting || !selectedCreateSlots.length"
                                     @click="confirmCreateSlots"
                                 >
                                     {{ createSubmitting ? 'جارٍ التأكيد والحفظ...' : 'تأكيد المواعيد' }}
                                 </button>
+                                <span v-if="matchedCreateAssignment && createFilter.type" class="text-xs text-surface-400 font-semibold">
+                                    {{ matchedCreateAssignment.subject_name }} · {{ matchedCreateAssignment.grade_level?.name }}
+                                </span>
                             </div>
                         </div>
                     </div>
@@ -1357,7 +1433,7 @@ function cellMeta(occupied, isSelected, clickableOccupied = false) {
                             </table>
                         </div>
 
-                        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-surface-100 dark:border-surface-800">
+                        <div class="space-y-3 pt-3 border-t border-surface-100 dark:border-surface-800">
                             <div class="flex flex-wrap gap-2">
                                 <span
                                     v-for="s in editSlots"
@@ -1368,14 +1444,20 @@ function cellMeta(occupied, isSelected, clickableOccupied = false) {
                                 </span>
                             </div>
 
-                            <button
-                                type="button"
-                                class="px-6 py-2.5 rounded-xl bg-accent-500 hover:bg-accent-600 text-surface-950 font-black text-sm shadow-md disabled:opacity-50"
-                                :disabled="editSubmitting || !editSlots.length"
-                                @click="saveEditedAppointment"
-                            >
-                                {{ editSubmitting ? 'جارٍ الحفظ...' : 'حفظ تعديل المواعيد' }}
-                            </button>
+                            <div v-if="editError" class="rounded-xl bg-red-500/15 border border-red-500/40 px-4 py-3 text-xs font-bold text-red-400">
+                                ⚠️ {{ editError }}
+                            </div>
+
+                            <div class="flex justify-start">
+                                <button
+                                    type="button"
+                                    class="px-7 py-2.5 rounded-xl bg-accent-500 hover:bg-accent-600 text-surface-950 font-black text-sm shadow-md disabled:opacity-50"
+                                    :disabled="editSubmitting || !editSlots.length"
+                                    @click="saveEditedAppointment"
+                                >
+                                    {{ editSubmitting ? 'جارٍ الحفظ...' : 'حفظ تعديل المواعيد' }}
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </section>
