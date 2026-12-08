@@ -218,8 +218,9 @@ function formatSlotDayTime(slot) {
 }
 
 // ─── Weekly Occupancy Map (day-hour -> appointment) for Zero-Conflict Grid ──
-function getOccupiedCell(dayOfWeek, hourStart, hourEnd, ignoreUid = null) {
-    for (const appt of allAppointments.value) {
+function getOccupiedCell(dayOfWeek, hourStart, hourEnd, ignoreUid = null, sourceList = null) {
+    const list = sourceList ?? allAppointments.value;
+    for (const appt of list) {
         if (ignoreUid && appt.uid === ignoreUid) continue;
         for (const s of appt.schedules) {
             if (Number(s.day_of_week) !== Number(dayOfWeek)) continue;
@@ -230,6 +231,23 @@ function getOccupiedCell(dayOfWeek, hourStart, hourEnd, ignoreUid = null) {
         }
     }
     return null;
+}
+
+function handleSearchCellClick(dayValue, hourObj) {
+    const occupied = getOccupiedCell(dayValue, hourObj.start, hourObj.end, null, filteredAppointments.value)
+        || getOccupiedCell(dayValue, hourObj.start, hourObj.end);
+    if (occupied) {
+        loadAppointmentIntoEditor(occupied);
+        return;
+    }
+    // Clicking an available green cell jumps straight to Create mode with that slot selected
+    selectedCreateSlots.value = [{
+        key: `${dayValue}-${hourObj.start}`,
+        day_of_week: dayValue,
+        start_time: hourObj.start,
+        end_time: hourObj.end,
+    }];
+    activeMode.value = 'create';
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -687,37 +705,38 @@ function removeSingleSchedule(scheduleId) {
 }
 
 // ─── Grid Cell Visual Helper ────────────────────────────────────────────────
-function cellMeta(occupied, isSelected) {
+function cellMeta(occupied, isSelected, clickableOccupied = false) {
     if (isSelected) {
         return {
-            classes: 'bg-primary-600 text-white border-primary-400 ring-2 ring-accent-400 font-black cursor-pointer shadow-sm',
+            classes: 'bg-primary-600 text-white ring-2 ring-inset ring-accent-400 font-black cursor-pointer',
             text: '✓ محدد',
             tooltip: 'موعد محدد — اضغط لإلغاء التحديد',
         };
     }
     if (!occupied) {
         return {
-            classes: 'bg-emerald-500/15 hover:bg-emerald-500/35 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 cursor-pointer',
+            classes: 'bg-emerald-600/80 hover:bg-emerald-500 text-white font-bold cursor-pointer',
             text: 'متاح',
             tooltip: 'موعد متاح — اضغط للاختيار',
         };
     }
+    const cursorClass = clickableOccupied ? 'cursor-pointer hover:brightness-110' : 'cursor-not-allowed';
     if (occupied.type === 'free') {
         return {
-            classes: 'bg-yellow-400/90 text-surface-950 border-yellow-500 font-bold cursor-not-allowed',
+            classes: `bg-yellow-400 text-surface-950 font-black ${cursorClass}`,
             text: 'مجاني',
             tooltip: `${occupied.name} (${occupied.gradeName})`,
         };
     }
     if (occupied.type === 'private') {
         return {
-            classes: 'bg-orange-500/90 text-white border-orange-600 font-bold cursor-not-allowed',
+            classes: `bg-orange-500 text-white font-black ${cursorClass}`,
             text: 'برايفت',
             tooltip: `${occupied.name} (${occupied.gradeName})`,
         };
     }
     return {
-        classes: 'bg-red-600/90 text-white border-red-700 font-bold cursor-not-allowed',
+        classes: `bg-red-600 text-white font-black ${cursorClass}`,
         text: 'مجموعة',
         tooltip: `${occupied.name} (${occupied.subjectName} — ${occupied.gradeName})`,
     };
@@ -864,14 +883,67 @@ function cellMeta(occupied, isSelected) {
                         </div>
                     </div>
 
-                    <!-- Color Legend Strip -->
-                    <div class="flex flex-wrap items-center gap-4 text-xs font-bold px-1">
-                        <span class="text-surface-500">دليل الألوان:</span>
-                        <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-emerald-500/40 border border-emerald-500"></span> متاح</span>
-                        <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-red-600"></span> مجموعة</span>
-                        <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-orange-500"></span> برايفت</span>
-                        <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-yellow-400"></span> مجاني</span>
-                        <span class="ms-auto text-surface-400">عدد النتائج: {{ filteredAppointments.length }}</span>
+                    <!-- Weekly Color-Coded Timetable Grid (always visible in Search mode) -->
+                    <div class="card p-5 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <h3 class="font-black text-base text-surface-900 dark:text-white">
+                                    جدول مواعيدك الأسبوعي (الأيام والساعات)
+                                </h3>
+                                <p class="text-xs text-surface-500 dark:text-surface-400 mt-0.5">
+                                    اضغط على أي خانة ملونة لتعديل موعدها مباشرة، أو اضغط على أي خانة خضراء (متاحة) لإضافة موعد جديد فيها.
+                                </p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-3 text-xs font-bold">
+                                <span class="text-surface-500">دليل الألوان:</span>
+                                <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-emerald-600"></span> أخضر: متاح</span>
+                                <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-red-600"></span> أحمر: مجموعة</span>
+                                <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-orange-500"></span> برتقالي: برايفت</span>
+                                <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-yellow-400"></span> أصفر: مجاني</span>
+                                <span class="text-surface-400 ms-2">عدد النتائج: {{ filteredAppointments.length }}</span>
+                            </div>
+                        </div>
+
+                        <div class="overflow-x-auto pb-1">
+                            <table class="w-full border-collapse text-center text-xs min-w-[960px] border border-surface-300 dark:border-surface-600 rounded-xl overflow-hidden">
+                                <thead>
+                                    <tr class="bg-surface-100 dark:bg-surface-800">
+                                        <th class="sticky right-0 z-10 bg-surface-200 dark:bg-surface-800 border border-surface-300 dark:border-surface-600 px-3 py-2.5 font-black text-surface-900 dark:text-white w-24">
+                                            اليوم / الساعة
+                                        </th>
+                                        <th
+                                            v-for="h in HOURS"
+                                            :key="`search-h-${h.hour}`"
+                                            class="border border-surface-300 dark:border-surface-600 px-1.5 py-2.5 font-black text-surface-800 dark:text-surface-100 whitespace-nowrap"
+                                        >
+                                            {{ h.shortLabel }}
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr v-for="day in DAYS_ORDER" :key="`search-d-${day.value}`">
+                                        <td class="sticky right-0 z-10 bg-surface-100 dark:bg-surface-800 border border-surface-300 dark:border-surface-600 px-3 py-2.5 font-black text-surface-900 dark:text-white whitespace-nowrap">
+                                            {{ day.label }}
+                                        </td>
+                                        <td
+                                            v-for="h in HOURS"
+                                            :key="`search-${day.value}-${h.hour}`"
+                                            class="p-0 border border-surface-300 dark:border-surface-600"
+                                        >
+                                            <button
+                                                type="button"
+                                                class="w-full h-11 text-[11px] transition-all flex items-center justify-center px-1"
+                                                :class="cellMeta(getOccupiedCell(day.value, h.start, h.end, null, filteredAppointments), false, true).classes"
+                                                :title="cellMeta(getOccupiedCell(day.value, h.start, h.end, null, filteredAppointments), false, true).tooltip"
+                                                @click="handleSearchCellClick(day.value, h)"
+                                            >
+                                                {{ cellMeta(getOccupiedCell(day.value, h.start, h.end, null, filteredAppointments), false, true).text }}
+                                            </button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
 
                     <!-- Results List (Days & Hours ONLY — No Dates) -->
@@ -1032,8 +1104,8 @@ function cellMeta(occupied, isSelected) {
                         <p v-if="createError" class="text-xs font-bold text-red-500">{{ createError }}</p>
                     </div>
 
-                    <!-- Color-Coded Weekly Timetable Grid -->
-                    <div v-if="createGridOpen || canOpenCreateGrid" class="card p-5 space-y-4">
+                    <!-- Color-Coded Weekly Timetable Grid (always visible in Create mode) -->
+                    <div class="card p-5 space-y-4">
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <div>
                                 <h3 class="font-black text-base text-surface-900 dark:text-white">
@@ -1046,7 +1118,7 @@ function cellMeta(occupied, isSelected) {
 
                             <!-- Color Legend -->
                             <div class="flex flex-wrap items-center gap-3 text-xs font-bold">
-                                <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-emerald-500/40 border border-emerald-500"></span> أخضر: متاح</span>
+                                <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-emerald-600"></span> أخضر: متاح</span>
                                 <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-yellow-400"></span> أصفر: مجاني</span>
                                 <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-orange-500"></span> برتقالي: برايفت</span>
                                 <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-red-600"></span> أحمر: مجموعة</span>
@@ -1054,17 +1126,17 @@ function cellMeta(occupied, isSelected) {
                             </div>
                         </div>
 
-                        <div class="overflow-x-auto pb-2">
-                            <table class="w-full border-separate border-spacing-1 text-center text-xs min-w-[920px]">
+                        <div class="overflow-x-auto pb-1">
+                            <table class="w-full border-collapse text-center text-xs min-w-[960px] border border-surface-300 dark:border-surface-600 rounded-xl overflow-hidden">
                                 <thead>
-                                    <tr>
-                                        <th class="sticky right-0 z-10 bg-surface-100 dark:bg-surface-800 rounded-lg px-3 py-2 font-black text-surface-800 dark:text-white w-24">
+                                    <tr class="bg-surface-100 dark:bg-surface-800">
+                                        <th class="sticky right-0 z-10 bg-surface-200 dark:bg-surface-800 border border-surface-300 dark:border-surface-600 px-3 py-2.5 font-black text-surface-900 dark:text-white w-24">
                                             اليوم / الساعة
                                         </th>
                                         <th
                                             v-for="h in HOURS"
                                             :key="h.hour"
-                                            class="bg-surface-100 dark:bg-surface-800 rounded-lg px-1.5 py-2 font-bold text-surface-700 dark:text-surface-200 whitespace-nowrap"
+                                            class="border border-surface-300 dark:border-surface-600 px-1.5 py-2.5 font-black text-surface-800 dark:text-surface-100 whitespace-nowrap"
                                         >
                                             {{ h.shortLabel }}
                                         </th>
@@ -1072,13 +1144,13 @@ function cellMeta(occupied, isSelected) {
                                 </thead>
                                 <tbody>
                                     <tr v-for="day in DAYS_ORDER" :key="day.value">
-                                        <td class="sticky right-0 z-10 bg-surface-100 dark:bg-surface-800 rounded-lg px-3 py-2.5 font-black text-surface-900 dark:text-white whitespace-nowrap">
+                                        <td class="sticky right-0 z-10 bg-surface-100 dark:bg-surface-800 border border-surface-300 dark:border-surface-600 px-3 py-2.5 font-black text-surface-900 dark:text-white whitespace-nowrap">
                                             {{ day.label }}
                                         </td>
-                                        <td v-for="h in HOURS" :key="`${day.value}-${h.hour}`" class="p-0">
+                                        <td v-for="h in HOURS" :key="`${day.value}-${h.hour}`" class="p-0 border border-surface-300 dark:border-surface-600">
                                             <button
                                                 type="button"
-                                                class="w-full h-10 rounded-lg border text-[11px] transition-all flex items-center justify-center"
+                                                class="w-full h-11 text-[11px] transition-all flex items-center justify-center px-1"
                                                 :class="cellMeta(getOccupiedCell(day.value, h.start, h.end), isCreateCellSelected(day.value, h)).classes"
                                                 :title="cellMeta(getOccupiedCell(day.value, h.start, h.end), isCreateCellSelected(day.value, h)).tooltip"
                                                 :disabled="Boolean(getOccupiedCell(day.value, h.start, h.end))"
@@ -1247,17 +1319,17 @@ function cellMeta(occupied, isSelected) {
                             </span>
                         </div>
 
-                        <div class="overflow-x-auto pb-2">
-                            <table class="w-full border-separate border-spacing-1 text-center text-xs min-w-[920px]">
+                        <div class="overflow-x-auto pb-1">
+                            <table class="w-full border-collapse text-center text-xs min-w-[960px] border border-surface-300 dark:border-surface-600 rounded-xl overflow-hidden">
                                 <thead>
-                                    <tr>
-                                        <th class="sticky right-0 z-10 bg-surface-100 dark:bg-surface-800 rounded-lg px-3 py-2 font-black text-surface-800 dark:text-white w-24">
+                                    <tr class="bg-surface-100 dark:bg-surface-800">
+                                        <th class="sticky right-0 z-10 bg-surface-200 dark:bg-surface-800 border border-surface-300 dark:border-surface-600 px-3 py-2.5 font-black text-surface-900 dark:text-white w-24">
                                             اليوم / الساعة
                                         </th>
                                         <th
                                             v-for="h in HOURS"
                                             :key="h.hour"
-                                            class="bg-surface-100 dark:bg-surface-800 rounded-lg px-1.5 py-2 font-bold text-surface-700 dark:text-surface-200 whitespace-nowrap"
+                                            class="border border-surface-300 dark:border-surface-600 px-1.5 py-2.5 font-black text-surface-800 dark:text-surface-100 whitespace-nowrap"
                                         >
                                             {{ h.shortLabel }}
                                         </th>
@@ -1265,13 +1337,13 @@ function cellMeta(occupied, isSelected) {
                                 </thead>
                                 <tbody>
                                     <tr v-for="day in DAYS_ORDER" :key="day.value">
-                                        <td class="sticky right-0 z-10 bg-surface-100 dark:bg-surface-800 rounded-lg px-3 py-2.5 font-black text-surface-900 dark:text-white whitespace-nowrap">
+                                        <td class="sticky right-0 z-10 bg-surface-100 dark:bg-surface-800 border border-surface-300 dark:border-surface-600 px-3 py-2.5 font-black text-surface-900 dark:text-white whitespace-nowrap">
                                             {{ day.label }}
                                         </td>
-                                        <td v-for="h in HOURS" :key="`${day.value}-${h.hour}`" class="p-0">
+                                        <td v-for="h in HOURS" :key="`${day.value}-${h.hour}`" class="p-0 border border-surface-300 dark:border-surface-600">
                                             <button
                                                 type="button"
-                                                class="w-full h-10 rounded-lg border text-[11px] transition-all flex items-center justify-center"
+                                                class="w-full h-11 text-[11px] transition-all flex items-center justify-center px-1"
                                                 :class="cellMeta(getOccupiedCell(day.value, h.start, h.end, activeEditAppointment.uid), isEditCellSelected(day.value, h)).classes"
                                                 :title="cellMeta(getOccupiedCell(day.value, h.start, h.end, activeEditAppointment.uid), isEditCellSelected(day.value, h)).tooltip"
                                                 :disabled="Boolean(getOccupiedCell(day.value, h.start, h.end, activeEditAppointment.uid))"
