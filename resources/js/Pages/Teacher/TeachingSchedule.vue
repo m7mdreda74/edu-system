@@ -419,10 +419,18 @@ const groupsForCreateAssignment = computed(() => {
     );
 });
 
-watch(matchedCreateAssignment, () => {
-    selectedTargetGroupId.value = '';
-    showQuickGroupForm.value = false;
+watch(() => matchedCreateAssignment.value?.id, (newId, oldId) => {
+    if (newId !== oldId) {
+        selectedTargetGroupId.value = '';
+        showQuickGroupForm.value = false;
+    }
 });
+
+watch(groupsForCreateAssignment, (list) => {
+    if (!selectedTargetGroupId.value && list.length === 1) {
+        selectedTargetGroupId.value = list[0].id;
+    }
+}, { immediate: true });
 
 function startCreateFlow() {
     createError.value = '';
@@ -457,14 +465,23 @@ function isCreateCellSelected(dayValue, hourObj) {
 }
 
 function createQuickGroup() {
+    createError.value = '';
     if (!matchedCreateAssignment.value || !quickGroupForm.name.trim()) return;
+    const prevIds = new Set(groupsForCreateAssignment.value.map((g) => g.id));
     quickGroupForm.teaching_assignment_id = matchedCreateAssignment.value.id;
     quickGroupForm.type = createFilter.value.type === 'private' ? 'private' : 'group';
     quickGroupForm.post(route('teacher.groups.store'), {
         preserveScroll: true,
         onSuccess: () => {
+            const newlyCreated = groupsForCreateAssignment.value.find((g) => !prevIds.has(g.id));
+            if (newlyCreated) {
+                selectedTargetGroupId.value = newlyCreated.id;
+            }
             quickGroupForm.reset('name');
             showQuickGroupForm.value = false;
+        },
+        onError: (errors) => {
+            createError.value = Object.values(errors)[0] || 'تعذر إنشاء المجموعة.';
         },
     });
 }
@@ -493,15 +510,47 @@ function confirmCreateSlots() {
     const type = createFilter.value.type;
 
     if (type === 'group') {
+        // If teacher typed a new group name directly (without clicking "حفظ اسم المجموعة" first),
+        // create the group AND save all selected schedules in ONE single click!
+        if (!selectedTargetGroupId.value && quickGroupForm.name.trim()) {
+            createSubmitting.value = true;
+            router.post(
+                route('teacher.groups.store'),
+                {
+                    teaching_assignment_id: matchedCreateAssignment.value.id,
+                    academic_term_id: quickGroupForm.academic_term_id || undefined,
+                    name: quickGroupForm.name.trim(),
+                    type: 'group',
+                    slots: slotsPayload,
+                    timezone: 'Asia/Qatar',
+                },
+                {
+                    preserveScroll: true,
+                    onSuccess: () => {
+                        selectedCreateSlots.value = [];
+                        quickGroupForm.reset('name');
+                        showQuickGroupForm.value = false;
+                    },
+                    onError: (errors) => {
+                        createError.value = Object.values(errors)[0] || 'تعذر إنشاء المجموعة وحفظ مواعيدها.';
+                    },
+                    onFinish: () => {
+                        createSubmitting.value = false;
+                    },
+                }
+            );
+            return;
+        }
+
         if (!selectedTargetGroupId.value && groupsForCreateAssignment.value.length === 1) {
             selectedTargetGroupId.value = groupsForCreateAssignment.value[0].id;
         }
         if (!selectedTargetGroupId.value) {
             if (!groupsForCreateAssignment.value.length) {
                 showQuickGroupForm.value = true;
-                createError.value = 'لا توجد مجموعة لهذا الصف بعد — اكتب اسم المجموعة الجديدة أدناه واحفظها ثم اضغط تأكيد المواعيد.';
+                createError.value = 'لا توجد مجموعة لهذا الصف بعد — اكتب اسم المجموعة الجديدة أدناه ثم اضغط «تأكيد المواعيد».';
             } else {
-                createError.value = 'يرجى اختيار المجموعة المحدد لها هذه المواعيد من القائمة أدناه (أو أنشئ مجموعة جديدة).';
+                createError.value = 'يرجى اختيار المجموعة المحدد لها هذه المواعيد من القائمة أدناه (أو اكتب اسم مجموعة جديدة).';
             }
             return;
         }

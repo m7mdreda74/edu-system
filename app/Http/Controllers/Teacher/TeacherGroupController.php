@@ -153,13 +153,17 @@ class TeacherGroupController extends Controller
         $data = $request->validate([
             'teaching_assignment_id' => ['required', 'integer', 'min:1', 'exists:teaching_assignments,id'],
             'academic_term_id' => ['nullable', 'integer', 'min:1', 'exists:academic_terms,id'],
-            'name' => ['required', 'string', 'min:2', 'max:100'],
+            'name' => ['required', 'string', 'min:1', 'max:100'],
             'type' => ['nullable', 'string', 'in:group,private'],
             'timezone' => ['nullable', 'timezone'],
+            'slots' => ['nullable', 'array', 'max:21'],
+            'slots.*.day_of_week' => ['required_with:slots', 'integer', 'between:0,6'],
+            'slots.*.start_time' => ['required_with:slots', 'date_format:H:i'],
+            'slots.*.end_time' => ['required_with:slots', 'date_format:H:i'],
         ], [
             'teaching_assignment_id.required' => 'يرجى اختيار المادة والمرحلة والصف أولاً.',
             'name.required' => 'يرجى كتابة اسم المجموعة.',
-            'name.min' => 'اسم المجموعة يجب أن يكون حرفين على الأقل.',
+            'name.min' => 'يرجى كتابة اسم المجموعة.',
         ]);
 
         $assignment = TeachingAssignment::query()
@@ -172,24 +176,63 @@ class TeacherGroupController extends Controller
             ? (int) $data['academic_term_id']
             : AcademicTerm::currentOrNext()?->id;
 
-        TeachingGroup::create([
-            'teaching_assignment_id' => $assignment->id,
-            'academic_term_id' => $termId,
-            'name' => trim($data['name']),
-            'capacity' => $isPrivate ? 1 : 5,
-            'is_private' => $isPrivate,
-            'monthly_price' => $isPrivate ? (int) ($assignment->private_monthly_price ?? 0) : 0,
-            'currency' => $assignment->currency ?? 'QAR',
-            'day_of_week' => 0,
-            'start_time' => '00:00',
-            'end_time' => '00:00',
-            'duration_minutes' => 0,
-            'timezone' => $data['timezone'] ?? 'Asia/Qatar',
-            'is_active' => true,
-            'created_by' => Auth::id(),
-        ]);
+        $normalizedSlots = [];
+        if (! empty($data['slots'])) {
+            $scheduleController = app(TeachingScheduleController::class);
+            foreach ($data['slots'] as $rawSlot) {
+                $day = (int) $rawSlot['day_of_week'];
+                $start = \Carbon\Carbon::createFromFormat('H:i', $rawSlot['start_time']);
+                $end = \Carbon\Carbon::createFromFormat('H:i', $rawSlot['end_time']);
+                if ($end->lte($start)) {
+                    return back()->withErrors(['slots' => 'وقت انتهاء الموعد يجب أن يكون بعد وقت البدء.']);
+                }
+                $startStr = $start->format('H:i');
+                $endStr = $end->format('H:i');
+
+                if ($conflictMsg = $scheduleController->findScheduleConflict((int) Auth::id(), $day, $startStr, $endStr)) {
+                    return back()->withErrors(['slots' => $conflictMsg]);
+                }
+
+                $normalizedSlots[] = [
+                    'day_of_week' => $day,
+                    'start_time' => $startStr,
+                    'end_time' => $endStr,
+                    'duration_minutes' => (int) $start->diffInMinutes($end),
+                ];
+            }
+        }
+
+        $firstSlot = $normalizedSlots[0] ?? null;
+
+        DB::transaction(function () use ($assignment, $termId, $data, $isPrivate, $normalizedSlots, $firstSlot): void {
+            $group = TeachingGroup::create([
+                'teaching_assignment_id' => $assignment->id,
+                'academic_term_id' => $termId,
+                'name' => trim($data['name']),
+                'capacity' => $isPrivate ? 1 : 5,
+                'is_private' => $isPrivate,
+                'monthly_price' => $isPrivate ? (int) ($assignment->private_monthly_price ?? 0) : 0,
+                'currency' => $assignment->currency ?? 'QAR',
+                'day_of_week' => $firstSlot['day_of_week'] ?? 0,
+                'start_time' => $firstSlot['start_time'] ?? '00:00',
+                'end_time' => $firstSlot['end_time'] ?? '00:00',
+                'duration_minutes' => $firstSlot['duration_minutes'] ?? 0,
+                'timezone' => $data['timezone'] ?? 'Asia/Qatar',
+                'is_active' => true,
+                'created_by' => Auth::id(),
+            ]);
+
+            foreach ($normalizedSlots as $slot) {
+                $group->schedules()->create($slot);
+            }
+        });
 
         $label = $isPrivate ? 'البرايفت' : 'المجموعة';
+
+        if (! empty($normalizedSlots)) {
+            $count = count($normalizedSlots);
+            return back()->with('success', "تم إنشاء {$label} «{$data['name']}» وتأكيد مواعيدها بنجاح ({$count} موعد).");
+        }
 
         return back()->with('success', "تم إنشاء {$label} «{$data['name']}» بنجاح. يمكنك الآن تحديد مواعيدها، وتتحكم الإدارة في السعة والأسعار.");
     }
