@@ -224,7 +224,7 @@ const studentMobileLinks = computed(() => [
 </script>
 
 <template>
-    <div class="min-h-screen bg-transparent flex" dir="rtl" lang="ar">
+    <div class="h-screen overflow-hidden bg-transparent flex" dir="rtl" lang="ar">
         <!-- Global Confirm Dialog -->
         <ConfirmDialog />
         
@@ -235,7 +235,7 @@ const studentMobileLinks = computed(() => [
 
         <!-- ── Sidebar ─────────────────────────────────────────────────────── -->
         <aside id="dashboard-sidebar" :class="[
-            'fixed inset-y-0 start-0 z-50 bg-white dark:bg-surface-950 border-e border-surface-200 dark:border-surface-800 shadow-2xl transition-all duration-300 ease-in-out lg:static lg:translate-x-0',
+            'fixed inset-y-0 start-0 z-50 h-screen bg-white dark:bg-surface-950 border-e border-surface-200 dark:border-surface-800 shadow-2xl transition-all duration-300 ease-in-out lg:static lg:translate-x-0 lg:shrink-0',
             isSidebarOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0',
             isSidebarCollapsed ? 'w-64 lg:w-20' : 'w-64 lg:w-64'
         ]">

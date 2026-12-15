@@ -1198,8 +1198,8 @@ function cellMeta(occupied, isSelected) {
                             </button>
                         </div>
 
-                        <div class="flex flex-wrap items-end gap-3">
-                            <div class="flex-1 min-w-[130px]">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                            <div>
                                 <label class="input-label">المادة</label>
                                 <select v-model="createFilter.subject_id" class="input text-sm font-bold" @change="onCreateSubjectChange">
                                     <option value="">اختر المادة...</option>
@@ -1207,7 +1207,7 @@ function cellMeta(occupied, isSelected) {
                                 </select>
                             </div>
 
-                            <div class="flex-1 min-w-[120px]">
+                            <div>
                                 <label class="input-label">المرحلة</label>
                                 <select v-model="createFilter.stage" class="input text-sm font-bold" :disabled="!createFilter.subject_id" @change="onCreateStageChange">
                                     <option value="">اختر المرحلة...</option>
@@ -1215,7 +1215,7 @@ function cellMeta(occupied, isSelected) {
                                 </select>
                             </div>
 
-                            <div class="flex-1 min-w-[140px]">
+                            <div>
                                 <label class="input-label">الصف</label>
                                 <select v-model="createFilter.grade" class="input text-sm font-bold" :disabled="!createFilter.stage" @change="onCreateGradeChange">
                                     <option value="">اختر الصف...</option>
@@ -1223,7 +1223,7 @@ function cellMeta(occupied, isSelected) {
                                 </select>
                             </div>
 
-                            <div v-if="createRequiresTrack" class="flex-1 min-w-[150px]">
+                            <div v-if="createRequiresTrack">
                                 <label class="input-label">المسار</label>
                                 <select v-model="createFilter.track" class="input text-sm font-bold" :disabled="!createFilter.grade" @change="selectedTargetGroupId = ''; selectedCreateSlots = []; createError = ''">
                                     <option value="">اختر المسار...</option>
@@ -1231,7 +1231,7 @@ function cellMeta(occupied, isSelected) {
                                 </select>
                             </div>
 
-                            <div class="flex-1 min-w-[130px]">
+                            <div>
                                 <label class="input-label">نوع الموعد</label>
                                 <select v-model="createFilter.type" class="input text-sm font-bold" @change="onCreateTypeChange">
                                     <option value="">اختر النوع...</option>
@@ -1242,7 +1242,7 @@ function cellMeta(occupied, isSelected) {
                             </div>
 
                             <!-- Group Name Dropdown (ONLY unscheduled groups appear here!) -->
-                            <div v-if="createFilter.type === 'group' || createFilter.type === 'private'" class="flex-1 min-w-[190px]">
+                            <div v-if="createFilter.type === 'group' || createFilter.type === 'private'">
                                 <label class="input-label">
                                     {{ createFilter.type === 'private' ? 'اسم البرايفت (بلا مواعيد)' : 'اسم المجموعة (بلا مواعيد)' }}
                                 </label>
