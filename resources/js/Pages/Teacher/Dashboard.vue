@@ -31,44 +31,71 @@ defineProps({
                 </p>
             </header>
 
-            <!-- ── Upcoming Sessions Bar ────────────────────────────── -->
+            <!-- ── Upcoming Sessions Bar (Full Clear Info: Grade - Subject - Group + Exact Qatar Date & Time) ── -->
             <section v-if="upcoming_sessions.length" class="space-y-3">
-                <div class="flex items-center justify-between">
-                    <h2 class="font-extrabold text-sm text-surface-800 dark:text-surface-200 flex items-center gap-2">
+                <div class="flex items-center justify-between flex-wrap gap-2">
+                    <h2 class="font-extrabold text-base text-surface-800 dark:text-white flex items-center gap-2">
                         <span class="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping"></span>
-                        <span>أقرب الحصص المباشرة المجدولة:</span>
+                        <span>أقرب الحصص المباشرة القادمة:</span>
                     </h2>
-                    <Link :href="route('teacher.live-sessions')" class="text-xs font-bold text-primary-600 hover:underline">
+                    <Link :href="route('teacher.live-sessions')" class="text-xs font-bold text-accent-400 hover:underline">
                         عرض جميع الحصص ←
                     </Link>
                 </div>
 
-                <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
                     <div
                         v-for="session in upcoming_sessions"
                         :key="session.id"
-                        class="card p-4 flex items-center justify-between gap-3 border-l-4 border-l-primary-500 hover:border-primary-600 transition-all"
+                        class="card p-4 flex flex-col justify-between gap-3 border-r-4 border-r-accent-500 hover:border-accent-400 transition-all"
                     >
-                        <div class="min-w-0">
-                            <div class="text-xs font-bold text-surface-400">
-                                {{ session.subject_name }} · {{ session.group_name }}
+                        <div class="space-y-2 min-w-0">
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                <span
+                                    class="px-2.5 py-0.5 rounded-full text-xs font-black"
+                                    :class="{
+                                        'bg-red-600 text-white': session.type_label === 'مجموعة',
+                                        'bg-orange-500 text-white': session.type_label === 'برايفت',
+                                        'bg-yellow-400 text-surface-950': session.type_label === 'مجانية',
+                                    }"
+                                >
+                                    {{ session.type_label || 'مجموعة' }}
+                                </span>
+                                <span v-if="session.is_auto" class="text-xs font-bold text-emerald-400">
+                                    ✓ مجدولة تلقائياً
+                                </span>
                             </div>
-                            <h3 class="font-black text-sm text-surface-900 dark:text-white truncate mt-0.5">
-                                {{ session.title }}
+
+                            <!-- Complete clear line: الصف - مادة ... - المجموعة -->
+                            <h3 class="font-black text-base text-surface-900 dark:text-white leading-snug">
+                                <template v-if="session.grade_name">{{ session.grade_name }} - </template>
+                                <span>مادة {{ session.subject_name }}</span>
+                                <template v-if="session.group_name"> - {{ session.group_name }}</template>
                             </h3>
-                            <div class="text-xs font-semibold text-primary-600 dark:text-primary-400 mt-1 flex items-center gap-1.5">
-                                <Icon name="clock" class="w-3.5 h-3.5" />
-                                <span>{{ session.scheduled_at_formatted }}</span>
+
+                            <!-- Date & Exact Qatar Time -->
+                            <div class="rounded-xl bg-surface-900/60 border border-surface-800 p-2.5 space-y-1 text-xs font-bold">
+                                <div class="flex items-center gap-1.5 text-white">
+                                    <Icon name="calendar" class="w-4 h-4 text-accent-400 shrink-0" />
+                                    <span>{{ session.date_formatted || session.scheduled_at_formatted }}</span>
+                                </div>
+                                <div class="flex items-center gap-1.5 text-accent-300">
+                                    <Icon name="clock" class="w-4 h-4 text-accent-400 shrink-0" />
+                                    <span>{{ session.time_formatted }} (بتوقيت قطر)</span>
+                                </div>
                             </div>
                         </div>
 
-                        <a
-                            :href="session.room_url"
-                            class="btn-primary btn-sm shrink-0 flex items-center gap-1.5 shadow-sm"
-                        >
-                            <Icon name="live" class="w-3.5 h-3.5" />
-                            <span>دخول</span>
-                        </a>
+                        <div class="flex items-center justify-between gap-2 pt-2 border-t border-surface-800">
+                            <span class="text-xs text-surface-400 truncate">{{ session.title }}</span>
+                            <a
+                                :href="session.room_url"
+                                class="btn-primary btn-sm shrink-0 flex items-center gap-1.5 shadow-sm font-black"
+                            >
+                                <Icon name="live" class="w-3.5 h-3.5" />
+                                <span>دخول الحصة</span>
+                            </a>
+                        </div>
                     </div>
                 </div>
             </section>

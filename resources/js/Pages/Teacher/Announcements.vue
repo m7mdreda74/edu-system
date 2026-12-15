@@ -1,17 +1,29 @@
 <script setup>
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { ref, onMounted } from 'vue';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
+import { useTeacherGroupReturn } from '@/composables/useTeacherGroupReturn';
 
-defineProps({
+const props = defineProps({
     groups: { type: Array, default: () => [] },
+});
+
+const { targetGroupId, backHref, backLabel } = useTeacherGroupReturn({
+    defaultHref: () => route('teacher.dashboard'),
+    defaultLabel: 'العودة إلى لوحة المعلم',
 });
 
 const form = useForm({
     teaching_group_id: '',
     title: '',
     body: '',
+});
+
+onMounted(() => {
+    if (targetGroupId.value && props.groups.some((g) => Number(g.id) === Number(targetGroupId.value))) {
+        form.teaching_group_id = Number(targetGroupId.value);
+    }
 });
 
 const editingAnnouncementId = ref(null);
@@ -74,15 +86,20 @@ function formatDate(value) {
     <DashboardLayout>
         <div class="space-y-8 pb-12">
             <header class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                <div>
+                <div class="space-y-2">
+                    <div>
+                        <Link :href="backHref" class="btn-back-orange">
+                            <span>→</span>
+                            <span>{{ backLabel }}</span>
+                        </Link>
+                    </div>
                     <h1 class="text-3xl font-black text-surface-900 dark:text-white">إعلانات المجموعات</h1>
-                    <p class="mt-1 text-sm text-surface-500 dark:text-surface-400">
+                    <p class="text-sm text-surface-500 dark:text-surface-400">
                         انشر تحديثاً للطلاب المشتركين في المجموعة، وسيصل الإشعار لأولياء الأمور المرتبطين توثيقياً.
                     </p>
                 </div>
                 <div class="flex items-center gap-2">
                     <a :href="route('teacher.announcements.export')" class="btn-outline btn-sm whitespace-nowrap" download>تصدير CSV</a>
-                    <Link :href="route('teacher.dashboard')" class="btn-outline btn-sm">العودة إلى لوحة المعلم</Link>
                 </div>
             </header>
 

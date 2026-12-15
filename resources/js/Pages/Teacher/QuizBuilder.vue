@@ -5,6 +5,12 @@ import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
 import RichTextEditor from '@/Components/RichTextEditor.vue';
 import { useConfirm } from '@/composables/useConfirm';
+import { useTeacherGroupReturn } from '@/composables/useTeacherGroupReturn';
+
+const { backHref, backLabel } = useTeacherGroupReturn({
+    defaultHref: () => route('teacher.assessments.index'),
+    defaultLabel: 'العودة للتقييمات والاختبارات',
+});
 
 const props = defineProps({
     quiz:           { type: Object, required: true },
@@ -397,12 +403,13 @@ function optionError(draft, index) {
         <div class="space-y-6">
             <!-- Header -->
             <header class="flex items-start justify-between gap-4 flex-wrap">
-                <div class="min-w-0">
-                    <nav class="text-xs text-surface-400 mb-1 flex items-center gap-1 flex-wrap">
-                        <Link :href="route('teacher.assessments.index')" class="hover:text-primary-500">التقييمات والاختبارات</Link>
-                        <span>/</span>
-                        <span>{{ unit.title }}</span>
-                    </nav>
+                <div class="min-w-0 space-y-2">
+                    <div>
+                        <Link :href="backHref" class="btn-back-orange">
+                            <span>→</span>
+                            <span>{{ backLabel }}</span>
+                        </Link>
+                    </div>
 
                     <h1 class="text-2xl font-black text-surface-900 dark:text-white flex items-center gap-2 flex-wrap">
                         <span>{{ quiz.title }}</span>
@@ -411,7 +418,7 @@ function optionError(draft, index) {
                         </span>
                     </h1>
 
-                    <p class="text-sm text-surface-500 dark:text-surface-400 mt-1">
+                    <p class="text-sm text-surface-500 dark:text-surface-400">
                         {{ assignment.subject?.name }}
                         <span v-if="assignment.grade">— {{ assignment.grade.name }}</span>
                         <span v-if="unit.term">— {{ unit.term.name }}</span>
@@ -420,11 +427,7 @@ function optionError(draft, index) {
                 </div>
 
                 <div class="flex items-center gap-2">
-                    <Link :href="route('teacher.assessments.index')" class="btn-ghost btn-sm">
-                        <Icon name="arrowRight" class="w-4 h-4" />
-                        <span class="ms-1">العودة للتقييمات والاختبارات</span>
-                    </Link>
-                    <button type="button" class="btn-ghost btn-sm text-red-500" @click="destroyQuiz">
+                    <button type="button" class="btn-ghost btn-sm text-red-400" @click="destroyQuiz">
                         <Icon name="trash" class="w-4 h-4" />
                         <span class="ms-1">حذف الاختبار</span>
                     </button>

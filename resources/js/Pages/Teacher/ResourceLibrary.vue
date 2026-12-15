@@ -172,14 +172,20 @@ const statusLabels = {
         <div class="space-y-6 max-w-7xl mx-auto">
             <!-- Header -->
             <header class="flex items-start justify-between gap-4 flex-wrap">
-                <div>
+                <div class="space-y-2">
+                    <div>
+                        <Link :href="route('teacher.dashboard')" class="btn-back-orange">
+                            <span>→</span>
+                            <span>العودة إلى لوحة المعلم</span>
+                        </Link>
+                    </div>
                     <h1 class="text-2xl font-black text-surface-900 dark:text-white flex items-center gap-2">
                         <span class="p-2 rounded-xl bg-primary-100 dark:bg-primary-950 text-primary-600 dark:text-primary-400">
                             <Icon name="book" class="w-6 h-6" />
                         </span>
                         مكتبة الموارد التعليمية
                     </h1>
-                    <p class="text-sm text-surface-500 dark:text-surface-400 mt-1">
+                    <p class="text-sm text-surface-500 dark:text-surface-400">
                         ارفع ملازمك ومذكراتك التعليمية. تخضع الملفات لمراجعة الإدارة واعتمادها مع تقديم مقترحات وملاحظات قبل إتاحتها للطلاب.
                     </p>
                 </div>

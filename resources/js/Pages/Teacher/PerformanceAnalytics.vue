@@ -1,8 +1,15 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Head, router } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
+import { useTeacherGroupReturn } from '@/composables/useTeacherGroupReturn';
+
+const { backHref, backLabel } = useTeacherGroupReturn({
+    explicitGroupId: () => props.filters?.group,
+    defaultHref: () => route('teacher.dashboard'),
+    defaultLabel: 'العودة إلى لوحة المعلم',
+});
 
 const props = defineProps({
     range: { type: Object, default: () => ({}) },
@@ -112,9 +119,15 @@ function outcomeTargetLabel(outcome) {
         <div class="space-y-7 pb-12">
             <header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <a :href="exportUrl()" class="btn-outline btn-sm text-xs sm:order-2">تصدير CSV</a>
-                <div>
+                <div class="space-y-2">
+                    <div>
+                        <Link :href="backHref" class="btn-back-orange">
+                            <span>→</span>
+                            <span>{{ backLabel }}</span>
+                        </Link>
+                    </div>
                     <h1 class="text-2xl font-black text-surface-900 dark:text-white">تحليل أداء الطلاب</h1>
-                    <p class="mt-1 text-sm text-surface-500 dark:text-surface-400">
+                    <p class="text-sm text-surface-500 dark:text-surface-400">
                         مؤشرات قابلة للتفسير من الحضور والتقدم والواجبات والاختبارات الفعلية.
                     </p>
                 </div>

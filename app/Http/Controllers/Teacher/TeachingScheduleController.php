@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Teacher;
 
 use App\Application\Learning\Services\MissedLiveSessionService;
+use App\Application\Scheduling\Services\AutoScheduleLiveSessions;
 use App\Domain\Academic\Models\AcademicTerm;
 use App\Domain\Academic\Models\CurriculumUnit;
 use App\Domain\Learning\Models\GroupMaterial;
@@ -235,8 +236,9 @@ class TeachingScheduleController extends Controller
             ]);
         }
 
-        // Auto schedule pending lessons if any exist!
+        // Auto schedule pending lessons and ensure recurring live sessions exist!
         $autoScheduledCount = $this->autoSchedulePendingLessons($group);
+        app(AutoScheduleLiveSessions::class)->resyncForGroup($group);
 
         $msg = "تم حفظ مواعيد المجموعة بنجاح ({$createdCount} أيام).";
         if ($autoScheduledCount > 0) {
@@ -333,13 +335,14 @@ class TeachingScheduleController extends Controller
         });
 
         $autoScheduledCount = $this->autoSchedulePendingLessons($group);
+        $autoCreatedSessions = app(AutoScheduleLiveSessions::class)->resyncForGroup($group);
         $count = count($normalizedSlots);
         $msg = $replace
             ? "تم تحديث مواعيد «{$group->name}» بنجاح ({$count} موعد)."
             : "تم تأكيد وحفظ مواعيد «{$group->name}» بنجاح ({$count} موعد).";
 
-        if ($autoScheduledCount > 0) {
-            $msg .= " وتمت جدولة {$autoScheduledCount} حصة تلقائياً!";
+        if ($autoScheduledCount > 0 || $autoCreatedSessions > 0) {
+            $msg .= ' وتمت جدولة الحصص المباشرة القادمة وتجهيز روابطها تلقائياً!';
         }
 
         return back()->with('success', $msg);
@@ -441,6 +444,8 @@ class TeachingScheduleController extends Controller
             'duration_minutes' => 0,
         ]);
 
+        app(AutoScheduleLiveSessions::class)->resyncForGroup($group);
+
         return back()->with('success', 'تم حذف موعد المجموعة.');
     }
 
@@ -536,7 +541,7 @@ class TeachingScheduleController extends Controller
             ->max('scheduled_at');
 
         $cursor = $latest
-            ? Carbon::parse($latest, $tz)->addMinute()
+            ? Carbon::parse($latest, 'UTC')->timezone($tz)->addMinute()
             : Carbon::now($tz);
         $candidate = null;
 
@@ -666,6 +671,8 @@ class TeachingScheduleController extends Controller
         foreach ($slotList as $slot) {
             $group->schedules()->create($slot);
         }
+
+        app(AutoScheduleLiveSessions::class)->ensureForGroup($group);
 
         return back()->with('success', 'تم حفظ ونشر موعد البرايفيت بنجاح (' . implode(' و ', $daysLabels) . ').');
     }

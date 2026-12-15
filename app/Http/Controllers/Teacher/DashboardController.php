@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Teacher;
 
+use App\Application\Scheduling\Services\AutoScheduleLiveSessions;
 use App\Domain\Academic\Models\AcademicTerm;
 use App\Domain\Communication\Models\GroupAnnouncement;
 use App\Domain\Learning\Models\GroupMaterial;
@@ -38,6 +39,9 @@ class DashboardController extends Controller
     {
         $teacher = Auth::user();
         $teacherId = (int) $teacher->id;
+
+        // Automatically ensure recurring fixed-schedule live sessions & rooms exist
+        app(AutoScheduleLiveSessions::class)->ensureForTeacher($teacherId);
 
         $assignments = TeachingAssignment::with([
             'subject:id,name,icon',
@@ -112,15 +116,19 @@ class DashboardController extends Controller
                 ];
             })->values();
 
-            $privateSlots = $assignment->privateSlots->map(fn ($slot) => [
-                'id' => $slot->id,
-                'starts_at' => (string) $slot->starts_at,
-                'ends_at' => (string) $slot->ends_at,
-                'starts_at_formatted' => Carbon::parse($slot->starts_at)->locale('ar')->translatedFormat('D d M · h:i A'),
-                'is_free_intro' => (bool) $slot->is_free_intro,
-                'status' => (string) $slot->status,
-                'student_name' => $slot->booking?->student?->name,
-            ])->values();
+            $privateSlots = $assignment->privateSlots->map(function ($slot) {
+                $tz = $slot->timezone ?: 'Asia/Qatar';
+                $localStart = Carbon::parse($slot->starts_at)->timezone($tz);
+                return [
+                    'id' => $slot->id,
+                    'starts_at' => (string) $slot->starts_at,
+                    'ends_at' => (string) $slot->ends_at,
+                    'starts_at_formatted' => $localStart->copy()->locale('ar')->translatedFormat('D d M') . ' · ' . TeachingGroupSchedule::formatTime12($localStart->format('H:i')),
+                    'is_free_intro' => (bool) $slot->is_free_intro,
+                    'status' => (string) $slot->status,
+                    'student_name' => $slot->booking?->student?->name,
+                ];
+            })->values();
 
             $regularGroupsCount = $groups->where('is_private', false)->count();
             $privateGroupsCount = $groups->where('is_private', true)->count();
@@ -160,25 +168,55 @@ class DashboardController extends Controller
             ];
         })->values();
 
-        // Next upcoming live sessions for the teacher
-        $upcomingSessions = LiveSession::with(['group.assignment.subject', 'group.assignment.gradeLevel'])
+        // Next upcoming live sessions for the teacher (formatted accurately in Asia/Qatar)
+        $upcomingSessions = LiveSession::with([
+            'teachingGroup.assignment.subject:id,name',
+            'teachingGroup.assignment.gradeLevel:id,name',
+            'privateSessionSlot.assignment.subject:id,name',
+            'privateSessionSlot.assignment.gradeLevel:id,name',
+            'privateSessionSlot.booking.student:id,name',
+        ])
             ->where('teacher_id', $teacherId)
             ->whereIn('status', [LiveSession::STATUS_SCHEDULED, LiveSession::STATUS_LIVE])
             ->where('scheduled_at', '>=', Carbon::now()->subHours(2))
             ->orderBy('scheduled_at')
-            ->limit(5)
+            ->limit(6)
             ->get()
-            ->map(fn ($session) => [
-                'id' => $session->id,
-                'title' => $session->title,
-                'scheduled_at' => (string) $session->scheduled_at,
-                'scheduled_at_formatted' => Carbon::parse($session->scheduled_at)->locale('ar')->translatedFormat('l d M · h:i A'),
-                'group_name' => $session->group?->name,
-                'subject_name' => $session->group?->assignment?->subject?->name,
-                'grade_name' => $session->group?->assignment?->gradeLevel?->name,
-                'status' => $session->status,
-                'room_url' => route('live-sessions.room', $session->id),
-            ]);
+            ->map(function (LiveSession $session): array {
+                $group = $session->teachingGroup;
+                $slot = $session->privateSessionSlot;
+                $assignment = $group?->assignment ?? $slot?->assignment;
+                $tz = $group?->timezone ?: $slot?->timezone ?: 'Asia/Qatar';
+                $localAt = Carbon::parse($session->scheduled_at)->timezone($tz);
+
+                $isFree = (bool) ($session->is_free || $slot?->is_free_intro);
+                $isPrivate = (bool) ($slot !== null || $group?->is_private || $group?->capacity === 1);
+                $typeLabel = $isFree ? 'مجانية' : ($isPrivate ? 'برايفت' : 'مجموعة');
+
+                $groupLabel = $group?->name
+                    ?? ($slot?->booking?->student?->name ? 'برايفت — ' . $slot->booking->student->name : ($isFree ? 'حصة مجانية' : 'حصة خاصة'));
+
+                $subjectName = $assignment?->subject?->name ?? 'مادة دراسية';
+                $gradeName = $assignment?->gradeLevel?->name ?? '';
+                $dateFormatted = $localAt->copy()->locale('ar')->translatedFormat('l j F Y');
+                $timeFormatted = TeachingGroupSchedule::formatTime12($localAt->format('H:i'));
+
+                return [
+                    'id' => $session->id,
+                    'title' => $session->title,
+                    'scheduled_at' => $session->scheduled_at?->toIso8601String(),
+                    'date_formatted' => $dateFormatted,
+                    'time_formatted' => $timeFormatted,
+                    'scheduled_at_formatted' => "{$dateFormatted} · {$timeFormatted}",
+                    'group_name' => $groupLabel,
+                    'subject_name' => $subjectName,
+                    'grade_name' => $gradeName,
+                    'type_label' => $typeLabel,
+                    'is_auto' => $session->description === AutoScheduleLiveSessions::AUTO_DESCRIPTION,
+                    'status' => $session->status,
+                    'room_url' => route('live-sessions.room', $session->id),
+                ];
+            });
 
         $allGroups = $formattedAssignments->flatMap(fn ($a) => $a['groups'])->values();
 
@@ -312,7 +350,9 @@ class DashboardController extends Controller
             if ($group) {
                 $scheduleText = $group->formattedSchedule();
             } elseif ($slot) {
-                $scheduleText = Carbon::parse($slot->starts_at)->locale('ar')->translatedFormat('l d M · h:i A');
+                $slotTz = $slot->timezone ?: 'Asia/Qatar';
+                $localSlot = Carbon::parse($slot->starts_at)->timezone($slotTz);
+                $scheduleText = $localSlot->copy()->locale('ar')->translatedFormat('l d M') . ' · ' . TeachingGroupSchedule::formatTime12($localSlot->format('H:i'));
             }
 
             $exists = $unifiedEnrollments->contains(fn ($item) => $item['student_id'] === $b->student_id && $item['group_name'] === ($group?->name ?? 'جلسة خاصة'));

@@ -1,15 +1,17 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Head, useForm, router, Link } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
 import { useConfirm } from '@/composables/useConfirm';
+import { useTeacherGroupReturn } from '@/composables/useTeacherGroupReturn';
 
 const props = defineProps({
     worksheets: { type: Array, default: () => [] },
     quizzes: { type: Array, default: () => [] },
     submissions: { type: Array, default: () => [] },
     groups: { type: Array, default: () => [] },
+    assignments: { type: Array, default: () => [] },
     units: { type: Array, default: () => [] },
     libraryResources: { type: Array, default: () => [] },
     selectedGroupId: { type: Number, default: null },
@@ -17,10 +19,133 @@ const props = defineProps({
 });
 
 const { confirm } = useConfirm();
+const { backHref, backLabel } = useTeacherGroupReturn({
+    explicitGroupId: () => props.selectedGroupId,
+    defaultHref: () => route('teacher.dashboard'),
+    defaultLabel: 'العودة إلى لوحة المعلم',
+});
 
 const activeTab = ref(props.initialTab);
 const activeGroupFilter = ref(props.selectedGroupId || 'all');
 const assessmentStatusFilter = ref('all'); // all | published | suspended
+
+// ── Cascading Classification Filters (المادة / المرحلة / الصف / المسار) for Paper & Electronic tabs ──
+const STAGE_LABELS = { primary: 'ابتدائي', preparatory: 'إعدادي', secondary: 'ثانوي' };
+const TRACK_LABELS = { science: 'المسار العلمي', arts: 'المسار الأدبي', technology: 'المسار التكنولوجي' };
+
+function extractBaseGrade(grade) {
+    if (!grade) return { key: '', name: '' };
+    const key = String(grade.key || '');
+    const name = String(grade.name || '');
+    const m = key.match(/^grade_(11|12)(?:_.+)?$/);
+    if (m) {
+        return { key: `grade_${m[1]}`, name: m[1] === '11' ? 'الصف الحادي عشر' : 'الصف الثاني عشر' };
+    }
+    if (grade.track) {
+        return { key: key.replace(/_(science|arts|technology|literary)$/, ''), name: name.split('—')[0].trim() || name };
+    }
+    return { key, name };
+}
+
+const normalizedMeta = computed(() => {
+    const entries = [];
+    for (const a of props.assignments || []) {
+        const g = a.grade || {};
+        const base = extractBaseGrade(g);
+        entries.push({
+            subject_id: a.subject?.id ?? null,
+            subject_name: a.subject?.name ?? '',
+            stage_key: g.stage ?? '',
+            stage_name: STAGE_LABELS[g.stage] ?? g.stage ?? '',
+            base_grade_key: base.key,
+            base_grade_name: base.name,
+            track_key: g.track ?? '',
+            track_name: g.track ? (TRACK_LABELS[g.track] ?? g.track) : '',
+        });
+    }
+    for (const item of [...props.worksheets, ...props.quizzes]) {
+        const g = item.grade || {};
+        const base = extractBaseGrade(g);
+        if (item.subject?.id) {
+            entries.push({
+                subject_id: item.subject.id,
+                subject_name: item.subject.name,
+                stage_key: g.stage ?? '',
+                stage_name: STAGE_LABELS[g.stage] ?? g.stage ?? '',
+                base_grade_key: base.key,
+                base_grade_name: base.name,
+                track_key: g.track ?? '',
+                track_name: g.track ? (TRACK_LABELS[g.track] ?? g.track) : '',
+            });
+        }
+    }
+    return entries;
+});
+
+function buildClassOptions(f) {
+    const subjectsMap = new Map();
+    for (const e of normalizedMeta.value) {
+        if (e.subject_id && !subjectsMap.has(e.subject_id)) subjectsMap.set(e.subject_id, { id: e.subject_id, name: e.subject_name });
+    }
+    const bySubj = f.subject_id ? normalizedMeta.value.filter((e) => Number(e.subject_id) === Number(f.subject_id)) : normalizedMeta.value;
+    const stagesMap = new Map();
+    for (const e of bySubj) {
+        if (e.stage_key && !stagesMap.has(e.stage_key)) stagesMap.set(e.stage_key, { key: e.stage_key, name: e.stage_name });
+    }
+    const byStage = f.stage ? bySubj.filter((e) => e.stage_key === f.stage) : bySubj;
+    const gradesMap = new Map();
+    for (const e of byStage) {
+        if (e.base_grade_key && !gradesMap.has(e.base_grade_key)) gradesMap.set(e.base_grade_key, { key: e.base_grade_key, name: e.base_grade_name });
+    }
+    const byGrade = f.grade ? byStage.filter((e) => e.base_grade_key === f.grade) : byStage;
+    const tracksMap = new Map();
+    for (const e of byGrade) {
+        if (e.track_key && !tracksMap.has(e.track_key)) tracksMap.set(e.track_key, { key: e.track_key, name: e.track_name });
+    }
+    return {
+        subjects: Array.from(subjectsMap.values()),
+        stages: Array.from(stagesMap.values()),
+        grades: Array.from(gradesMap.values()),
+        tracks: Array.from(tracksMap.values()),
+    };
+}
+
+// Paper assessments filter
+const paperFilter = ref({ subject_id: '', stage: '', grade: '', track: '' });
+const appliedPaperFilter = ref({ ...paperFilter.value });
+const paperOptions = computed(() => buildClassOptions(paperFilter.value));
+const paperRequiresTrack = computed(() =>
+    paperFilter.value.stage === 'secondary' &&
+    (paperFilter.value.grade === 'grade_11' || paperFilter.value.grade === 'grade_12' || paperOptions.value.tracks.length > 0)
+);
+watch(() => paperFilter.value.subject_id, () => { paperFilter.value.stage = ''; paperFilter.value.grade = ''; paperFilter.value.track = ''; });
+watch(() => paperFilter.value.stage, () => { paperFilter.value.grade = ''; paperFilter.value.track = ''; });
+watch(() => paperFilter.value.grade, () => { paperFilter.value.track = ''; });
+function applyPaperFilter() { appliedPaperFilter.value = { ...paperFilter.value }; }
+function resetPaperFilter() { paperFilter.value = { subject_id: '', stage: '', grade: '', track: '' }; appliedPaperFilter.value = { ...paperFilter.value }; }
+
+// Electronic exams filter
+const quizFilter = ref({ subject_id: '', stage: '', grade: '', track: '' });
+const appliedQuizFilter = ref({ ...quizFilter.value });
+const quizOptions = computed(() => buildClassOptions(quizFilter.value));
+const quizRequiresTrack = computed(() =>
+    quizFilter.value.stage === 'secondary' &&
+    (quizFilter.value.grade === 'grade_11' || quizFilter.value.grade === 'grade_12' || quizOptions.value.tracks.length > 0)
+);
+watch(() => quizFilter.value.subject_id, () => { quizFilter.value.stage = ''; quizFilter.value.grade = ''; quizFilter.value.track = ''; });
+watch(() => quizFilter.value.stage, () => { quizFilter.value.grade = ''; quizFilter.value.track = ''; });
+watch(() => quizFilter.value.grade, () => { quizFilter.value.track = ''; });
+function applyQuizFilter() { appliedQuizFilter.value = { ...quizFilter.value }; }
+function resetQuizFilter() { quizFilter.value = { subject_id: '', stage: '', grade: '', track: '' }; appliedQuizFilter.value = { ...quizFilter.value }; }
+
+function matchesClassFilter(item, f) {
+    if (f.subject_id && Number(item.subject?.id) !== Number(f.subject_id)) return false;
+    const g = item.grade || {};
+    if (f.stage && g.stage !== f.stage) return false;
+    if (f.grade && extractBaseGrade(g).key !== f.grade) return false;
+    if (f.track && g.track !== f.track) return false;
+    return true;
+}
 
 // Filtered lists
 const filteredWorksheets = computed(() => {
@@ -30,7 +155,7 @@ const filteredWorksheets = computed(() => {
         }
         if (assessmentStatusFilter.value === 'published' && !w.is_active) return false;
         if (assessmentStatusFilter.value === 'suspended' && w.is_active) return false;
-        return true;
+        return matchesClassFilter(w, appliedPaperFilter.value);
     });
 });
 
@@ -41,7 +166,7 @@ const filteredQuizzes = computed(() => {
         }
         if (assessmentStatusFilter.value === 'published' && !q.is_active) return false;
         if (assessmentStatusFilter.value === 'suspended' && q.is_active) return false;
-        return true;
+        return matchesClassFilter(q, appliedQuizFilter.value);
     });
 });
 
@@ -256,14 +381,20 @@ function formatDateTime(val) {
         <div class="space-y-6">
             <!-- Header -->
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
+                <div class="space-y-2">
+                    <div>
+                        <Link :href="backHref" class="btn-back-orange">
+                            <span>→</span>
+                            <span>{{ backLabel }}</span>
+                        </Link>
+                    </div>
                     <h1 class="text-2xl sm:text-3xl font-black text-surface-900 dark:text-white flex items-center gap-2.5">
                         <span class="w-10 h-10 rounded-2xl bg-primary-500/10 text-primary-500 flex items-center justify-center">
                             <Icon name="assignment" class="w-6 h-6" />
                         </span>
                         <span>التقييمات والاختبارات</span>
                     </h1>
-                    <p class="text-xs sm:text-sm text-surface-500 mt-1">
+                    <p class="text-xs sm:text-sm text-surface-500">
                         إنشاء وإسناد التقييمات المقالية والورقية والاختبارات الإلكترونية، وجدولة المواعيد والتصحيح.
                     </p>
                 </div>
@@ -387,71 +518,108 @@ function formatDateTime(val) {
                     </div>
                 </div>
 
-                <!-- ── TAB 1: ASSESSMENTS LIST ───────────────────────── -->
-                <div v-if="activeTab === 'assessments'" class="space-y-3">
-                    <div v-if="filteredWorksheets.length" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <!-- ── TAB 1: ASSESSMENTS LIST (Paper / Essay) ───────── -->
+                <div v-if="activeTab === 'assessments'" class="space-y-4">
+                    <!-- Cascading Filter Bar (المادة / المرحلة / الصف / المسار / بحث) per Image 5 -->
+                    <div class="rounded-2xl border border-surface-700/80 bg-surface-900/50 p-3.5 flex flex-wrap items-end gap-3">
+                        <div class="flex-1 min-w-[130px]">
+                            <label class="input-label">المادة</label>
+                            <select v-model="paperFilter.subject_id" class="input text-sm font-bold">
+                                <option value="">كل المواد</option>
+                                <option v-for="s in paperOptions.subjects" :key="s.id" :value="s.id">{{ s.name }}</option>
+                            </select>
+                        </div>
+                        <div class="flex-1 min-w-[120px]">
+                            <label class="input-label">المرحلة</label>
+                            <select v-model="paperFilter.stage" class="input text-sm font-bold">
+                                <option value="">كل المراحل</option>
+                                <option v-for="st in paperOptions.stages" :key="st.key" :value="st.key">{{ st.name }}</option>
+                            </select>
+                        </div>
+                        <div class="flex-1 min-w-[140px]">
+                            <label class="input-label">الصف</label>
+                            <select v-model="paperFilter.grade" class="input text-sm font-bold">
+                                <option value="">كل الصفوف</option>
+                                <option v-for="g in paperOptions.grades" :key="g.key" :value="g.key">{{ g.name }}</option>
+                            </select>
+                        </div>
+                        <div v-if="paperRequiresTrack" class="flex-1 min-w-[150px]">
+                            <label class="input-label">المسار</label>
+                            <select v-model="paperFilter.track" class="input text-sm font-bold">
+                                <option value="">كل المسارات</option>
+                                <option v-for="t in paperOptions.tracks" :key="t.key" :value="t.key">{{ t.name }}</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button type="button" class="btn-primary h-[42px] px-5 font-black" @click="applyPaperFilter">بحث</button>
+                            <button v-if="paperFilter.subject_id || paperFilter.stage || paperFilter.grade || paperFilter.track" type="button" class="btn-ghost h-[42px] px-3 text-xs" @click="resetPaperFilter">إلغاء</button>
+                        </div>
+                    </div>
+
+                    <div v-if="filteredWorksheets.length" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         <article
                             v-for="sheet in filteredWorksheets"
                             :key="sheet.id"
-                            class="card p-4 border border-surface-200 dark:border-surface-800 space-y-3 hover:border-primary-500/30 transition-all flex flex-col justify-between"
+                            class="card p-4 border border-surface-200 dark:border-surface-700 space-y-3 hover:border-primary-500/40 transition-all flex flex-col justify-between"
                         >
-                            <div class="space-y-2">
+                            <div class="space-y-2.5">
                                 <div class="flex items-center justify-between gap-2">
-                                    <span class="badge-primary text-[10px] font-bold">
+                                    <span class="badge-primary text-xs font-black">
                                         {{ sheet.type_label }}
                                     </span>
                                     <span
-                                        class="text-[10px] px-2 py-0.5 rounded-full font-bold"
+                                        class="text-xs px-2.5 py-0.5 rounded-full font-bold"
                                         :class="sheet.is_active ? 'badge-green' : 'badge-gray'"
                                     >
                                         {{ sheet.status_label }}
                                     </span>
                                 </div>
 
-                                <h3 class="font-black text-base text-surface-900 dark:text-white leading-snug">
-                                    {{ sheet.title }}
-                                </h3>
-
-                                <div class="text-xs text-surface-500 dark:text-surface-400 space-y-1">
+                                <!-- Structured fields per Image 5 -->
+                                <dl class="space-y-1.5 text-sm">
+                                    <div class="flex items-start gap-1.5">
+                                        <dt class="text-surface-400 font-bold shrink-0">العنوان:</dt>
+                                        <dd class="font-black text-white leading-snug">{{ sheet.title }}</dd>
+                                    </div>
                                     <div class="flex items-center gap-1.5">
-                                        <span class="text-surface-400">المجموعة المسندة:</span>
-                                        <span class="font-bold text-surface-700 dark:text-surface-200">
-                                            {{ sheet.group?.name || 'كافة مجموعات المادة' }}
-                                        </span>
+                                        <dt class="text-surface-400 font-bold shrink-0">المادة:</dt>
+                                        <dd class="font-bold text-white">{{ sheet.subject?.name || '—' }}</dd>
                                     </div>
-                                    <div v-if="sheet.lesson" class="text-[11px] text-surface-400">
-                                        الدرس المرتبط: {{ sheet.lesson.title }}
+                                    <div class="flex items-center gap-1.5">
+                                        <dt class="text-surface-400 font-bold shrink-0">الصف:</dt>
+                                        <dd class="font-bold text-white">{{ sheet.grade?.name || '—' }}</dd>
                                     </div>
-                                    <div class="text-[11px] text-surface-400">
-                                        {{ sheet.subject?.name }} — الدرجة: {{ sheet.max_score }}
+                                    <div class="flex items-center gap-1.5">
+                                        <dt class="text-surface-400 font-bold shrink-0">المجموعة:</dt>
+                                        <dd class="font-bold text-accent-300">{{ sheet.group?.name || 'جميع المجموعات للمادة' }}</dd>
                                     </div>
-                                </div>
+                                </dl>
 
-                                <!-- Schedule Badges -->
-                                <div class="p-2.5 rounded-xl bg-surface-50 dark:bg-surface-900/60 border border-surface-100 dark:border-surface-800 text-[11px] space-y-1">
-                                    <div class="flex items-center justify-between text-surface-400">
-                                        <span>موعد البدء:</span>
-                                        <strong class="text-surface-700 dark:text-surface-200">{{ formatDateTime(sheet.available_from) }}</strong>
+                                <!-- Metrics row -->
+                                <div class="grid grid-cols-3 gap-2 text-center bg-surface-900/60 p-2.5 rounded-xl border border-surface-800">
+                                    <div>
+                                        <span class="text-xs text-surface-400 block">الدرجة</span>
+                                        <strong class="text-sm font-black text-white">{{ sheet.max_score }}</strong>
                                     </div>
-                                    <div class="flex items-center justify-between text-surface-400">
-                                        <span>الموعد النهائي:</span>
-                                        <strong class="text-surface-700 dark:text-surface-200">{{ formatDate(sheet.due_date) }}</strong>
+                                    <div>
+                                        <span class="text-xs text-surface-400 block">الموعد النهائي</span>
+                                        <strong class="text-xs font-black text-white">{{ formatDate(sheet.due_date) }}</strong>
                                     </div>
-                                    <div class="flex items-center justify-between text-surface-400">
-                                        <span>المحاولات:</span>
-                                        <strong class="text-surface-700 dark:text-surface-200">{{ sheet.max_attempts }}</strong>
+                                    <div>
+                                        <span class="text-xs text-surface-400 block">المحاولات</span>
+                                        <strong class="text-sm font-black text-white">{{ sheet.max_attempts }}</strong>
                                     </div>
                                 </div>
                             </div>
 
                             <!-- Actions footer -->
-                            <div class="pt-3 border-t border-surface-100 dark:border-surface-800 flex items-center justify-between gap-2 flex-wrap">
+                            <div class="pt-3 border-t border-surface-800 flex items-center justify-between gap-2 flex-wrap">
                                 <div class="flex items-center gap-1.5">
                                     <button
                                         type="button"
                                         @click="toggleAssessmentStatus(sheet)"
-                                        class="btn-xs font-bold rounded-lg px-2.5 py-1"
-                                        :class="sheet.is_active ? 'btn-outline text-amber-500 border-amber-500/30' : 'btn-primary'"
+                                        class="btn-xs font-black rounded-lg px-3 py-1.5"
+                                        :class="sheet.is_active ? 'btn-outline text-amber-400 border-amber-500/40' : 'btn-primary'"
                                     >
                                         {{ sheet.is_active ? 'تعليق' : 'نشر' }}
                                     </button>
@@ -459,8 +627,7 @@ function formatDateTime(val) {
                                     <button
                                         type="button"
                                         @click="openEditAssessmentModal(sheet)"
-                                        class="btn-ghost btn-xs text-surface-400 hover:text-white"
-                                        title="تعديل"
+                                        class="btn-outline btn-xs font-bold px-3 py-1.5"
                                     >
                                         تعديل
                                     </button>
@@ -468,17 +635,16 @@ function formatDateTime(val) {
                                     <button
                                         type="button"
                                         @click="deleteAssessment(sheet)"
-                                        class="btn-ghost btn-xs text-red-500 hover:bg-red-500/10"
-                                        title="حذف"
+                                        class="btn-ghost btn-xs text-red-400 hover:bg-red-500/10 font-bold"
                                     >
                                         حذف
                                     </button>
                                 </div>
 
-                                <div class="text-[11px] text-surface-400 flex items-center gap-1 font-bold">
-                                    <span>تسليمات:</span>
-                                    <span class="text-primary-500">{{ sheet.total_submissions }}</span>
-                                    <span v-if="sheet.pending_submissions > 0" class="text-amber-500 font-bold">({{ sheet.pending_submissions }} بحاجة تصحيح)</span>
+                                <div class="text-xs text-surface-300 flex items-center gap-1 font-bold">
+                                    <span>التسليمات:</span>
+                                    <span class="text-primary-400">{{ sheet.total_submissions }}</span>
+                                    <span v-if="sheet.pending_submissions > 0" class="text-amber-400">({{ sheet.pending_submissions }} بانتظار التصحيح)</span>
                                 </div>
                             </div>
                         </article>
@@ -486,7 +652,7 @@ function formatDateTime(val) {
 
                     <div v-else class="card p-12 text-center text-surface-400">
                         <Icon name="assignment" class="w-12 h-12 mx-auto mb-3 text-surface-400 opacity-40" />
-                        <h3 class="text-base font-bold text-surface-700 dark:text-surface-200">لا توجد تقييمات منشورة بعد</h3>
+                        <h3 class="text-base font-bold text-surface-700 dark:text-surface-200">لا توجد تقييمات مطابقة</h3>
                         <p class="text-xs text-surface-400 mt-1 mb-4">أنشئ تقييماً مقالياً أو ارفق ورقة أسئلة وأسندها لطلاب مجموعاتك.</p>
                         <button type="button" @click="openCreateAssessmentModal" class="btn-primary btn-sm">
                             + إنشاء أول تقييم
@@ -494,74 +660,114 @@ function formatDateTime(val) {
                     </div>
                 </div>
 
-                <!-- ── TAB 2: QUIZZES LIST ───────────────────────────── -->
-                <div v-else-if="activeTab === 'quizzes'" class="space-y-3">
-                    <div v-if="filteredQuizzes.length" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <!-- ── TAB 2: QUIZZES LIST (Electronic Exams) ────────── -->
+                <div v-else-if="activeTab === 'quizzes'" class="space-y-4">
+                    <!-- Cascading Filter Bar (المادة / المرحلة / الصف / المسار / بحث) per Image 5 -->
+                    <div class="rounded-2xl border border-surface-700/80 bg-surface-900/50 p-3.5 flex flex-wrap items-end gap-3">
+                        <div class="flex-1 min-w-[130px]">
+                            <label class="input-label">المادة</label>
+                            <select v-model="quizFilter.subject_id" class="input text-sm font-bold">
+                                <option value="">كل المواد</option>
+                                <option v-for="s in quizOptions.subjects" :key="s.id" :value="s.id">{{ s.name }}</option>
+                            </select>
+                        </div>
+                        <div class="flex-1 min-w-[120px]">
+                            <label class="input-label">المرحلة</label>
+                            <select v-model="quizFilter.stage" class="input text-sm font-bold">
+                                <option value="">كل المراحل</option>
+                                <option v-for="st in quizOptions.stages" :key="st.key" :value="st.key">{{ st.name }}</option>
+                            </select>
+                        </div>
+                        <div class="flex-1 min-w-[140px]">
+                            <label class="input-label">الصف</label>
+                            <select v-model="quizFilter.grade" class="input text-sm font-bold">
+                                <option value="">كل الصفوف</option>
+                                <option v-for="g in quizOptions.grades" :key="g.key" :value="g.key">{{ g.name }}</option>
+                            </select>
+                        </div>
+                        <div v-if="quizRequiresTrack" class="flex-1 min-w-[150px]">
+                            <label class="input-label">المسار</label>
+                            <select v-model="quizFilter.track" class="input text-sm font-bold">
+                                <option value="">كل المسارات</option>
+                                <option v-for="t in quizOptions.tracks" :key="t.key" :value="t.key">{{ t.name }}</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button type="button" class="btn-primary h-[42px] px-5 font-black" @click="applyQuizFilter">بحث</button>
+                            <button v-if="quizFilter.subject_id || quizFilter.stage || quizFilter.grade || quizFilter.track" type="button" class="btn-ghost h-[42px] px-3 text-xs" @click="resetQuizFilter">إلغاء</button>
+                        </div>
+                    </div>
+
+                    <div v-if="filteredQuizzes.length" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         <article
                             v-for="quiz in filteredQuizzes"
                             :key="quiz.id"
-                            class="card p-4 border border-surface-200 dark:border-surface-800 space-y-3 hover:border-primary-500/30 transition-all flex flex-col justify-between"
+                            class="card p-4 border border-surface-200 dark:border-surface-700 space-y-3 hover:border-primary-500/40 transition-all flex flex-col justify-between"
                         >
-                            <div class="space-y-2">
+                            <div class="space-y-2.5">
                                 <div class="flex items-center justify-between gap-2">
-                                    <span class="badge-primary text-[10px] font-bold">
+                                    <span class="badge-primary text-xs font-black">
                                         اختبار إلكتروني
                                     </span>
                                     <span
-                                        class="text-[10px] px-2 py-0.5 rounded-full font-bold"
+                                        class="text-xs px-2.5 py-0.5 rounded-full font-bold"
                                         :class="quiz.is_active ? 'badge-green' : 'badge-gray'"
                                     >
                                         {{ quiz.status_label }}
                                     </span>
                                 </div>
 
-                                <h3 class="font-black text-base text-surface-900 dark:text-white leading-snug">
-                                    {{ quiz.title }}
-                                </h3>
-
-                                <div class="text-xs text-surface-500 dark:text-surface-400 space-y-1">
+                                <!-- Structured fields per Image 5 -->
+                                <dl class="space-y-1.5 text-sm">
+                                    <div class="flex items-start gap-1.5">
+                                        <dt class="text-surface-400 font-bold shrink-0">العنوان:</dt>
+                                        <dd class="font-black text-white leading-snug">{{ quiz.title }}</dd>
+                                    </div>
                                     <div class="flex items-center gap-1.5">
-                                        <span class="text-surface-400">المجموعة:</span>
-                                        <span class="font-bold text-surface-700 dark:text-surface-200">
-                                            {{ quiz.group?.name || 'كافة مجموعات المادة' }}
-                                        </span>
+                                        <dt class="text-surface-400 font-bold shrink-0">المادة:</dt>
+                                        <dd class="font-bold text-white">{{ quiz.subject?.name || '—' }}</dd>
                                     </div>
-                                    <div class="text-[11px] text-surface-400">
-                                        {{ quiz.subject?.name }} · {{ quiz.unit?.title }}
+                                    <div class="flex items-center gap-1.5">
+                                        <dt class="text-surface-400 font-bold shrink-0">الصف:</dt>
+                                        <dd class="font-bold text-white">{{ quiz.grade?.name || '—' }}</dd>
                                     </div>
-                                </div>
+                                    <div class="flex items-center gap-1.5">
+                                        <dt class="text-surface-400 font-bold shrink-0">المجموعة:</dt>
+                                        <dd class="font-bold text-accent-300">{{ quiz.group?.name || 'جميع المجموعات للمادة' }}</dd>
+                                    </div>
+                                </dl>
 
-                                <div class="grid grid-cols-3 gap-2 text-center text-[10px] bg-surface-50 dark:bg-surface-900/60 p-2.5 rounded-xl border border-surface-100 dark:border-surface-800">
+                                <div class="grid grid-cols-3 gap-2 text-center bg-surface-900/60 p-2.5 rounded-xl border border-surface-800">
                                     <div>
-                                        <span class="text-surface-400 block">الأسئلة</span>
-                                        <strong class="text-sm font-bold text-surface-800 dark:text-surface-100">{{ quiz.questions_count }}</strong>
+                                        <span class="text-xs text-surface-400 block">الأسئلة</span>
+                                        <strong class="text-sm font-black text-white">{{ quiz.questions_count }}</strong>
                                     </div>
                                     <div>
-                                        <span class="text-surface-400 block">المدة</span>
-                                        <strong class="text-sm font-bold text-surface-800 dark:text-surface-100">{{ quiz.time_limit_minutes ? quiz.time_limit_minutes + ' د' : 'مفتوح' }}</strong>
+                                        <span class="text-xs text-surface-400 block">المدة</span>
+                                        <strong class="text-sm font-black text-white">{{ quiz.time_limit_minutes ? quiz.time_limit_minutes + ' دقيقة' : 'مفتوح' }}</strong>
                                     </div>
                                     <div>
-                                        <span class="text-surface-400 block">المحاولات</span>
-                                        <strong class="text-sm font-bold text-surface-800 dark:text-surface-100">{{ quiz.attempts_count }}</strong>
+                                        <span class="text-xs text-surface-400 block">المحاولات</span>
+                                        <strong class="text-sm font-black text-white">{{ quiz.attempts_count }}</strong>
                                     </div>
                                 </div>
                             </div>
 
                             <!-- Quiz Actions -->
-                            <div class="pt-3 border-t border-surface-100 dark:border-surface-800 flex items-center justify-between gap-2 flex-wrap">
-                                <div class="flex items-center gap-1.5">
+                            <div class="pt-3 border-t border-surface-800 flex items-center justify-between gap-2 flex-wrap">
+                                <div class="flex items-center gap-2">
                                     <button
                                         type="button"
                                         @click="toggleQuizStatus(quiz)"
-                                        class="btn-xs font-bold rounded-lg px-2.5 py-1"
-                                        :class="quiz.is_active ? 'btn-outline text-amber-500 border-amber-500/30' : 'btn-primary'"
+                                        class="btn-xs font-black rounded-lg px-3 py-1.5"
+                                        :class="quiz.is_active ? 'btn-outline text-amber-400 border-amber-500/40' : 'btn-primary'"
                                     >
                                         {{ quiz.is_active ? 'تعليق' : 'نشر' }}
                                     </button>
 
                                     <Link
                                         :href="quiz.edit_url"
-                                        class="btn-primary btn-xs flex items-center gap-1 font-bold"
+                                        class="btn-primary btn-xs flex items-center gap-1 font-black px-3 py-1.5"
                                     >
                                         <span>بناء الأسئلة</span>
                                         <span>←</span>
@@ -570,8 +776,7 @@ function formatDateTime(val) {
                                     <button
                                         type="button"
                                         @click="deleteQuiz(quiz)"
-                                        class="btn-ghost btn-xs text-red-500 hover:bg-red-500/10"
-                                        title="حذف"
+                                        class="btn-ghost btn-xs text-red-400 hover:bg-red-500/10 font-bold"
                                     >
                                         حذف
                                     </button>
@@ -582,8 +787,8 @@ function formatDateTime(val) {
 
                     <div v-else class="card p-12 text-center text-surface-400">
                         <Icon name="courses" class="w-12 h-12 mx-auto mb-3 text-surface-400 opacity-40" />
-                        <h3 class="text-base font-bold text-surface-700 dark:text-surface-200">لا توجد اختبارات إلكترونية بعد</h3>
-                        <p class="text-xs text-surface-400 mt-1 mb-4">أنشئ اختبارات واضبط الأسئلة من بنك الأسئلة أو الاختبارات المباشرة.</p>
+                        <h3 class="text-base font-bold text-surface-700 dark:text-surface-200">لا توجد اختبارات إلكترونية مطابقة</h3>
+                        <p class="text-xs text-surface-400 mt-1 mb-4">أنشئ اختبارات واضبط الأسئلة من داخل تفاصيل المجموعة.</p>
                     </div>
                 </div>
 

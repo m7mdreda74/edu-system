@@ -59,6 +59,53 @@ class CurriculumController extends Controller
         private readonly LessonVideoService $lessonVideos,
     ) {}
 
+    public function curriculumPayloadForAssignment(TeachingAssignment $assignment, ?int $requestedTermId = null): array
+    {
+        $terms = AcademicTerm::orderBy('starts_on')->get();
+
+        $unitCounts = CurriculumUnit::where('teaching_assignment_id', $assignment->id)
+            ->groupBy('academic_term_id')
+            ->selectRaw('academic_term_id, count(*) as total')
+            ->pluck('total', 'academic_term_id');
+
+        $activeTermId = $terms->firstWhere('id', $requestedTermId)?->id
+            ?? AcademicTerm::currentOrNext()?->id
+            ?? $terms->first()?->id;
+
+        $units = $this->unitsFor($assignment, $activeTermId)
+            ->map(fn (CurriculumUnit $unit) => $this->presentUnit($unit));
+
+        return [
+            'terms' => $terms->map(fn (AcademicTerm $term) => [
+                'id' => $term->id,
+                'name' => $term->name,
+                'year_label' => $term->year_label,
+                'term_number' => $term->term_number,
+                'full_name' => $term->fullName(),
+                'is_current' => (bool) $term->isCurrent(),
+                'units_count' => (int) ($unitCounts[$term->id] ?? 0),
+            ])->all(),
+            'activeTermId' => $activeTermId,
+            'units' => $units->all(),
+            'stats' => $this->stats($units),
+            'directUploads' => [
+                'enabled' => $this->blobUploads->enabled(),
+                'serverless' => (bool) config('services.vercel_blob.serverless', false),
+                'authorize_url' => route('teacher.curriculum-uploads.authorize'),
+                'handle_url' => (string) config('services.vercel_blob.handle_url', '/api/blob-upload'),
+                'max_bytes' => CurriculumBlobUpload::MAX_BYTES,
+                'video_max_bytes' => CurriculumBlobUpload::MAX_VIDEO_BYTES,
+            ],
+            'videoStreaming' => [
+                'enabled' => $this->lessonVideos->enabled(),
+                'provider' => $this->lessonVideos->providerName(),
+                'max_bytes' => (int) config('services.video_streaming.max_bytes', CurriculumBlobUpload::MAX_VIDEO_BYTES),
+                'max_duration_seconds' => (int) config('services.cloudflare_stream.max_duration_seconds', 14400),
+                'authorize_url' => route('teacher.lesson-videos.authorize'),
+            ],
+        ];
+    }
+
     public function landing(Request $request): RedirectResponse
     {
         $teacherId = (int) Auth::id();

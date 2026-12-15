@@ -351,84 +351,24 @@ async function fetchRoster(page = 1) {
 
         <div class="container-app px-4 py-8 space-y-6">
             <header class="flex flex-wrap items-center justify-between gap-4">
-                <div>
+                <div class="space-y-2">
+                    <div>
+                        <Link :href="route('teacher.dashboard')" class="btn-back-orange">
+                            <span>→</span>
+                            <span>العودة إلى لوحة المعلم</span>
+                        </Link>
+                    </div>
                     <h1 class="text-3xl font-black text-surface-900 dark:text-white flex items-center gap-3">
                         <Icon name="courses" class="w-8 h-8 text-primary-500" />
                         <span>مجموعاتي التعليمية</span>
                     </h1>
-                    <p class="text-surface-500 dark:text-surface-400 mt-1">
-                        إنشاء وإدارة مجموعاتك وحصص البرايفت، ومتابعة الطلاب المسجلين ومواعيد الحصص الأسبوعية.
+                    <p class="text-surface-500 dark:text-surface-400">
+                        إدارة مجموعاتك وحصص البرايفت، ومتابعة الطلاب المسجلين ومواعيد الحصص الأسبوعية.
                     </p>
                 </div>
             </header>
 
-            <!-- ── 1. Teacher Create Group / Private Bar ── -->
-            <section v-if="assignments.length" class="card p-5 space-y-3 border border-accent-500/30">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <h2 class="text-sm font-black text-surface-900 dark:text-white flex items-center gap-2">
-                        <Icon name="plus" class="w-4 h-4 text-accent-500" />
-                        <span>إنشاء مجموعة أو برايفت جديد</span>
-                    </h2>
-                    <span class="text-[11px] text-surface-400 font-semibold">
-                        تتحكم الإدارة فقط في عدد الطلاب بالمجموعة (السعة) والأسعار
-                    </span>
-                </div>
-
-                <div class="flex flex-wrap items-end gap-3">
-                    <div class="flex-1 min-w-[140px]">
-                        <label class="input-label">المادة</label>
-                        <select v-model="createBar.subject_id" class="input text-sm font-bold">
-                            <option value="">اختر المادة...</option>
-                            <option v-for="s in createSubjects" :key="s.id" :value="s.id">{{ s.name }}</option>
-                        </select>
-                    </div>
-
-                    <div class="flex-1 min-w-[130px]">
-                        <label class="input-label">المرحلة</label>
-                        <select v-model="createBar.stage" class="input text-sm font-bold" :disabled="!createBar.subject_id">
-                            <option value="">اختر المرحلة...</option>
-                            <option v-for="st in createStages" :key="st.key" :value="st.key">{{ st.name }}</option>
-                        </select>
-                    </div>
-
-                    <div class="flex-1 min-w-[150px]">
-                        <label class="input-label">الصف</label>
-                        <select v-model="createBar.grade" class="input text-sm font-bold" :disabled="!createBar.stage">
-                            <option value="">اختر الصف...</option>
-                            <option v-for="g in createGrades" :key="g.key" :value="g.key">{{ g.name }}</option>
-                        </select>
-                    </div>
-
-                    <div v-if="createRequiresTrack" class="flex-1 min-w-[160px]">
-                        <label class="input-label">المسار</label>
-                        <select v-model="createBar.track" class="input text-sm font-bold" :disabled="!createBar.grade">
-                            <option value="">اختر المسار...</option>
-                            <option v-for="t in createTracks" :key="t.key" :value="t.key">{{ t.name }}</option>
-                        </select>
-                    </div>
-
-                    <div class="flex-1 min-w-[130px]">
-                        <label class="input-label">النوع</label>
-                        <select v-model="createBar.type" class="input text-sm font-bold">
-                            <option value="group">مجموعة</option>
-                            <option value="private">برايفت</option>
-                        </select>
-                    </div>
-
-                    <div class="shrink-0">
-                        <button
-                            type="button"
-                            class="h-[42px] px-6 rounded-xl bg-accent-500 hover:bg-accent-600 text-surface-950 font-black text-sm shadow-md disabled:opacity-50 transition-colors"
-                            :disabled="!matchedCreateAssignment"
-                            @click="openCreateGroupModal"
-                        >
-                            إنشاء
-                        </button>
-                    </div>
-                </div>
-            </section>
-
-            <!-- ── 2. Stats Grid: Groups + Private ── -->
+            <!-- ── 1. Stats Grid: Groups + Private ── -->
             <section class="space-y-3">
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
                     <StatCard label="إجمالي المجموعات" :value="stats.regular_groups_total ?? stats.total_groups ?? 0" icon="courses" tone="primary" />
@@ -520,23 +460,26 @@ async function fetchRoster(page = 1) {
                         </div>
                     </div>
 
-                    <!-- Actions -->
+                    <!-- Actions (ONLY عرض تفاصيل المجموعة per client spec!) -->
                     <div class="pt-3 border-t border-surface-100 dark:border-surface-700/60 flex flex-wrap items-center justify-between gap-2">
+                        <Link
+                            v-if="group.source === 'group'"
+                            :href="route('teacher.groups.workspace', { groupId: group.id })"
+                            class="btn-primary btn-sm flex items-center gap-1.5 font-black"
+                        >
+                            <Icon name="courses" class="w-4 h-4" />
+                            <span>عرض تفاصيل المجموعة</span>
+                        </Link>
+
                         <button
+                            v-else
                             type="button"
-                            class="btn-primary btn-sm flex items-center gap-1.5"
+                            class="btn-primary btn-sm flex items-center gap-1.5 font-black"
                             @click="openStudentsModal(group)"
                         >
                             <Icon name="users" class="w-4 h-4" />
-                            <span>عرض تفاصيل المجموعة</span>
+                            <span>عرض تفاصيل الحجز</span>
                         </button>
-
-                        <div v-if="group.source === 'group'" class="flex items-center gap-1.5">
-                            <Link :href="route('teacher.groups.workspace', { groupId: group.id })" class="btn-primary btn-sm">مساحة المجموعة</Link>
-                            <Link v-if="group.assignment_id" :href="route('teacher.curriculum', { assignment: group.assignment_id })" class="btn-outline btn-sm">المنهج</Link>
-                            <Link :href="route('teacher.materials', { groupId: group.id })" class="btn-outline btn-sm">المواد</Link>
-                            <Link :href="route('teacher.worksheets.index', { groupId: group.id })" class="btn-ghost btn-sm">الواجبات</Link>
-                        </div>
                     </div>
                 </article>
             </section>

@@ -109,8 +109,8 @@ const menuGroups = computed(() => {
                 links: [
                     { label: 'الرئيسية',     icon: 'dashboard', href: route('teacher.dashboard'), name: 'teacher.dashboard' },
                     { label: 'الخطة الأكاديمية', icon: 'book', href: route('teacher.curriculum.index'), name: 'teacher.curriculum' },
-                    { label: 'تحديد المواعيد', icon: 'calendar', href: route('teacher.teaching-schedule'), name: 'teacher.teaching-schedule' },
                     { label: 'مجموعاتي',     icon: 'courses',   href: route('teacher.groups.index'), name: 'teacher.groups.index' },
+                    { label: 'تحديد المواعيد', icon: 'calendar', href: route('teacher.teaching-schedule'), name: 'teacher.teaching-schedule' },
                     { label: 'طلابي',        icon: 'student',   href: route('teacher.students.index'), name: 'teacher.students.index' },
                     { label: 'التقييمات والاختبارات', icon: 'assignment', href: route('teacher.assessments.index'), name: 'teacher.assessments' },
                     { label: 'دفتر الدرجات', icon: 'assignment', href: route('teacher.gradebook'), name: 'teacher.gradebook' },

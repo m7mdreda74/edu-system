@@ -46,9 +46,9 @@ onMounted(() => fetchRoster());
         <div class="container-app space-y-6" dir="rtl">
             <header class="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                    <Link :href="route('teacher.groups.workspace', { groupId: group.id })" class="mb-3 inline-flex items-center gap-1 text-sm font-bold text-primary-600 hover:underline">
-                        <Icon name="arrow-right" class="h-4 w-4" />
-                        العودة إلى مساحة المجموعة
+                    <Link :href="route('teacher.groups.workspace', { groupId: group.id })" class="btn-back-orange mb-3">
+                        <span>→</span>
+                        <span>العودة لتفاصيل المجموعة</span>
                     </Link>
                     <h1 class="flex items-center gap-3 text-3xl font-black text-surface-900 dark:text-white">
                         <Icon name="student" class="h-8 w-8 text-primary-500" />

@@ -843,6 +843,40 @@
         box-shadow: 0 0 30px rgb(var(--accent-500) / 0.5);
         transition: all 0.3s ease;
     }
+
+    /* Prominent orange back navigation button across dashboard pages */
+    .btn-back-orange {
+        @apply inline-flex items-center gap-2 rounded-xl bg-orange-500 hover:bg-orange-600 active:bg-orange-700
+               text-white font-black text-sm px-4 py-2.5 shadow-md shadow-orange-500/25
+               border border-orange-400/40 transition-all duration-150 cursor-pointer shrink-0;
+    }
+}
+
+/* ─── Dark Mode High-Contrast Readability for Small Muted Text ───────────── */
+/* Keep large headings untouched; brighten small muted labels/captions to crisp
+   white and bump tiny font sizes slightly so nothing looks dim or eye-straining. */
+html.dark .text-surface-400,
+html.dark .text-surface-450,
+html.dark .text-surface-500,
+html.dark .dark\:text-surface-400,
+html.dark .dark\:text-surface-500,
+html.dark .input-hint {
+    color: #f1f5f9 !important;
+}
+
+html.dark .text-\[10px\] {
+    font-size: 0.78rem !important;
+    line-height: 1.35 !important;
+}
+
+html.dark .text-\[11px\] {
+    font-size: 0.84rem !important;
+    line-height: 1.4 !important;
+}
+
+html.dark .text-xs {
+    font-size: 0.875rem !important;
+    line-height: 1.45 !important;
 }
 
 /* Respect users who need less motion, including animated cards, floating

@@ -77,23 +77,17 @@ function formatDuration(seconds) {
     <DashboardLayout>
         <div class="space-y-6">
             <header class="flex items-start justify-between gap-4 flex-wrap">
-                <div>
-                    <nav class="text-xs text-surface-400 mb-1">
-                        <Link :href="route('teacher.teaching-schedule')" class="hover:text-primary-500">جدول التدريس</Link>
-                        <span class="mx-1">/</span>
-                        <span>{{ group.subject?.name }}</span>
-                    </nav>
+                <div class="space-y-2">
+                    <div>
+                        <Link :href="route('teacher.groups.workspace', { groupId: group.id })" class="btn-back-orange">
+                            <span>→</span>
+                            <span>العودة لتفاصيل المجموعة</span>
+                        </Link>
+                    </div>
                     <h1 class="text-2xl font-black text-surface-900 dark:text-white">مواد {{ group.name }}</h1>
-                    <p class="text-sm text-surface-500 dark:text-surface-400 mt-1">
+                    <p class="text-sm text-surface-500 dark:text-surface-400">
                         الفيديوهات والملفات المتاحة للطلاب المشتركين في هذه المجموعة
                     </p>
-                </div>
-
-                <div class="flex items-center gap-2">
-                    <button type="button" class="btn-primary btn-sm" @click="showForm = !showForm">
-                        <Icon name="plus" class="w-4 h-4" />
-                        <span class="ms-1">{{ showForm ? 'إغلاق' : 'إضافة مادة' }}</span>
-                    </button>
                 </div>
             </header>
 

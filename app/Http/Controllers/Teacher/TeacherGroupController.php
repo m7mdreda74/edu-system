@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Teacher;
 
+use App\Application\Scheduling\Services\AutoScheduleLiveSessions;
 use App\Application\Scheduling\Services\TeacherPrivateSlotsForGroups;
 use App\Domain\Academic\Models\AcademicTerm;
 use App\Domain\Learning\Models\GroupMaterial;
@@ -204,7 +205,7 @@ class TeacherGroupController extends Controller
 
         $firstSlot = $normalizedSlots[0] ?? null;
 
-        DB::transaction(function () use ($assignment, $termId, $data, $isPrivate, $normalizedSlots, $firstSlot): void {
+        $createdGroup = DB::transaction(function () use ($assignment, $termId, $data, $isPrivate, $normalizedSlots, $firstSlot): TeachingGroup {
             $group = TeachingGroup::create([
                 'teaching_assignment_id' => $assignment->id,
                 'academic_term_id' => $termId,
@@ -225,7 +226,13 @@ class TeacherGroupController extends Controller
             foreach ($normalizedSlots as $slot) {
                 $group->schedules()->create($slot);
             }
+
+            return $group;
         });
+
+        if (! empty($normalizedSlots)) {
+            app(AutoScheduleLiveSessions::class)->ensureForGroup($createdGroup);
+        }
 
         $label = $isPrivate ? 'البرايفت' : 'المجموعة';
 
@@ -237,34 +244,110 @@ class TeacherGroupController extends Controller
         return back()->with('success', "تم إنشاء {$label} «{$data['name']}» بنجاح. يمكنك الآن تحديد مواعيدها، وتتحكم الإدارة في السعة والأسعار.");
     }
 
-    public function workspace(int $groupId): Response
+    public function workspace(Request $request, int $groupId): Response
     {
+        $teacherId = (int) Auth::id();
+
         $group = TeachingGroup::query()
             ->with([
                 'assignment.subject:id,name',
-                'assignment.gradeLevel:id,key,name',
+                'assignment.gradeLevel:id,key,name,stage,track',
                 'schedules',
             ])
             ->whereKey($groupId)
-            ->whereHas('assignment', fn ($query) => $query->where('teacher_id', Auth::id()))
+            ->whereHas('assignment', fn ($query) => $query->where('teacher_id', $teacherId))
             ->firstOrFail();
+
+        // Build all teacher appointments (other groups + private/free slots) so the
+        // inline color-coded weekly timetable grid in GroupWorkspace prevents conflicts.
+        $teacherAssignments = TeachingAssignment::query()
+            ->where('teacher_id', $teacherId)
+            ->with([
+                'subject:id,name',
+                'gradeLevel:id,key,name',
+                'groups.schedules',
+                'privateSlots' => fn ($q) => $q->where('status', '!=', 'cancelled'),
+            ])
+            ->get();
+
+        $allTeacherAppointments = [];
+        foreach ($teacherAssignments as $ta) {
+            foreach ($ta->groups as $g) {
+                $isPrivate = $g->isPrivate();
+                $allTeacherAppointments[] = [
+                    'uid' => 'group-' . $g->id,
+                    'entityType' => 'group',
+                    'id' => $g->id,
+                    'type' => $isPrivate ? 'private' : 'group',
+                    'name' => $g->name,
+                    'subjectName' => $ta->subject?->name ?? 'مادة',
+                    'gradeName' => $ta->gradeLevel?->name ?? '',
+                    'schedules' => $g->schedules->map(fn ($s) => [
+                        'id' => $s->id,
+                        'day_of_week' => (int) $s->day_of_week,
+                        'start_time' => substr((string) $s->start_time, 0, 5),
+                        'end_time' => substr((string) $s->end_time, 0, 5),
+                    ])->values()->all(),
+                ];
+            }
+
+            foreach ($ta->privateSlots as $slot) {
+                $isFree = (bool) $slot->is_free_intro;
+                $allTeacherAppointments[] = [
+                    'uid' => 'slot-' . $slot->id,
+                    'entityType' => 'slot',
+                    'id' => $slot->id,
+                    'type' => $isFree ? 'free' : 'private',
+                    'name' => $isFree
+                        ? ('حصة مجانية — ' . ($ta->subject?->name ?? ''))
+                        : ('حصة برايفت — ' . ($ta->subject?->name ?? '')),
+                    'subjectName' => $ta->subject?->name ?? 'مادة',
+                    'gradeName' => $ta->gradeLevel?->name ?? '',
+                    'schedules' => [[
+                        'id' => $slot->id,
+                        'day_of_week' => (int) ($slot->day_of_week ?? 0),
+                        'start_time' => substr((string) $slot->start_time, 0, 5),
+                        'end_time' => substr((string) $slot->end_time, 0, 5),
+                    ]],
+                ];
+            }
+        }
+
+        $curriculumPayload = $group->assignment
+            ? app(CurriculumController::class)->curriculumPayloadForAssignment(
+                $group->assignment,
+                $request->integer('term') ?: null
+            )
+            : [
+                'terms' => [],
+                'activeTermId' => null,
+                'units' => [],
+                'stats' => ['units' => 0, 'lessons' => 0, 'complete_lessons' => 0, 'ready_exams' => 0],
+                'directUploads' => ['enabled' => false, 'serverless' => false, 'authorize_url' => null, 'handle_url' => '/api/blob-upload', 'max_bytes' => 25 * 1024 * 1024, 'video_max_bytes' => 512 * 1024 * 1024],
+                'videoStreaming' => ['enabled' => false, 'provider' => null, 'max_bytes' => 512 * 1024 * 1024, 'max_duration_seconds' => 14400, 'authorize_url' => null],
+            ];
 
         return Inertia::render('Teacher/GroupWorkspace', [
             'group' => [
                 'id' => $group->id,
                 'name' => $group->name,
+                'is_private' => $group->isPrivate(),
                 'capacity' => $group->capacity,
                 'is_active' => $group->is_active,
                 'assignment_id' => $group->teaching_assignment_id,
+                'teacher_id' => $teacherId,
                 'subject' => $group->assignment?->subject?->only(['id', 'name']),
                 'grade' => $group->assignment?->gradeLevel?->only(['id', 'key', 'name']),
                 'schedules' => $group->schedules->map(fn ($schedule) => [
+                    'id' => $schedule->id,
                     'day_of_week' => (int) $schedule->day_of_week,
-                    'start_time' => $schedule->start_time,
-                    'end_time' => $schedule->end_time,
+                    'start_time' => substr((string) $schedule->start_time, 0, 5),
+                    'end_time' => substr((string) $schedule->end_time, 0, 5),
                 ])->values(),
             ],
             'studentsCount' => $this->rosterRows(collect([$group->id]))->distinct()->count('student_id'),
+            'allTeacherAppointments' => $allTeacherAppointments,
+            'curriculum' => $curriculumPayload,
         ]);
     }
 

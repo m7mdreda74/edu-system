@@ -7,6 +7,12 @@ import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import Icon from '@/Components/Icon.vue';
 import { useConfirm } from '@/composables/useConfirm';
+import { useTeacherGroupReturn } from '@/composables/useTeacherGroupReturn';
+
+const { backHref, backLabel } = useTeacherGroupReturn({
+    defaultHref: () => route('teacher.dashboard'),
+    defaultLabel: 'العودة إلى لوحة المعلم',
+});
 
 const props = defineProps({
     assignment:   { type: Object, required: true },
@@ -1005,20 +1011,21 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
         <div class="space-y-6">
             <!-- ── Header ─────────────────────────────────────────────── -->
             <header class="flex flex-wrap items-start justify-between gap-4">
-                <div class="min-w-0">
-                    <nav class="text-xs text-surface-400 mb-1 flex items-center gap-1 flex-wrap">
-                        <Link :href="route('teacher.dashboard')" class="hover:text-primary-500">لوحة المعلم</Link>
-                        <span>/</span>
-                        <span class="text-surface-500 dark:text-surface-400 font-bold">الخطة الأكاديمية</span>
-                    </nav>
+                <div class="min-w-0 space-y-2">
+                    <div>
+                        <Link :href="backHref" class="btn-back-orange">
+                            <span>→</span>
+                            <span>{{ backLabel }}</span>
+                        </Link>
+                    </div>
                     <div class="flex items-center gap-3 flex-wrap">
                         <h1 class="text-2xl sm:text-3xl font-black text-surface-900 dark:text-white flex items-center gap-2 flex-wrap">
                             <Icon name="book" class="w-7 h-7 text-primary-500 shrink-0" />
-                            <span>الخطة الأكاديمية</span>
+                            <span>الخطة الأكاديمية (فهرس المنهج)</span>
                         </h1>
                     </div>
-                    <p class="text-sm text-surface-500 dark:text-surface-400 mt-1">
-                        خطة فصلية شاملة مقسمة لكل فصل دراسي (الوحدات، الدروس، الملازم والفيديوهات، والواجبات والاختبارات) — تسمّع وتظهر لجميع طلابك مباشرة.
+                    <p class="text-sm text-surface-500 dark:text-surface-400">
+                        بناء شجرة وفهرس المنهج فقط (الوحدات وعناوين الدروس واسم اختبار الوحدة) — ويتم رفع فيديوهات الشرح والملازم والتقييمات والكويزات من داخل «تفاصيل المجموعة».
                     </p>
                 </div>
             </header>
@@ -1141,12 +1148,10 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                 </button>
             </div>
 
-            <!-- ── Summary strip ──────────────────────────────────────── -->
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                <StatCard label="الوحدات" :value="stats.units" icon="courses" tone="primary" />
-                <StatCard label="الدروس" :value="stats.lessons" icon="video" tone="accent" />
-                <StatCard label="دروس مكتملة" :value="stats.complete_lessons" icon="success" tone="green" hint="فيديو + ملزمة + واجب" />
-                <StatCard label="اختبارات جاهزة" :value="stats.ready_exams" icon="certificate" tone="primary" hint="إلكتروني مفعّل بأسئلة + ورقي مرفوع" />
+            <!-- ── Summary strip (Curriculum Index Only) ───────────────── -->
+            <div class="grid grid-cols-2 gap-3 sm:gap-4">
+                <StatCard label="إجمالي الوحدات" :value="stats.units" icon="courses" tone="primary" />
+                <StatCard label="إجمالي الدروس" :value="stats.lessons" icon="book" tone="accent" />
             </div>
 
             <!-- ── Skeleton generator ─────────────────────────────────── -->
@@ -1206,11 +1211,8 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                                     <span class="font-bold text-surface-900 dark:text-white truncate">{{ unit.title }}</span>
                                     <span v-if="!unit.is_published" class="badge-gray text-[10px]">مخفية</span>
                                 </span>
-                                <span class="block text-[11px] text-surface-400 mt-0.5">
-                                    {{ unit.lessons_count }} درس · اكتمل رفع {{ unitProgress(unit) }}٪
-                                </span>
-                                <span class="progress-bar block mt-1.5 max-w-[220px]">
-                                    <span class="progress-bar-fill block" :style="{ width: `${unitProgress(unit)}%` }"></span>
+                                <span class="block text-xs text-surface-400 mt-0.5">
+                                    {{ unit.lessons_count }} درس · اختبار الوحدة: {{ unit.electronic_exam?.title || `اختبار ${unit.title}` }}
                                 </span>
                             </span>
 
@@ -1220,20 +1222,6 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                                 :class="expanded[unit.id] ? '-rotate-90' : 'rotate-90'"
                             />
                         </button>
-
-                        <!-- Readiness at a glance — no need to expand -->
-                        <div class="flex flex-wrap gap-1.5 w-full sm:w-auto">
-                            <span
-                                v-for="chip in chipsFor(unit)"
-                                :key="chip.key"
-                                :title="chip.title"
-                                class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ring-1"
-                                :class="TONES[chip.tone]"
-                            >
-                                <Icon :name="chip.icon" class="w-3 h-3" />
-                                <span>{{ chip.label }}</span>
-                            </span>
-                        </div>
                     </div>
 
                     <!-- Expanded body -->
@@ -1331,11 +1319,11 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                             <article
                                 v-for="lesson in unit.lessons"
                                 :key="lesson.id"
-                                class="rounded-2xl border border-surface-200 dark:border-surface-700/70 p-3 sm:p-4 space-y-3"
+                                class="rounded-2xl border border-surface-200 dark:border-surface-700/70 p-3 sm:p-4 space-y-2"
                             >
-                                <!-- Lesson header -->
+                                <!-- Lesson Title ONLY (Curriculum Tree Index — Content Uploads live inside Group Workspace) -->
                                 <div class="flex items-center gap-2">
-                                    <span class="w-8 h-8 rounded-lg bg-surface-100 dark:bg-surface-800 text-surface-500 dark:text-surface-300 text-xs font-black flex items-center justify-center shrink-0">
+                                    <span class="w-8 h-8 rounded-lg bg-surface-100 dark:bg-surface-800 text-surface-500 dark:text-white text-xs font-black flex items-center justify-center shrink-0">
                                         {{ lesson.order }}
                                     </span>
                                     <input
@@ -1348,218 +1336,9 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                                         @keyup.enter="saveLessonTitle(lesson)"
                                         @blur="saveLessonTitle(lesson)"
                                     />
-                                    <button
-                                        type="button"
-                                        class="btn-sm rounded-lg shrink-0"
-                                        :class="lesson.is_free_preview
-                                            ? 'bg-green-100 text-green-700 dark:bg-green-950/50 dark:text-green-300'
-                                            : 'bg-surface-100 text-surface-450 dark:bg-surface-800 dark:text-surface-500'"
-                                        :title="lesson.is_free_preview ? 'معاينة مجانية — يفتحه أي طالب' : 'للمشتركين فقط'"
-                                        @click="togglePreview(lesson)"
-                                    >
-                                        <Icon :name="lesson.is_free_preview ? 'unlock' : 'lock'" class="w-3.5 h-3.5" />
-                                    </button>
-                                    <button v-if="!lesson.is_live_recording" type="button" class="btn-ghost btn-sm text-red-500 hover:bg-red-500/10 shrink-0" title="حذف الدرس" @click="removeLesson(lesson)">
+                                    <button v-if="!lesson.is_live_recording" type="button" class="btn-ghost btn-sm text-red-400 hover:bg-red-500/10 shrink-0" title="حذف الدرس" @click="removeLesson(lesson)">
                                         <Icon name="trash" class="w-4 h-4" />
                                     </button>
-                                </div>
-
-                                <!-- The four slots -->
-                                <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                                    <!-- فيديو الشرح -->
-                                    <div class="min-w-0">
-                                        <div :class="SLOT_HEAD"><Icon name="video" class="w-3.5 h-3.5" /><span>فيديو الشرح</span></div>
-
-                                        <div v-if="editingVideo[lesson.id]" :class="SLOT_BOX">
-                                            <input
-                                                :id="`video-${lesson.id}`"
-                                                v-model="lessonDrafts[lesson.id].video_url"
-                                                type="url"
-                                                dir="ltr"
-                                                maxlength="2048"
-                                                class="input py-1.5 text-xs"
-                                                placeholder="https://..."
-                                                @keyup.enter="saveVideo(lesson)"
-                                            />
-                                            <label class="btn-ghost btn-sm mt-2 cursor-pointer inline-flex w-full justify-center">
-                                                <input type="file" accept=".mp4,.webm,.mov,.m4v,video/mp4,video/webm,video/quicktime,video/x-m4v" class="hidden" @change="uploadVideo(lesson, $event)" />
-                                                <span>أو ارفع فيديو من الجهاز</span>
-                                            </label>
-                                            <input
-                                                v-model.number="lessonDrafts[lesson.id].duration_seconds"
-                                                type="number"
-                                                min="0"
-                                                max="86400"
-                                                class="input py-1.5 text-xs mt-2"
-                                                placeholder="المدة بالثواني"
-                                            />
-                                            <p class="input-hint">المدة تُستخدم لحساب تقدّم الطالب.</p>
-                                            <div class="flex gap-2 mt-2">
-                                                <button type="button" class="btn-primary btn-sm flex-1" :disabled="busy === `lesson:${lesson.id}:video`" @click="saveVideo(lesson)">حفظ</button>
-                                                <button type="button" class="btn-ghost btn-sm" @click="editingVideo[lesson.id] = false">إلغاء</button>
-                                            </div>
-                                        </div>
-
-                                        <div v-else-if="lesson.has_video" :class="SLOT_BOX">
-                                            <template v-if="lesson.has_uploaded_video">
-                                                <p class="text-xs text-primary-600 dark:text-primary-400 truncate">فيديو مرفوع: {{ lesson.video_file_name }}</p>
-                                            </template>
-                                            <a v-else :href="lesson.video_url" target="_blank" rel="noopener" dir="ltr" class="block text-xs text-primary-600 dark:text-primary-400 hover:underline truncate">
-                                                {{ lesson.video_url }}
-                                            </a>
-                                            <p class="text-[11px] text-surface-400 mt-1">{{ formatDuration(lesson.duration_seconds) }}</p>
-                                            <div v-if="!lesson.is_live_recording" class="flex gap-1 mt-2">
-                                                <button type="button" class="btn-ghost btn-sm" @click="openVideo(lesson)">تعديل</button>
-                                                <button type="button" class="btn-ghost btn-sm text-red-500" @click="clearVideo(lesson)">إزالة</button>
-                                            </div>
-                                            <p v-else class="text-[11px] text-primary-500 mt-2 font-semibold">تسجيل حصة محمي — الحذف متاح للإدارة فقط</p>
-                                        </div>
-
-                                        <div v-else :class="SLOT_EMPTY">
-                                            <button type="button" class="flex flex-col items-center gap-1" aria-label="إضافة رابط فيديو للدرس" @click="openVideo(lesson)">
-                                                <Icon name="plus" class="w-5 h-5 text-surface-400" />
-                                                <span class="text-[11px] font-semibold text-surface-500 dark:text-surface-400">أضف رابط الفيديو</span>
-                                            </button>
-                                            <label class="text-[11px] font-semibold text-primary-600 dark:text-primary-400 cursor-pointer hover:underline">
-                                                <input type="file" accept=".mp4,.webm,.mov,.m4v,video/mp4,video/webm,video/quicktime,video/x-m4v" class="hidden" @change="uploadVideo(lesson, $event)" />
-                                                أو ارفع فيديو من الجهاز
-                                            </label>
-                                        </div>
-
-                                        <p v-if="firstError(`lesson:${lesson.id}:video`)" class="error-msg">{{ firstError(`lesson:${lesson.id}:video`) }}</p>
-                                    </div>
-
-                                    <!-- ملزمة الشرح -->
-                                    <div class="min-w-0">
-                                        <div :class="SLOT_HEAD"><Icon name="book" class="w-3.5 h-3.5" /><span>ملزمة الشرح</span></div>
-
-                                        <div v-if="lesson.has_booklet" :class="SLOT_BOX">
-                                            <a :href="lesson.booklet_path" target="_blank" rel="noopener" class="flex items-center gap-1.5 text-xs text-primary-600 dark:text-primary-400 hover:underline min-w-0">
-                                                <Icon name="download" class="w-3.5 h-3.5 shrink-0" />
-                                                <span class="truncate">{{ fileName(lesson.booklet_path) }}</span>
-                                            </a>
-                                            <label class="btn-ghost btn-sm mt-2 cursor-pointer inline-flex">
-                                                <input type="file" accept=".pdf,.doc,.docx,.odt,.ppt,.pptx,.zip,.png,.jpg,.jpeg,application/pdf,application/msword,application/vnd.oasis.opendocument.text,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/zip,image/png,image/jpeg" class="hidden" @change="uploadBooklet(lesson, $event)" />
-                                                <span>استبدال الملف</span>
-                                            </label>
-                                        </div>
-
-                                        <label v-else :class="SLOT_EMPTY">
-                                            <input type="file" accept=".pdf,.doc,.docx,.odt,.ppt,.pptx,.zip,.png,.jpg,.jpeg,application/pdf,application/msword,application/vnd.oasis.opendocument.text,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/zip,image/png,image/jpeg" class="hidden" @change="uploadBooklet(lesson, $event)" />
-                                            <Icon name="plus" class="w-5 h-5 text-surface-400" />
-                                            <span class="text-[11px] font-semibold text-surface-500 dark:text-surface-400">ارفع الملزمة</span>
-                                            <span class="text-[10px] text-surface-400">أي صيغة حتى 25 ميجابايت</span>
-                                        </label>
-
-                                        <p v-if="firstError(`lesson:${lesson.id}:booklet`)" class="error-msg">{{ firstError(`lesson:${lesson.id}:booklet`) }}</p>
-                                    </div>
-
-                                    <!-- التقييم الدوري -->
-                                    <div class="min-w-0">
-                                        <div :class="SLOT_HEAD"><Icon name="attachment" class="w-3.5 h-3.5" /><span>التقييم الدوري</span></div>
-
-                                        <div v-if="lesson.homework" :class="SLOT_BOX">
-                                            <a :href="lesson.homework.file_path" target="_blank" rel="noopener" class="flex items-center gap-1.5 text-xs text-primary-600 dark:text-primary-400 hover:underline min-w-0">
-                                                <Icon name="download" class="w-3.5 h-3.5 shrink-0" />
-                                                <span class="truncate">{{ fileName(lesson.homework.file_path) }}</span>
-                                            </a>
-
-                                            <div class="grid grid-cols-2 gap-2 mt-2">
-                                                <input
-                                                    v-model="lessonDrafts[lesson.id].due_date"
-                                                    type="date"
-                                                    class="input py-1 text-[11px]"
-                                                    title="آخر موعد للتسليم"
-                                                    @change="saveHomeworkField(lesson, { due_date: lessonDrafts[lesson.id].due_date })"
-                                                />
-                                                <input
-                                                    v-model="lessonDrafts[lesson.id].max_score"
-                                                    type="number"
-                                                    min="1"
-                                                    max="1000"
-                                                    class="input py-1 text-[11px]"
-                                                    placeholder="الدرجة"
-                                                    title="الدرجة النهائية"
-                                                    @change="saveHomeworkField(lesson, { max_score: lessonDrafts[lesson.id].max_score })"
-                                                />
-                                            </div>
-
-                                            <div class="flex items-center justify-between gap-1 mt-2 text-[10px] text-surface-600 dark:text-surface-300">
-                                                <label class="flex items-center gap-1 cursor-pointer">
-                                                    <input
-                                                        type="checkbox"
-                                                        v-model="lessonDrafts[lesson.id].allow_late_submission"
-                                                        class="rounded text-primary-600 scale-90"
-                                                        @change="saveHomeworkField(lesson, { allow_late_submission: lessonDrafts[lesson.id].allow_late_submission })"
-                                                    />
-                                                    <span>سماح للمتأخرين</span>
-                                                </label>
-                                                <div class="flex items-center gap-1">
-                                                    <span>المحاولات:</span>
-                                                    <input
-                                                        v-model.number="lessonDrafts[lesson.id].max_attempts"
-                                                        type="number"
-                                                        min="1"
-                                                        max="10"
-                                                        class="input py-0.5 px-1 w-10 text-[10px] text-center"
-                                                        title="عدد المحاولات المسموح بها للطالب"
-                                                        @change="saveHomeworkField(lesson, { max_attempts: lessonDrafts[lesson.id].max_attempts })"
-                                                    />
-                                                </div>
-                                            </div>
-
-                                            <p v-if="lesson.homework.submissions_count" class="text-[10px] text-surface-400 mt-1.5">
-                                                {{ lesson.homework.submissions_count }} تسليم من الطلاب
-                                            </p>
-
-                                            <div class="flex gap-1 mt-2">
-                                                <label class="btn-ghost btn-sm cursor-pointer inline-flex">
-                                                    <input type="file" accept=".pdf,.doc,.docx,.odt,.ppt,.pptx,.zip,.png,.jpg,.jpeg,application/pdf,application/msword,application/vnd.oasis.opendocument.text,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/zip,image/png,image/jpeg" class="hidden" @change="uploadHomework(lesson, $event)" />
-                                                    <span>استبدال</span>
-                                                </label>
-                                                <button type="button" class="btn-ghost btn-sm text-red-500" @click="removeSheet(lesson.homework, 'حذف تقييم هذا الدرس؟')">حذف</button>
-                                            </div>
-                                        </div>
-
-                                        <label v-else :class="SLOT_EMPTY">
-                                            <input type="file" accept=".pdf,.doc,.docx,.odt,.ppt,.pptx,.zip,.png,.jpg,.jpeg,application/pdf,application/msword,application/vnd.oasis.opendocument.text,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/zip,image/png,image/jpeg" class="hidden" @change="uploadHomework(lesson, $event)" />
-                                            <Icon name="plus" class="w-5 h-5 text-surface-400" />
-                                            <span class="text-[11px] font-semibold text-surface-500 dark:text-surface-400">ارفع ملف التقييم</span>
-                                            <span class="text-[10px] text-surface-400">الموعد والدرجة بعد الرفع</span>
-                                        </label>
-
-                                        <p v-if="firstError(`lesson:${lesson.id}:homework`)" class="error-msg">{{ firstError(`lesson:${lesson.id}:homework`) }}</p>
-                                    </div>
-
-                                    <!-- كويز الدرس -->
-                                    <div class="min-w-0">
-                                        <div :class="SLOT_HEAD"><Icon name="calculator" class="w-3.5 h-3.5" /><span>كويز الدرس</span></div>
-
-                                        <div v-if="lesson.quiz" :class="SLOT_BOX">
-                                            <div class="flex items-start justify-between gap-1">
-                                                <h4 class="text-xs font-bold text-surface-900 dark:text-white truncate" :title="lesson.quiz.title">{{ lesson.quiz.title }}</h4>
-                                                <span class="text-[9px] font-bold rounded-full px-1.5 py-0.2 ring-1 shrink-0" :class="lesson.quiz.is_ready ? TONES.ok : TONES.partial">
-                                                    {{ lesson.quiz.is_ready ? 'جاهز' : 'مسودة' }}
-                                                </span>
-                                            </div>
-
-                                            <ul class="text-[10px] text-surface-500 dark:text-surface-400 mt-1 space-y-0.5">
-                                                <li>{{ lesson.quiz.questions_count }} أسئلة · {{ lesson.quiz.max_attempts }} محاولات</li>
-                                                <li>{{ lesson.quiz.allow_late_submission ? '✓ مسموح للمتأخرين' : '✕ غير مسموح بعد الموعد' }}</li>
-                                            </ul>
-
-                                            <Link :href="route('teacher.quizzes.edit', lesson.quiz.id)" class="btn-primary btn-sm w-full mt-2 text-xs py-1">
-                                                <Icon name="edit" class="w-3.5 h-3.5" />
-                                                <span>{{ lesson.quiz.questions_count ? 'تعديل الأسئلة' : 'إضافة أسئلة' }}</span>
-                                            </Link>
-                                        </div>
-
-                                        <button v-else type="button" :class="SLOT_EMPTY" aria-label="إضافة كويز للدرس" @click="createLessonQuiz(unit, lesson)">
-                                            <Icon name="plus" class="w-5 h-5 text-surface-400" />
-                                            <span class="text-[11px] font-semibold text-surface-500 dark:text-surface-400">أنشئ كويز للدرس</span>
-                                            <span class="text-[10px] text-surface-400">كويز مرتبط بهذا الدرس</span>
-                                        </button>
-                                    </div>
                                 </div>
 
                                 <p v-if="firstError(`lesson:${lesson.id}`)" class="error-msg">{{ firstError(`lesson:${lesson.id}`) }}</p>
@@ -1584,125 +1363,21 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                             <p v-if="firstError(`unit:${unit.id}:lesson`)" class="error-msg">{{ firstError(`unit:${unit.id}:lesson`) }}</p>
                         </div>
 
-                        <!-- ── Unit exam ──────────────────────────────── -->
+                        <!-- ── Unit exam (Name ONLY in Academic Plan per client spec) ── -->
                         <div class="divider pt-4">
-                            <h3 class="text-sm font-bold text-surface-700 dark:text-surface-200 flex items-center gap-2 mb-3">
-                                <Icon name="certificate" class="w-4 h-4 text-accent-500" />
-                                <span>اختبار الوحدة</span>
-                            </h3>
-
-                            <div class="grid md:grid-cols-2 gap-3">
-                                <!-- النموذج الإلكتروني -->
-                                <div class="min-w-0">
-                                    <div :class="SLOT_HEAD"><Icon name="calculator" class="w-3.5 h-3.5" /><span>النموذج الإلكتروني</span></div>
-
-                                    <div v-if="unit.electronic_exam" :class="SLOT_BOX">
-                                        <div class="flex items-start justify-between gap-2">
-                                            <h4 class="text-sm font-bold text-surface-900 dark:text-white truncate">{{ unit.electronic_exam.title }}</h4>
-                                            <span class="text-[10px] font-bold rounded-full px-2 py-0.5 ring-1 shrink-0" :class="unit.electronic_exam.is_ready ? TONES.ok : TONES.partial">
-                                                {{ unit.electronic_exam.is_ready ? 'جاهز' : 'غير مفعّل' }}
-                                            </span>
-                                        </div>
-
-                                        <ul class="text-[11px] text-surface-500 dark:text-surface-400 mt-2 space-y-1">
-                                            <li>{{ unit.electronic_exam.questions_count }} سؤال · درجة النجاح {{ unit.electronic_exam.passing_score }}٪</li>
-                                            <li>{{ unit.electronic_exam.time_limit_minutes ? `المدة ${unit.electronic_exam.time_limit_minutes} دقيقة` : 'المدة: بلا حد' }}</li>
-                                            <li>{{ unit.electronic_exam.window_label }}</li>
-                                        </ul>
-
-                                        <p v-if="!unit.electronic_exam.is_ready" class="text-[11px] text-accent-700 dark:text-accent-300 mt-2">
-                                            {{ unit.electronic_exam.questions_count ? 'الاختبار غير مفعّل — فعّله من المُنشئ ليظهر للطلاب.' : 'لا توجد أسئلة بعد — أضف الأسئلة ثم فعّل الاختبار.' }}
-                                        </p>
-
-                                        <Link :href="route('teacher.quizzes.edit', unit.electronic_exam.id)" class="btn-primary btn-sm w-full mt-3">
-                                            <Icon name="edit" class="w-4 h-4" />
-                                            <span>{{ unit.electronic_exam.questions_count ? 'تعديل الأسئلة والإعدادات' : 'أضف الأسئلة' }}</span>
-                                        </Link>
+                            <div class="rounded-2xl border border-accent-500/30 bg-surface-900/50 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex items-center gap-2.5">
+                                    <Icon name="certificate" class="w-5 h-5 text-accent-400 shrink-0" />
+                                    <div>
+                                        <span class="text-xs text-surface-400 block">اختبار الوحدة</span>
+                                        <h3 class="text-sm font-black text-white">
+                                            {{ unit.electronic_exam?.title || unit.paper_exam?.title || `اختبار ${unit.title}` }}
+                                        </h3>
                                     </div>
-
-                                    <button v-else type="button" :class="SLOT_EMPTY" aria-label="إضافة اختبار للوحدة" @click="createQuiz(unit)">
-                                        <Icon name="plus" class="w-5 h-5 text-surface-400" />
-                                        <span class="text-[11px] font-semibold text-surface-500 dark:text-surface-400">أنشئ النموذج الإلكتروني</span>
-                                        <span class="text-[10px] text-surface-400">أسئلة اختيار من متعدد بمدة ونافذة إتاحة</span>
-                                    </button>
                                 </div>
-
-                                <!-- النموذج الورقي -->
-                                <div class="min-w-0">
-                                    <div :class="SLOT_HEAD"><Icon name="file" class="w-3.5 h-3.5" /><span>النموذج الورقي</span></div>
-
-                                    <div v-if="unit.paper_exam" :class="SLOT_BOX">
-                                        <a :href="unit.paper_exam.file_path" target="_blank" rel="noopener" class="flex items-center gap-1.5 text-xs text-primary-600 dark:text-primary-400 hover:underline min-w-0">
-                                            <Icon name="download" class="w-3.5 h-3.5 shrink-0" />
-                                            <span class="truncate">{{ fileName(unit.paper_exam.file_path) }}</span>
-                                        </a>
-
-                                        <div class="grid grid-cols-2 gap-2 mt-2">
-                                            <input
-                                                v-model="unitDrafts[unit.id].paper_due_date"
-                                                type="date"
-                                                class="input py-1 text-[11px]"
-                                                title="آخر موعد للتسليم"
-                                                @change="savePaperExamField(unit, { due_date: unitDrafts[unit.id].paper_due_date })"
-                                            />
-                                            <input
-                                                v-model="unitDrafts[unit.id].paper_max_score"
-                                                type="number"
-                                                min="1"
-                                                max="1000"
-                                                class="input py-1 text-[11px]"
-                                                placeholder="الدرجة"
-                                                title="الدرجة النهائية"
-                                                @change="savePaperExamField(unit, { max_score: unitDrafts[unit.id].paper_max_score })"
-                                            />
-                                        </div>
-
-                                        <div class="flex items-center justify-between gap-1 mt-2 text-[10px] text-surface-600 dark:text-surface-300">
-                                            <label class="flex items-center gap-1 cursor-pointer">
-                                                <input
-                                                    type="checkbox"
-                                                    v-model="unitDrafts[unit.id].paper_allow_late"
-                                                    class="rounded text-primary-600 scale-90"
-                                                    @change="savePaperExamField(unit, { allow_late_submission: unitDrafts[unit.id].paper_allow_late })"
-                                                />
-                                                <span>سماح للمتأخرين</span>
-                                            </label>
-                                            <div class="flex items-center gap-1">
-                                                <span>المحاولات:</span>
-                                                <input
-                                                    v-model.number="unitDrafts[unit.id].paper_max_attempts"
-                                                    type="number"
-                                                    min="1"
-                                                    max="10"
-                                                    class="input py-0.5 px-1 w-10 text-[10px] text-center"
-                                                    title="عدد المحاولات المسموح بها للطالب"
-                                                    @change="savePaperExamField(unit, { max_attempts: unitDrafts[unit.id].paper_max_attempts })"
-                                                />
-                                            </div>
-                                        </div>
-
-                                        <p v-if="unit.paper_exam.submissions_count" class="text-[10px] text-surface-400 mt-1.5">
-                                            {{ unit.paper_exam.submissions_count }} تسليم من الطلاب
-                                        </p>
-
-                                        <div class="flex gap-1 mt-2">
-                                            <label class="btn-ghost btn-sm cursor-pointer inline-flex">
-                                                <input type="file" accept=".pdf,.doc,.docx,.odt,.ppt,.pptx,.zip,.png,.jpg,.jpeg,application/pdf,application/msword,application/vnd.oasis.opendocument.text,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/zip,image/png,image/jpeg" class="hidden" @change="uploadPaperExam(unit, $event)" />
-                                                <span>استبدال</span>
-                                            </label>
-                                            <button type="button" class="btn-ghost btn-sm text-red-500" @click="removeSheet(unit.paper_exam, 'حذف النموذج الورقي لهذه الوحدة؟')">حذف</button>
-                                        </div>
-                                    </div>
-
-                                    <label v-else :class="SLOT_EMPTY">
-                                        <input type="file" accept=".pdf,.doc,.docx,.odt,.ppt,.pptx,.zip,.png,.jpg,.jpeg,application/pdf,application/msword,application/vnd.oasis.opendocument.text,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/zip,image/png,image/jpeg" class="hidden" @change="uploadPaperExam(unit, $event)" />
-                                        <Icon name="plus" class="w-5 h-5 text-surface-400" />
-                                        <span class="text-[11px] font-semibold text-surface-500 dark:text-surface-400">ارفع النموذج الورقي</span>
-                                        <span class="text-[10px] text-surface-400">يطبعه الطالب ويرفع إجابته</span>
-                                    </label>
-
-                                    <p v-if="firstError(`unit:${unit.id}:paper`)" class="error-msg">{{ firstError(`unit:${unit.id}:paper`) }}</p>
-                                </div>
+                                <span class="text-xs text-accent-300 font-bold">
+                                    يُضاف محتوى الاختبار والأسئلة من داخل «تفاصيل المجموعة»
+                                </span>
                             </div>
                         </div>
                     </div>

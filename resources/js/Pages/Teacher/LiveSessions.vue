@@ -1,12 +1,18 @@
 <script setup>
-import { useForm, router, Head } from '@inertiajs/vue3';
+import { useForm, router, Head, Link } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
 import DataTablePagination from '@/Components/DataTablePagination.vue';
 import { ref, computed } from 'vue';
 import { useClientPagination } from '@/composables/useClientPagination';
 import { formatTime12 } from '@/lib/money';
+import { useTeacherGroupReturn } from '@/composables/useTeacherGroupReturn';
 import axios from 'axios';
+
+const { backHref, backLabel } = useTeacherGroupReturn({
+    defaultHref: () => route('teacher.dashboard'),
+    defaultLabel: 'العودة إلى لوحة المعلم',
+});
 
 const props = defineProps({
     sessions: { type: Array, required: true },
@@ -29,10 +35,12 @@ const form = useForm({
     title:        '',
     description:  '',
     is_free:      false,
-    source_type:  'group',
+    source_type:  'extra',
     teaching_group_id: '',
+    extra_group_id: '',
     private_session_slot_id: '',
     scheduled_date: '',
+    scheduled_time: '20:00',
 });
 
 const modalStep = ref(1);
@@ -91,11 +99,21 @@ const minScheduledDate = localDateValue(new Date(Date.now() + 24 * 60 * 60 * 100
 function openCreateModal() {
     form.reset();
     form.is_free = false;
-    form.source_type = 'group';
+    form.source_type = 'extra';
+    form.scheduled_time = '20:00';
     modalStep.value = 1;
     selectedAssignmentId.value = props.assignments[0]?.id ? String(props.assignments[0].id) : '';
     resetScheduleSelection();
     isModalOpen.value = true;
+}
+
+function formatQatarDateTime(value) {
+    if (!value) return '—';
+    return new Date(value).toLocaleString('ar-QA-u-nu-latn', {
+        timeZone: 'Asia/Qatar',
+        dateStyle: 'medium',
+        timeStyle: 'short',
+    });
 }
 
 function isSessionReadyToStart(session) {
@@ -131,6 +149,7 @@ function submit() {
 
 function resetScheduleSelection() {
     form.teaching_group_id = '';
+    form.extra_group_id = '';
     form.private_session_slot_id = '';
     form.scheduled_date = '';
 }
@@ -299,16 +318,30 @@ function formatDate(value) {
 
         <div class="dashboard-data-page">
             <div class="flex flex-wrap items-center justify-between gap-4">
-                <div>
+                <div class="space-y-2">
+                    <div>
+                        <Link :href="backHref" class="btn-back-orange">
+                            <span>→</span>
+                            <span>{{ backLabel }}</span>
+                        </Link>
+                    </div>
                     <h1 class="text-3xl font-black text-surface-900 dark:text-white flex items-center gap-2">
                         <Icon name="live" class="w-8 h-8 text-primary-500" />
                         <span>الحصص المباشرة</span>
                     </h1>
-                    <p class="text-surface-500 mt-1">جدولة وبدء حصص مباشرة آمنة عبر Jitsi داخل المنصة</p>
+                    <p class="text-surface-500">الحصص ذات المواعيد الأسبوعية الثابتة تُجدول تلقائياً ويُنشأ رابطها قبل الموعد بدون الحاجة لجدولتها يدوياً.</p>
                 </div>
-                <button type="button" @click="openCreateModal" class="btn-primary flex items-center gap-2">
-                    <span>+ جدولة حصة جديدة</span>
+                <button type="button" @click="openCreateModal" class="btn-primary flex items-center gap-2 font-black">
+                    <span>+ جدولة حصة إضافية / بدون موعد ثابت</span>
                 </button>
+            </div>
+
+            <div class="rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-4 text-sm text-white flex items-start gap-3">
+                <Icon name="success" class="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+                <div>
+                    <strong class="font-black text-emerald-300">جدولة تلقائية للمواعيد الثابتة:</strong>
+                    <span class="ms-1">أي مجموعة أو برايفت له مواعيد أسبوعية ثابتة (مثل الإثنين والخميس الساعة 8 مساءً) يتم إنشاء حصصه المباشرة وروابط غرف Jitsi الخاصة به تلقائياً قبل موعد الحصة. استخدم زر «جدولة حصة إضافية» فقط للحصص التي ليس لها موعد ثابت مسبقاً.</span>
+                </div>
             </div>
 
             <!-- List of Sessions -->
@@ -337,8 +370,10 @@ function formatDate(value) {
                                             {{ session.teaching_group ? 'مجموعة' : 'برايفت' }}
                                         </span>
                                     </div>
-                                    <div v-if="session.teaching_group" class="text-xs text-primary-600 dark:text-primary-400 mt-1">
-                                        مجموعة: {{ session.teaching_group.name }}
+                                    <div v-if="session.teaching_group" class="text-xs text-primary-600 dark:text-accent-300 mt-1 font-bold">
+                                        <span v-if="session.teaching_group.assignment?.grade_level?.name">{{ session.teaching_group.assignment.grade_level.name }} - </span>
+                                        <span v-if="session.teaching_group.assignment?.subject?.name">مادة {{ session.teaching_group.assignment.subject.name }} - </span>
+                                        <span>{{ session.teaching_group.name }}</span>
                                     </div>
                                     <div v-else-if="session.private_session_slot" class="text-xs text-accent-600 dark:text-accent-400 mt-1">
                                         {{ session.private_session_slot.is_free_intro ? 'جلسة تجريبية مجانية' : 'جلسة برايفيت محجوزة' }}
@@ -347,8 +382,9 @@ function formatDate(value) {
                                         سبب الاعتذار: {{ session.apology.reason }}
                                     </div>
                                 </td>
-                                <td class="p-4 text-surface-600 dark:text-surface-300 font-mono text-xs">
-                                    {{ new Date(session.scheduled_at).toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }) }}
+                                <td class="p-4 text-surface-600 dark:text-white font-bold text-xs whitespace-nowrap">
+                                    {{ formatQatarDateTime(session.scheduled_at) }}
+                                    <span class="block text-[10px] text-accent-300">بتوقيت قطر</span>
                                 </td>
                                 <td class="p-4">
                                     <span :class="getSessionStatusColor(session)" class="text-xs">
@@ -715,7 +751,7 @@ function formatDate(value) {
                             </span>
                             <div class="min-w-0">
                                 <p class="text-xs font-bold text-surface-800 dark:text-surface-100 truncate">نوع الحضور</p>
-                                <p class="text-[10px] text-surface-400 truncate">{{ form.source_type === 'group' ? 'مجموعة' : 'برايفت' }}</p>
+                                <p class="text-[10px] text-surface-400 truncate">{{ form.source_type === 'extra' ? 'حصة بدون موعد ثابت' : (form.source_type === 'group' ? 'مجموعة' : 'برايفت') }}</p>
                             </div>
                         </button>
 
@@ -802,52 +838,67 @@ function formatDate(value) {
                             <p class="text-xs text-surface-500 mt-1">اختر نمط انعقاد الحصة: جماعي لمجموعة أو فردي لطالب واحد</p>
                         </div>
 
-                        <div class="grid sm:grid-cols-2 gap-4">
+                        <div class="grid sm:grid-cols-3 gap-3">
+                            <!-- Card Extra / Ad-Hoc (Default — for sessions without pre-defined fixed schedules) -->
+                            <div
+                                @click="form.source_type = 'extra'; resetScheduleSelection()"
+                                class="cursor-pointer relative p-4 rounded-2xl border-2 transition-all duration-200 flex flex-col justify-between"
+                                :class="form.source_type === 'extra' ? 'border-emerald-500 bg-emerald-950/30 ring-2 ring-emerald-500/20 shadow-md' : 'border-surface-700 hover:border-emerald-400 bg-surface-900'"
+                            >
+                                <div class="flex items-start justify-between gap-2 mb-2">
+                                    <div class="w-10 h-10 rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-xl">✨</div>
+                                    <span class="badge-green text-[10px] font-bold">موصى به للإضافي</span>
+                                </div>
+                                <div>
+                                    <h5 class="text-sm font-black text-white">حصة إضافية / بدون موعد ثابت</h5>
+                                    <p class="text-xs text-surface-400 mt-1 leading-5">
+                                        لحصة مراجعة إضافية أو حصة غير مدرجة في المواعيد الأسبوعية الثابتة — اختر أي تاريخ ووقت بحرية.
+                                    </p>
+                                </div>
+                                <div class="mt-3 pt-2 border-t border-surface-800 text-xs font-bold text-emerald-400">
+                                    {{ form.source_type === 'extra' ? '✓ تم الاختيار' : 'اضغط للاختيار' }}
+                                </div>
+                            </div>
+
                             <!-- Card Group -->
                             <div
                                 @click="form.source_type = 'group'; resetScheduleSelection()"
-                                class="cursor-pointer relative p-5 rounded-2xl border-2 transition-all duration-200 flex flex-col justify-between"
-                                :class="form.source_type === 'group' ? 'border-primary-500 bg-primary-50/60 dark:bg-primary-950/20 ring-2 ring-primary-500/20 shadow-md' : 'border-surface-200 dark:border-surface-700 hover:border-primary-300 dark:hover:border-primary-800 bg-white dark:bg-surface-900'"
+                                class="cursor-pointer relative p-4 rounded-2xl border-2 transition-all duration-200 flex flex-col justify-between"
+                                :class="form.source_type === 'group' ? 'border-primary-500 bg-primary-950/30 ring-2 ring-primary-500/20 shadow-md' : 'border-surface-700 hover:border-primary-400 bg-surface-900'"
                             >
-                                <div class="flex items-start justify-between gap-3 mb-3">
-                                    <div class="w-12 h-12 rounded-2xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center text-2xl">
-                                        👥
-                                    </div>
-                                    <span class="badge-primary text-[10px] font-bold">مجموعة دراسية</span>
+                                <div class="flex items-start justify-between gap-2 mb-2">
+                                    <div class="w-10 h-10 rounded-2xl bg-purple-500/15 text-purple-400 flex items-center justify-center text-xl">👥</div>
+                                    <span class="badge-primary text-[10px] font-bold">مجموعة</span>
                                 </div>
                                 <div>
-                                    <h5 class="text-base font-black text-surface-900 dark:text-white">حصة مجموعة (Group)</h5>
-                                    <p class="text-xs text-surface-500 dark:text-surface-400 mt-1 leading-5">
-                                        حصة تفاعلية جماعية لطلاب المجموعة المسجلين وفق الجدول الأسبوعي للمجموعة.
+                                    <h5 class="text-sm font-black text-white">حصة لمجموعة قائمة</h5>
+                                    <p class="text-xs text-surface-400 mt-1 leading-5">
+                                        تخصيص حصة لمجموعة محددة (علماً أن مواعيدها الثابتة تُجدول تلقائياً).
                                     </p>
                                 </div>
-                                <div class="mt-4 pt-3 border-t border-surface-100 dark:border-surface-800 flex items-center justify-between text-xs font-bold text-primary-600 dark:text-primary-400">
-                                    <span>{{ form.source_type === 'group' ? '✓ تم الاختيار' : 'اضغط للاختيار' }}</span>
-                                    <span class="text-lg">←</span>
+                                <div class="mt-3 pt-2 border-t border-surface-800 text-xs font-bold text-primary-400">
+                                    {{ form.source_type === 'group' ? '✓ تم الاختيار' : 'اضغط للاختيار' }}
                                 </div>
                             </div>
 
                             <!-- Card Private -->
                             <div
                                 @click="form.source_type = 'private'; resetScheduleSelection()"
-                                class="cursor-pointer relative p-5 rounded-2xl border-2 transition-all duration-200 flex flex-col justify-between"
-                                :class="form.source_type === 'private' ? 'border-accent-500 bg-accent-50/60 dark:bg-accent-950/20 ring-2 ring-accent-500/20 shadow-md' : 'border-surface-200 dark:border-surface-700 hover:border-accent-300 dark:hover:border-accent-800 bg-white dark:bg-surface-900'"
+                                class="cursor-pointer relative p-4 rounded-2xl border-2 transition-all duration-200 flex flex-col justify-between"
+                                :class="form.source_type === 'private' ? 'border-accent-500 bg-accent-950/30 ring-2 ring-accent-500/20 shadow-md' : 'border-surface-700 hover:border-accent-400 bg-surface-900'"
                             >
-                                <div class="flex items-start justify-between gap-3 mb-3">
-                                    <div class="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center text-2xl">
-                                        👤
-                                    </div>
-                                    <span class="badge-accent text-[10px] font-bold">جلسة برايفيت 1:1</span>
+                                <div class="flex items-start justify-between gap-2 mb-2">
+                                    <div class="w-10 h-10 rounded-2xl bg-amber-500/15 text-amber-400 flex items-center justify-center text-xl">👤</div>
+                                    <span class="badge-accent text-[10px] font-bold">برايفت 1:1</span>
                                 </div>
                                 <div>
-                                    <h5 class="text-base font-black text-surface-900 dark:text-white">حصة خاصة (Private)</h5>
-                                    <p class="text-xs text-surface-500 dark:text-surface-400 mt-1 leading-5">
-                                        جلسة فردية مباشرة لطالب واحد يتم اختيارها من بين المواعيد المحجوزة في جدولك.
+                                    <h5 class="text-sm font-black text-white">حصة خاصة (برايفت)</h5>
+                                    <p class="text-xs text-surface-400 mt-1 leading-5">
+                                        جلسة فردية لطالب محجوز في جدول البرايفت.
                                     </p>
                                 </div>
-                                <div class="mt-4 pt-3 border-t border-surface-100 dark:border-surface-800 flex items-center justify-between text-xs font-bold text-accent-600 dark:text-accent-400">
-                                    <span>{{ form.source_type === 'private' ? '✓ تم الاختيار' : 'اضغط للاختيار' }}</span>
-                                    <span class="text-lg">←</span>
+                                <div class="mt-3 pt-2 border-t border-surface-800 text-xs font-bold text-accent-400">
+                                    {{ form.source_type === 'private' ? '✓ تم الاختيار' : 'اضغط للاختيار' }}
                                 </div>
                             </div>
                         </div>
@@ -882,8 +933,32 @@ function formatDate(value) {
                                 </select>
                             </div>
 
+                            <!-- IF EXTRA / AD-HOC (No pre-defined fixed schedule) -->
+                            <div v-if="form.source_type === 'extra'" class="space-y-4">
+                                <div>
+                                    <label class="input-label">المجموعة المرتبطة (اختياري)</label>
+                                    <select v-model="form.extra_group_id" class="input">
+                                        <option value="">-- حصة عامة / غير مرتبطة بمجموعة ثابتة --</option>
+                                        <option v-for="group in groupOptions" :key="group.id" :value="group.id">
+                                            {{ group.name }}
+                                        </option>
+                                    </select>
+                                </div>
+
+                                <div class="grid sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="input-label">تاريخ الحصة</label>
+                                        <input v-model="form.scheduled_date" type="date" class="input" required />
+                                    </div>
+                                    <div>
+                                        <label class="input-label">وقت الحصة (بتوقيت قطر)</label>
+                                        <input v-model="form.scheduled_time" type="time" class="input" required />
+                                    </div>
+                                </div>
+                            </div>
+
                             <!-- IF GROUP -->
-                            <div v-if="form.source_type === 'group'" class="space-y-4">
+                            <div v-else-if="form.source_type === 'group'" class="space-y-4">
                                 <div>
                                     <label class="input-label">المجموعة الدراسية المسجلة</label>
                                     <select v-model="form.teaching_group_id" class="input" required>
@@ -897,12 +972,15 @@ function formatDate(value) {
                                     </p>
                                 </div>
 
-                                <div>
-                                    <label class="input-label">تاريخ الحصة (يجب أن يوافق يوم المجموعة)</label>
-                                    <input v-model="form.scheduled_date" type="date" :min="minScheduledDate" class="input" required />
-                                    <p class="text-[11px] text-surface-500 mt-1">
-                                        اختر التاريخ المناسب، وسيتم اعتماد وقت البداية والنهاية تلقائياً من مواعيد المجموعة المسجلة.
-                                    </p>
+                                <div class="grid sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="input-label">تاريخ الحصة</label>
+                                        <input v-model="form.scheduled_date" type="date" class="input" required />
+                                    </div>
+                                    <div>
+                                        <label class="input-label">الوقت (اختياري — اتركه فارغاً لوقت المجموعة)</label>
+                                        <input v-model="form.scheduled_time" type="time" class="input" />
+                                    </div>
                                 </div>
                             </div>
 
@@ -913,7 +991,7 @@ function formatDate(value) {
                                     <select v-model="form.private_session_slot_id" class="input" required>
                                         <option value="" disabled>-- اختر موعد الحصة الخاصة المحجوز --</option>
                                         <option v-for="slot in filteredPrivateOptions" :key="slot.id" :value="slot.id">
-                                            {{ new Date(slot.starts_at).toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }) }}
+                                            {{ formatQatarDateTime(slot.starts_at) }}
                                             — الطالب: {{ slot.booking?.student?.name || 'طالب محجوز' }}
                                         </option>
                                     </select>

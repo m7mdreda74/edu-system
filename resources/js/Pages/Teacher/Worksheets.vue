@@ -131,16 +131,21 @@ function applyFeedbackPreset(preset) {
 
         <div class="dashboard-data-page">
             <!-- Header -->
-            <div class="flex items-center justify-between gap-4">
-                <div>
+            <div class="flex flex-wrap items-center justify-between gap-4">
+                <div class="space-y-2">
+                    <div>
+                        <Link :href="route('teacher.groups.workspace', { groupId: group.id })" class="btn-back-orange">
+                            <span>→</span>
+                            <span>العودة لتفاصيل المجموعة</span>
+                        </Link>
+                    </div>
                     <h1 class="text-3xl font-black text-surface-900 dark:text-white flex items-center gap-2">
                         <Icon name="courses" class="w-8 h-8 text-primary-500" />
                         <span>أوراق العمل والواجبات</span>
                     </h1>
-                    <p class="text-surface-500 mt-1">المجموعة: {{ group.name }} — {{ group.subject?.name }}</p>
+                    <p class="text-surface-500">المجموعة: {{ group.name }} — {{ group.subject?.name }}</p>
                 </div>
                 <div class="flex gap-2">
-                    <Link :href="route('teacher.dashboard')" class="btn-ghost">← العودة للوحة</Link>
                     <button type="button" @click="openAddModal" class="btn-primary flex items-center gap-2">
                         <Icon name="plus" class="w-4 h-4" />
                         <span>رفع شيت/واجب جديد</span>

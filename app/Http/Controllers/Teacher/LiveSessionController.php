@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Teacher;
 
 use App\Application\Learning\Services\MissedLiveSessionService;
+use App\Application\Scheduling\Services\AutoScheduleLiveSessions;
 use App\Application\Subscription\Services\SubscriptionRenewalReminderService;
 use App\Application\User\Services\ParentStudentLinkService;
 use App\Domain\Academic\Models\AcademicTerm;
@@ -53,6 +54,7 @@ class LiveSessionController extends Controller
     {
         $teacherId = Auth::id();
         app(MissedLiveSessionService::class)->cancelOverdueSessions((int) $teacherId);
+        app(AutoScheduleLiveSessions::class)->ensureForTeacher((int) $teacherId);
 
         $assignments = TeachingAssignment::with([
             'subject:id,name',
@@ -67,10 +69,12 @@ class LiveSessionController extends Controller
             ->get();
 
         $sessions = LiveSession::with([
-            'teachingGroup:id,name,teaching_assignment_id',
+            'teachingGroup:id,name,teaching_assignment_id,timezone,is_private,capacity',
             'teachingGroup.assignment.subject:id,name',
-            'privateSessionSlot:id,teaching_assignment_id,starts_at,ends_at,is_free_intro',
+            'teachingGroup.assignment.gradeLevel:id,name',
+            'privateSessionSlot:id,teaching_assignment_id,starts_at,ends_at,is_free_intro,timezone',
             'privateSessionSlot.assignment.subject:id,name',
+            'privateSessionSlot.assignment.gradeLevel:id,name',
             'privateSessionSlot.booking.student:id,name,email',
             'attendees:id,live_session_id,user_id,joined_at,left_at',
             'attendees.user:id,name,email',
@@ -178,10 +182,12 @@ class LiveSessionController extends Controller
     {
         $validated = $request->validate([
             'is_free' => ['nullable', 'boolean'],
-            'source_type' => ['required', 'in:group,private'],
+            'source_type' => ['required', 'in:group,private,extra'],
             'teaching_group_id' => ['exclude_unless:source_type,group', 'required', 'integer', 'min:1', 'exists:teaching_groups,id'],
             'private_session_slot_id' => ['exclude_unless:source_type,private', 'required', 'integer', 'min:1', 'exists:private_session_slots,id'],
-            'scheduled_date' => ['exclude_unless:source_type,group', 'required', 'date', 'after:today'],
+            'scheduled_date' => ['exclude_if:source_type,private', 'required', 'date'],
+            'scheduled_time' => ['nullable', 'date_format:H:i'],
+            'extra_group_id' => ['nullable', 'integer', 'min:1', 'exists:teaching_groups,id'],
             'title' => ['required', 'string', 'min:3', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
             // External meeting links were retired in favor of Jitsi rooms.
@@ -192,7 +198,19 @@ class LiveSessionController extends Controller
         $privateSlot = null;
         $isFree = $request->boolean('is_free');
 
-        if ($validated['source_type'] === 'group') {
+        if ($validated['source_type'] === 'extra') {
+            abort_if(empty($validated['scheduled_time']), 422, 'يرجى تحديد وقت الحصة.');
+
+            if (! empty($validated['extra_group_id'])) {
+                $group = TeachingGroup::with('assignment')->findOrFail($validated['extra_group_id']);
+                $this->assertOwnsAssignment($group->assignment);
+            }
+
+            $tz = $group?->timezone ?: 'Asia/Qatar';
+            $scheduledAt = Carbon::parse($validated['scheduled_date'], $tz)
+                ->setTimeFromTimeString($validated['scheduled_time'])
+                ->utc();
+        } elseif ($validated['source_type'] === 'group') {
             abort_if(
                 empty($validated['teaching_group_id']) || empty($validated['scheduled_date']),
                 422,
@@ -202,18 +220,23 @@ class LiveSessionController extends Controller
             $group = TeachingGroup::with(['assignment', 'schedules'])->findOrFail($validated['teaching_group_id']);
             $this->assertOwnsAssignment($group->assignment);
 
-            $date = Carbon::parse($validated['scheduled_date'], $group->timezone);
+            $tz = $group->timezone ?: 'Asia/Qatar';
+            $date = Carbon::parse($validated['scheduled_date'], $tz);
 
-            // The date must land on one of the group's weekly meeting days.
-            $meetingDays = $group->schedules->isNotEmpty()
-                ? $group->schedules->pluck('day_of_week')->map(fn ($d) => (int) $d)
-                : collect([(int) $group->day_of_week]);
+            if (! empty($validated['scheduled_time'])) {
+                $scheduledAt = $date->setTimeFromTimeString($validated['scheduled_time'])->utc();
+            } else {
+                // The date must land on one of the group's weekly meeting days.
+                $meetingDays = $group->schedules->isNotEmpty()
+                    ? $group->schedules->pluck('day_of_week')->map(fn ($d) => (int) $d)
+                    : collect([(int) $group->day_of_week]);
 
-            abort_unless($meetingDays->contains($date->dayOfWeek), 422, 'التاريخ لا يوافق أحد أيام المجموعة.');
+                abort_unless($meetingDays->contains($date->dayOfWeek), 422, 'التاريخ لا يوافق أحد أيام المجموعة.');
 
-            $schedule = $group->schedules->firstWhere('day_of_week', $date->dayOfWeek);
-            $startTime = $schedule->start_time ?? $group->start_time;
-            $scheduledAt = $date->setTimeFromTimeString($startTime)->utc();
+                $schedule = $group->schedules->firstWhere('day_of_week', $date->dayOfWeek);
+                $startTime = $schedule->start_time ?? $group->start_time;
+                $scheduledAt = $date->setTimeFromTimeString($startTime)->utc();
+            }
         } else {
             abort_if(empty($validated['private_session_slot_id']), 422, 'اختر موعد الحصة الخاصة.');
 

@@ -4,6 +4,12 @@ import { computed, ref } from 'vue';
 import axios from 'axios';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
+import { useTeacherGroupReturn } from '@/composables/useTeacherGroupReturn';
+
+const { backHref, backLabel } = useTeacherGroupReturn({
+    defaultHref: () => route('teacher.dashboard'),
+    defaultLabel: 'العودة إلى لوحة المعلم',
+});
 
 const props = defineProps({
     assignments: { type: Array, default: () => [] },
@@ -211,9 +217,15 @@ const statusClasses = {
     <DashboardLayout>
         <div class="space-y-7">
             <header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                <div>
+                <div class="space-y-2">
+                    <div>
+                        <Link :href="backHref" class="btn-back-orange">
+                            <span>→</span>
+                            <span>{{ backLabel }}</span>
+                        </Link>
+                    </div>
                     <h1 class="text-2xl font-black text-surface-900 dark:text-white">سجل الدرجات</h1>
-                    <p class="mt-1 text-sm text-surface-500 dark:text-surface-400">
+                    <p class="text-sm text-surface-500 dark:text-surface-400">
                         نظرة موحّدة على الواجبات المسلّمة والاختبارات التي أجراها طلابك.
                     </p>
                 </div>

@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 use App\Domain\Academic\Models\GradeLevel;
 use App\Domain\Academic\Models\Subject;
+use App\Domain\Learning\Models\LiveSession;
 use App\Domain\Scheduling\Models\PrivateSessionSlot;
 use App\Domain\Scheduling\Models\TeachingAssignment;
 use App\Domain\Scheduling\Models\TeachingGroup;
 use App\Domain\User\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -164,4 +167,86 @@ it('links general science to grade 10 and arts track and removes physics/chemist
             ->whereIn('subject_id', $scienceOnly)
             ->exists()
     )->toBeFalse();
+});
+
+it('auto-schedules upcoming live sessions for fixed weekly schedules and displays exact Qatar time and full details on teacher dashboard', function () {
+    $physics = Subject::where('name', 'الفيزياء')->first() ?? Subject::firstOrFail();
+    $grade10 = GradeLevel::where('key', 'grade_10')->first() ?? GradeLevel::firstOrFail();
+
+    $assignment = TeachingAssignment::factory()->create([
+        'teacher_id' => $this->teacher->id,
+        'subject_id' => $physics->id,
+        'grade_level_id' => $grade10->id,
+    ]);
+
+    $group = TeachingGroup::factory()->create([
+        'teaching_assignment_id' => $assignment->id,
+        'name' => 'المجموعة الرابعة',
+        'timezone' => 'Asia/Qatar',
+        'is_active' => true,
+    ]);
+
+    // Fixed weekly schedule: Monday (1) & Thursday (4) at 20:00 (8:00 PM Qatar time)
+    $this->actingAs($this->teacher)
+        ->post(route('teacher.teaching-schedule.groups.schedules.sync', $group->id), [
+            'slots' => [
+                ['day_of_week' => 1, 'start_time' => '20:00', 'end_time' => '21:00'],
+                ['day_of_week' => 4, 'start_time' => '20:00', 'end_time' => '21:00'],
+            ],
+            'replace' => true,
+        ])
+        ->assertSessionHasNoErrors();
+
+    // Auto-created upcoming sessions must exist immediately without manual scheduling
+    $sessions = LiveSession::where('teaching_group_id', $group->id)->orderBy('scheduled_at')->get();
+    expect($sessions->count())->toBeGreaterThanOrEqual(2);
+
+    // Every auto-scheduled session must land at 20:00 Asia/Qatar (NOT 17:00!)
+    foreach ($sessions as $session) {
+        $local = Carbon::parse($session->scheduled_at)->timezone('Asia/Qatar');
+        expect($local->format('H:i'))->toBe('20:00');
+        expect(in_array($local->dayOfWeek, [1, 4], true))->toBeTrue();
+    }
+
+    // Teacher Dashboard must show exact 8 مساءً (NOT 5 مساءً!) and full Grade + Subject + Group info
+    $this->actingAs($this->teacher)
+        ->get(route('teacher.dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('Teacher/Dashboard')
+            ->has('upcoming_sessions', fn (AssertableInertia $list) => $list
+                ->first(fn (AssertableInertia $item) => $item
+                    ->where('group_name', 'المجموعة الرابعة')
+                    ->where('subject_name', $physics->name)
+                    ->where('grade_name', $grade10->name)
+                    ->where('time_formatted', '8 مساءً')
+                    ->where('is_auto', true)
+                    ->where('room_url', route('live-sessions.room', $sessions->first()->id))
+                    ->etc()
+                )
+                ->etc()
+            )
+        );
+});
+
+it('allows manual extra live session scheduling for ad-hoc classes without fixed schedules', function () {
+    $tomorrow = Carbon::now('Asia/Qatar')->addDays(2)->format('Y-m-d');
+
+    $this->actingAs($this->teacher)
+        ->post(route('teacher.live-sessions.store'), [
+            'source_type' => 'extra',
+            'is_free' => true,
+            'scheduled_date' => $tomorrow,
+            'scheduled_time' => '20:00',
+            'title' => 'حصة مراجعة إضافية مجانية',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $session = LiveSession::where('teacher_id', $this->teacher->id)
+        ->where('title', 'حصة مراجعة إضافية مجانية')
+        ->first();
+
+    expect($session)->not->toBeNull();
+    expect(Carbon::parse($session->scheduled_at)->timezone('Asia/Qatar')->format('H:i'))->toBe('20:00');
 });

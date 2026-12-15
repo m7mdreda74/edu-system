@@ -4,6 +4,13 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
 import StatCard from '@/Components/StatCard.vue';
+import { useTeacherGroupReturn } from '@/composables/useTeacherGroupReturn';
+
+const { backHref, backLabel } = useTeacherGroupReturn({
+    fallbackToSession: true,
+    defaultHref: () => route('teacher.groups.index'),
+    defaultLabel: 'العودة إلى مجموعاتي',
+});
 
 const props = defineProps({
     students: { type: Array, default: () => [] },
@@ -43,12 +50,18 @@ function formatDate(val) {
 
         <div class="container-app px-4 py-8 space-y-7">
             <header class="flex flex-wrap items-center justify-between gap-4">
-                <div>
+                <div class="space-y-2">
+                    <div>
+                        <Link :href="backHref" class="btn-back-orange">
+                            <span>→</span>
+                            <span>{{ backLabel }}</span>
+                        </Link>
+                    </div>
                     <h1 class="text-3xl font-black text-surface-900 dark:text-white flex items-center gap-3">
                         <Icon name="student" class="w-8 h-8 text-primary-500" />
                         <span>قائمة طلابي</span>
                     </h1>
-                    <p class="text-surface-500 dark:text-surface-400 mt-1">
+                    <p class="text-surface-500 dark:text-surface-400">
                         دليل شامل لجميع الطلاب المشتركين معك في مجموعاتك التعليمية والجلسات الخاصة.
                     </p>
                 </div>

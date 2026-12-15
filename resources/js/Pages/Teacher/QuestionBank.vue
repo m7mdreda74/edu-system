@@ -357,14 +357,19 @@ async function deleteQuestion(question) {
     <DashboardLayout>
         <div class="space-y-6 pb-12">
             <header class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                <div>
+                <div class="space-y-2">
+                    <div>
+                        <Link :href="route('teacher.dashboard')" class="btn-back-orange">
+                            <span>→</span>
+                            <span>العودة إلى لوحة المعلم</span>
+                        </Link>
+                    </div>
                     <h1 class="text-3xl font-black text-surface-900 dark:text-white">بنك الأسئلة</h1>
-                    <p class="mt-1 text-sm text-surface-500 dark:text-surface-400">
+                    <p class="text-sm text-surface-500 dark:text-surface-400">
                         احفظ الأسئلة وصنفها حسب المرحلة والصف والفصل الدراسي، ثم انسخها إلى أي اختبار تملكه.
                     </p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <Link :href="route('teacher.dashboard')" class="btn-outline btn-sm">العودة للوحة المعلم</Link>
                     <button type="button" class="btn-primary btn-sm" @click="openCreate">
                         <Icon name="plus" class="h-4 w-4" />
                         <span>سؤال جديد</span>

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Student;
 
 use App\Application\Learning\Services\MissedLiveSessionService;
+use App\Application\Scheduling\Services\AutoScheduleLiveSessions;
 use App\Domain\Learning\Models\LiveSession;
 use App\Domain\Scheduling\Models\SessionBooking;
 use App\Domain\Scheduling\Models\TeachingGroup;
@@ -22,6 +23,9 @@ class ScheduleController extends Controller
 
         $student = Auth::user();
         $studentId = (int) $student->id;
+
+        // Ensure fixed-schedule group sessions exist automatically for this student
+        app(AutoScheduleLiveSessions::class)->ensureForStudent($studentId);
         $bufferHours = (int) config(
             'learning.live_session_overdue_buffer_hours',
             MissedLiveSessionService::DEFAULT_BUFFER_HOURS,

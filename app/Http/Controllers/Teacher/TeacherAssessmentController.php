@@ -29,9 +29,17 @@ class TeacherAssessmentController extends Controller
         /** @var User $teacher */
         $teacher = Auth::user();
 
-        $assignmentIds = TeachingAssignment::where('teacher_id', $teacher->id)->pluck('id');
+        $assignments = TeachingAssignment::with([
+            'subject:id,name',
+            'gradeLevel:id,key,name,stage,track',
+        ])
+            ->where('teacher_id', $teacher->id)
+            ->where('is_active', true)
+            ->get();
+
+        $assignmentIds = $assignments->pluck('id');
         $groups = TeachingGroup::whereIn('teaching_assignment_id', $assignmentIds)
-            ->with('assignment.subject:id,name')
+            ->with(['assignment.subject:id,name', 'assignment.gradeLevel:id,key,name,stage,track'])
             ->get(['id', 'name', 'teaching_assignment_id', 'is_active']);
 
         $selectedGroupId = $request->query('group_id') ? (int) $request->query('group_id') : null;
@@ -44,6 +52,7 @@ class TeacherAssessmentController extends Controller
             'material:id,title',
             'unit:id,title,teaching_assignment_id',
             'unit.assignment.subject:id,name',
+            'unit.assignment.gradeLevel:id,key,name,stage,track',
         ];
         if ($hasWorksheetGroup) {
             $worksheetWith[] = 'group:id,name';
@@ -80,6 +89,7 @@ class TeacherAssessmentController extends Controller
                     'lesson' => $sheet->material ? ['id' => $sheet->material->id, 'title' => $sheet->material->title] : null,
                     'unit' => $sheet->unit ? ['id' => $sheet->unit->id, 'title' => $sheet->unit->title] : null,
                     'subject' => $sheet->unit?->assignment?->subject ? ['id' => $sheet->unit->assignment->subject->id, 'name' => $sheet->unit->assignment->subject->name] : null,
+                    'grade' => $sheet->unit?->assignment?->gradeLevel ? $sheet->unit->assignment->gradeLevel->only(['id', 'key', 'name', 'stage', 'track']) : null,
                     'available_from' => $sheet->available_from?->toIso8601String(),
                     'due_date' => $sheet->due_date?->toDateString(),
                     'max_score' => $sheet->max_score ?? 100,
@@ -100,6 +110,7 @@ class TeacherAssessmentController extends Controller
             'material:id,title',
             'unit:id,title,teaching_assignment_id',
             'unit.assignment.subject:id,name',
+            'unit.assignment.gradeLevel:id,key,name,stage,track',
         ];
         if ($hasQuizGroup) {
             $quizWith[] = 'group:id,name';
@@ -130,6 +141,7 @@ class TeacherAssessmentController extends Controller
                     'lesson' => $quiz->material ? ['id' => $quiz->material->id, 'title' => $quiz->material->title] : null,
                     'unit' => $quiz->unit ? ['id' => $quiz->unit->id, 'title' => $quiz->unit->title] : null,
                     'subject' => $quiz->unit?->assignment?->subject ? ['id' => $quiz->unit->assignment->subject->id, 'name' => $quiz->unit->assignment->subject->name] : null,
+                    'grade' => $quiz->unit?->assignment?->gradeLevel ? $quiz->unit->assignment->gradeLevel->only(['id', 'key', 'name', 'stage', 'track']) : null,
                     'available_from' => $quiz->available_from?->toIso8601String(),
                     'available_until' => $quiz->available_until?->toIso8601String(),
                     'time_limit_minutes' => $quiz->time_limit_minutes,
@@ -192,11 +204,18 @@ class TeacherAssessmentController extends Controller
                 'type' => $res->category ?? 'ملف مورد',
             ]);
 
+        $formattedAssignments = $assignments->map(fn (TeachingAssignment $a): array => [
+            'id' => $a->id,
+            'subject' => $a->subject?->only(['id', 'name']),
+            'grade' => $a->gradeLevel?->only(['id', 'key', 'name', 'stage', 'track']),
+        ])->values();
+
         return Inertia::render('Teacher/Assessments', [
             'worksheets' => $worksheets,
             'quizzes' => $quizzes,
             'submissions' => $submissions,
             'groups' => $groups,
+            'assignments' => $formattedAssignments,
             'units' => $units,
             'libraryResources' => $libraryResources,
             'selectedGroupId' => $selectedGroupId,
