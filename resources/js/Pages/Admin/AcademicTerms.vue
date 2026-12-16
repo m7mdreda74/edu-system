@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from 'vue';
+import { countLabel } from '@/lib/arabic';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
@@ -171,7 +172,7 @@ async function destroy(id) {
                         </p>
                     </div>
 
-                    <span class="badge-gray text-[10px] shrink-0">{{ term.groups_count }} مجموعة</span>
+                    <span class="badge-gray text-[10px] shrink-0">{{ countLabel(term.groups_count, 'مجموعة') }}</span>
 
                     <div class="flex items-center gap-1 shrink-0">
                         <button type="button" class="btn-ghost btn-sm" @click="startEdit(term)">
