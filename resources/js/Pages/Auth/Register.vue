@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
-import { useForm, Link, usePage } from '@inertiajs/vue3';
+import { Head, useForm, Link, usePage } from '@inertiajs/vue3';
+import { useClearErrorsOnInput } from '@/composables/useClearErrorsOnInput';
 import Icon from '@/Components/Icon.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 
@@ -16,6 +17,11 @@ const form = useForm({
     grade_level:           '',
     role:                  'student',
 });
+
+useClearErrorsOnInput(form);
+// Switching account type invalidates role-specific errors (parent phone,
+// grade level…) — don't carry them across.
+watch(() => form.role, () => form.clearErrors());
 
 const emailPrefix = ref('');
 const showPassword = ref(false);
@@ -204,6 +210,9 @@ const submit = () => {
 
 <template>
     <AppLayout>
+        <Head title="إنشاء حساب">
+            <meta name="robots" content="noindex, nofollow" />
+        </Head>
         <div class="min-h-screen flex bg-gradient-to-br from-primary-900 via-primary-800 to-primary-950 text-white" dir="rtl" lang="ar">
         
         <!-- ── Left: Premium Decorative Panel (Sticky in viewport) ── -->
@@ -275,8 +284,8 @@ const submit = () => {
                 <!-- Logo & Brand Header (Mobile/Tablet only) -->
                 <div class="flex lg:hidden flex-col items-center text-center">
                     <Link :href="route('home')" class="inline-flex flex-col items-center gap-3 group mb-2">
-                        <img src="/images/logo-icon.png" alt="بوابة المجد التعليمية" class="w-16 h-16 object-contain drop-shadow-xl group-hover:scale-105 transition-transform duration-300" />
-                        <span class="text-2xl font-black text-white tracking-wide">بوابة المجد التعليمية</span>
+                        <img src="/images/logo-icon.png" alt="" width="512" height="512" class="w-16 h-16 object-contain drop-shadow-xl group-hover:scale-105 transition-transform duration-300" />
+                        <span class="text-2xl font-black text-white">بوابة المجد التعليمية</span>
                     </Link>
                     <p class="text-white/70 text-sm">ابدأ رحلتك التعليمية معنا مجاناً</p>
                 </div>
