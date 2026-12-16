@@ -27,6 +27,12 @@ class ImageUploadService
             throw new \Exception('Invalid image file');
         }
 
+        // M4: reject decompression bombs before decoding.
+        [$width, $height] = $info;
+        if ($width < 1 || $height < 1 || $width > 6000 || $height > 6000 || $width * $height > 25_000_000) {
+            throw new \Exception('Image dimensions are too large.');
+        }
+
         $mime = $info['mime'];
         $image = match ($mime) {
             'image/png' => @imagecreatefrompng($imagePath),
@@ -45,7 +51,7 @@ class ImageUploadService
         imagesavealpha($image, true);
 
         // Generate unique filename
-        $filename = uniqid() . '.webp';
+        $filename = \Illuminate\Support\Str::random(40) . '.webp';
 
         // Save locally to a temporary file in WebP format
         $tempPath = tempnam(sys_get_temp_dir(), 'webp');
