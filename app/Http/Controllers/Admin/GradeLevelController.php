@@ -20,16 +20,37 @@ class GradeLevelController extends Controller
 {
     public function index(): Response
     {
-        $gradeLevels = GradeLevel::all()->map(function (GradeLevel $gl) {
-            $assignments = TeachingAssignment::where('grade_level_id', $gl->id);
-
-            $gl->teachers_count = (clone $assignments)->distinct('teacher_id')->count('teacher_id');
-            $gl->subjects_count = (clone $assignments)->distinct('subject_id')->count('subject_id');
-            $gl->groups_count   = TeachingGroup::whereIn('teaching_assignment_id', (clone $assignments)->select('id'))->count();
-            $gl->students_count = $gl->students()->count();
-
-            return $gl;
-        });
+        // One aggregate query instead of 4 count queries per grade level.
+        $gradeLevels = GradeLevel::query()
+            ->withCount('students')
+            ->select('grade_levels.*')
+            ->selectSub(
+                TeachingAssignment::query()
+                    ->selectRaw('COUNT(DISTINCT teacher_id)')
+                    ->whereColumn('teaching_assignments.grade_level_id', 'grade_levels.id'),
+                'teachers_count',
+            )
+            ->selectSub(
+                TeachingAssignment::query()
+                    ->selectRaw('COUNT(DISTINCT subject_id)')
+                    ->whereColumn('teaching_assignments.grade_level_id', 'grade_levels.id'),
+                'subjects_count',
+            )
+            ->selectSub(
+                TeachingGroup::query()
+                    ->selectRaw('COUNT(*)')
+                    ->whereIn('teaching_assignment_id', TeachingAssignment::query()
+                        ->select('id')
+                        ->whereColumn('teaching_assignments.grade_level_id', 'grade_levels.id')),
+                'groups_count',
+            )
+            ->get()
+            ->each(function (GradeLevel $gl): void {
+                $gl->teachers_count = (int) $gl->teachers_count;
+                $gl->subjects_count = (int) $gl->subjects_count;
+                $gl->groups_count = (int) $gl->groups_count;
+                $gl->students_count = (int) $gl->students_count;
+            });
 
         return Inertia::render('Admin/GradeLevels', [
             'gradeLevels' => $gradeLevels,
