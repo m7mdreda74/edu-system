@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use Database\Seeders\Concerns\GuardsProductionSeeding;
+
 use App\Domain\Academic\Models\GradeLevel;
 use App\Domain\User\Models\ParentStudentLink;
 use App\Domain\User\Models\User;
@@ -20,6 +22,8 @@ use Spatie\Permission\Models\Role;
  */
 class AccountsSeeder extends Seeder
 {
+    use GuardsProductionSeeding;
+
     public const PASSWORD = 'password';
 
     /** Arabic male names */
@@ -70,6 +74,7 @@ class AccountsSeeder extends Seeder
 
     public function run(): void
     {
+        $this->guardProductionSeeding(true);
         if (app()->environment('production') && ! self::$forceAllow && ! DatabaseSeeder::$forceAllow && ! env('ALLOW_PRODUCTION_SEEDING', false)) {
             throw new RuntimeException(
                 'Demo account seeding is disabled in production. Provision real accounts with unique credentials.',
