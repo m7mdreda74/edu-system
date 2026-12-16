@@ -833,7 +833,7 @@ function formatDateTime(val) {
                                     v-if="sub.file_url"
                                     :href="sub.file_url"
                                     target="_blank"
-                                    rel="noopener"
+                                    rel="noopener noreferrer"
                                     class="btn-outline btn-xs flex items-center gap-1 font-bold text-primary-500 border-primary-500/30"
                                 >
                                     <Icon name="download" class="w-3.5 h-3.5" />
@@ -930,6 +930,11 @@ function formatDateTime(val) {
                                     {{ u.title }} ({{ u.assignment?.subject?.name }})
                                 </option>
                             </select>
+                            <p v-if="units.length === 0" class="mt-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] leading-relaxed text-amber-200">
+                                لا توجد وحدات في خطتك الأكاديمية بعد، والتقييم يجب أن يرتبط بوحدة.
+                                <Link :href="route('teacher.curriculum.index')" class="font-black underline underline-offset-2 hover:text-amber-100">أنشئ وحدات الخطة الأكاديمية أولًا</Link>
+                                ثم ارجع هنا لإنشاء التقييم.
+                            </p>
                         </div>
 
                         <div>
@@ -1106,7 +1111,7 @@ function formatDateTime(val) {
                         <a
                             :href="gradingModal.submission.file_url"
                             target="_blank"
-                            rel="noopener"
+                            rel="noopener noreferrer"
                             class="btn-primary btn-xs font-bold flex items-center gap-1"
                         >
                             <Icon name="download" class="w-3.5 h-3.5" />
