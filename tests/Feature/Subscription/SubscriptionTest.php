@@ -477,12 +477,14 @@ it('does not report a subscription as active after its paid day ends', function 
 it('stores intro sessions in accurate UTC time based on teacher timezone and matches student view without hour offset', function (): void {
     $teacher = $this->assignment->teacher;
 
-    // Teacher selects 18:00 (6:00 PM) Qatar Time (UTC+3)
+    // Teacher selects 18:00 (6:00 PM) Qatar Time (UTC+3) on a future
+    // Tuesday (relative date: intro sessions must be in the future).
+    $introDate = now('Asia/Qatar')->next(\Carbon\CarbonInterface::TUESDAY)->format('Y-m-d');
     $this->actingAs($teacher)
         ->post(route('teacher.free-intro-sessions.store'), [
             'teaching_assignment_id' => $this->assignment->id,
-            'starts_at' => '2026-11-10 18:00:00',
-            'ends_at' => '2026-11-10 19:00:00',
+            'starts_at' => "{$introDate} 18:00:00",
+            'ends_at' => "{$introDate} 19:00:00",
             'timezone' => 'Asia/Qatar',
         ])
         ->assertRedirect()
