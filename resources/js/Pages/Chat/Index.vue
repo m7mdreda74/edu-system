@@ -8,6 +8,7 @@ const props = defineProps({
     conversations: { type: Array, required: true },
     activeConversation: { type: Object, default: null },
     messages: { type: Array, default: () => [] },
+    hasMoreMessages: { type: Boolean, default: false },
     contacts: { type: Array, default: () => [] },
 });
 
@@ -141,14 +142,45 @@ watch(() => props.activeConversation, (newVal) => {
     form.conversation_id = newVal?.id || '';
 }, { immediate: true });
 
+// Older-history pagination: the page prop covers the latest 50 messages;
+// each load-older fetch returns the previous 50 plus has_more.
+const hasMoreOlder = ref(props.hasMoreMessages);
+const loadingOlder = ref(false);
+const loadOlderError = ref('');
+
 // Keep local messages in sync with backend page props
 watch(() => props.messages, (newMessages) => {
     chatMessages.value = [...newMessages];
+    // The prop is always the latest-50 page, so any older history loaded
+    // locally is gone and the load-older state resets with it.
+    hasMoreOlder.value = props.hasMoreMessages;
+    loadOlderError.value = '';
     nextTick(scrollToBottom);
 }, { deep: true });
 
 const messagesContainer = ref(null);
-let pollingInterval = null;
+let pollingTimer = null;
+let pollFailures = 0;
+const POLL_BASE_MS = 10_000;
+const POLL_MAX_MS = 60_000;
+
+function scheduleNextPoll() {
+    if (!props.activeConversation) return;
+    const delay = Math.min(POLL_BASE_MS * 2 ** pollFailures, POLL_MAX_MS);
+    pollingTimer = window.setTimeout(async () => {
+        if (!document.hidden) {
+            await fetchNewMessages();
+        }
+        scheduleNextPoll();
+    }, delay);
+}
+
+function onChatVisibilityChange() {
+    // Catch up immediately when the tab becomes visible again.
+    if (!document.hidden && props.activeConversation) {
+        fetchNewMessages();
+    }
+}
 
 function scrollToBottom() {
     if (messagesContainer.value) {
@@ -172,6 +204,7 @@ async function fetchNewMessages() {
         });
         
         if (response.ok) {
+            pollFailures = 0;
             const data = await response.json();
             if (data.messages && data.messages.length > 0) {
                 // Prevent duplicate messages
@@ -182,9 +215,53 @@ async function fetchNewMessages() {
                 });
                 nextTick(scrollToBottom);
             }
+        } else {
+            pollFailures += 1;
         }
     } catch (error) {
+        pollFailures += 1;
         console.error('Failed to fetch messages:', error);
+    }
+}
+
+async function loadOlderMessages() {
+    if (!props.activeConversation || loadingOlder.value || !chatMessages.value.length) return;
+
+    const container = messagesContainer.value;
+    const previousScrollHeight = container?.scrollHeight ?? 0;
+    const previousScrollTop = container?.scrollTop ?? 0;
+    const oldestMessageId = chatMessages.value[0].id;
+
+    loadingOlder.value = true;
+    loadOlderError.value = '';
+
+    try {
+        const response = await fetch(route('chat.fetch') + `?conversation_id=${props.activeConversation.id}&before_id=${oldestMessageId}`, {
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json'
+            }
+        });
+
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+        const data = await response.json();
+        const olderMessages = (data.messages ?? []).filter(
+            (msg) => !chatMessages.value.some(existing => existing.id === msg.id),
+        );
+        chatMessages.value = [...olderMessages, ...chatMessages.value];
+        hasMoreOlder.value = !!data.has_more;
+
+        // Keep the previously visible message in place after prepending.
+        await nextTick();
+        if (container) {
+            container.scrollTop = previousScrollTop + (container.scrollHeight - previousScrollHeight);
+        }
+    } catch (error) {
+        console.error('Failed to load older messages:', error);
+        loadOlderError.value = 'تعذّر تحميل الرسائل الأقدم. حاول مرة أخرى.';
+    } finally {
+        loadingOlder.value = false;
     }
 }
 
@@ -229,12 +306,14 @@ function getOtherUser(conversation) {
 onMounted(() => {
     scrollToBottom();
     if (props.activeConversation) {
-        pollingInterval = setInterval(fetchNewMessages, 3000); // Poll every 3 seconds
+        scheduleNextPoll();
+        document.addEventListener('visibilitychange', onChatVisibilityChange);
     }
 });
 
 onUnmounted(() => {
-    if (pollingInterval) clearInterval(pollingInterval);
+    if (pollingTimer) clearTimeout(pollingTimer);
+    document.removeEventListener('visibilitychange', onChatVisibilityChange);
 });
 </script>
 
@@ -267,7 +346,7 @@ onUnmounted(() => {
                              :class="{ 'bg-primary-50 dark:bg-primary-900/30 border-r-4 border-r-primary-500': activeConversation?.id === conv.id }">
                             <div class="flex items-center gap-3">
                                 <div class="avatar-sm bg-surface-200 dark:bg-surface-700 shrink-0">
-                                    <img v-if="getOtherUser(conv)?.avatar" :src="getOtherUser(conv).avatar" :alt="getOtherUser(conv)?.name" class="w-full h-full object-cover">
+                                    <img loading="lazy" decoding="async" v-if="getOtherUser(conv)?.avatar" :src="getOtherUser(conv).avatar" :alt="getOtherUser(conv)?.name" class="w-full h-full object-cover">
                                     <span v-else class="text-surface-500 dark:text-surface-400 font-bold">
                                         {{ getOtherUser(conv)?.name?.charAt(0) }}
                                     </span>
@@ -315,6 +394,12 @@ onUnmounted(() => {
 
                         <!-- Messages List -->
                         <div class="flex-1 overflow-y-auto p-4 space-y-4" ref="messagesContainer" id="chat-messages-container">
+                            <div v-if="hasMoreOlder && chatMessages.length" class="flex flex-col items-center gap-1">
+                                <button type="button" class="btn-outline btn-sm" :disabled="loadingOlder" @click="loadOlderMessages">
+                                    {{ loadingOlder ? 'جارٍ التحميل...' : 'تحميل الرسائل الأقدم' }}
+                                </button>
+                                <p v-if="loadOlderError" class="text-[11px] text-red-500">{{ loadOlderError }}</p>
+                            </div>
                             <div v-for="msg in chatMessages" :key="msg.id" 
                                  class="flex flex-col max-w-[75%]"
                                  :class="msg.sender_id === currentUser.id ? 'self-end items-end' : 'self-start items-start'">
@@ -331,7 +416,7 @@ onUnmounted(() => {
                                     <!-- Image Mimetype -->
                                     <div v-if="msg.attachment_is_image" class="rounded-xl overflow-hidden border border-surface-200 dark:border-surface-800 max-w-xs shadow-sm">
                                         <a :href="msg.attachment_path" target="_blank" rel="noopener noreferrer" class="block group relative">
-                                            <img :src="msg.attachment_path" alt="صورة مرفقة في المحادثة" class="w-full h-auto max-h-48 object-cover group-hover:opacity-90 transition-opacity" />
+                                            <img loading="lazy" decoding="async" :src="msg.attachment_path" alt="صورة مرفقة في المحادثة" class="w-full h-auto max-h-48 object-cover group-hover:opacity-90 transition-opacity" />
                                             <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-xs font-bold gap-1">
                                                 <Icon name="expand" class="w-3.5 h-3.5" />
                                                 <span>عرض الصورة</span>
@@ -375,7 +460,7 @@ onUnmounted(() => {
                                 <button type="button" @click="clearAttachment" class="absolute -top-2 -right-2 w-5 h-5 bg-red-500 text-white rounded-full flex items-center justify-center text-xs hover:bg-red-600 transition-colors shadow-sm" aria-label="إزالة الملف المرفق">
                                     ×
                                 </button>
-                                <img v-if="selectedFilePreview" :src="selectedFilePreview" :alt="`معاينة ${selectedFile?.name || 'الملف'}`" class="w-12 h-12 object-cover rounded-xl" />
+                                <img loading="lazy" decoding="async" v-if="selectedFilePreview" :src="selectedFilePreview" :alt="`معاينة ${selectedFile?.name || 'الملف'}`" class="w-12 h-12 object-cover rounded-xl" />
                                 <div v-else class="p-2 bg-primary-50 dark:bg-primary-950 text-primary-500 rounded-xl">
                                     <Icon name="file" class="w-6 h-6" />
                                 </div>
@@ -409,7 +494,7 @@ onUnmounted(() => {
                                 </div>
 
                                 <!-- Text Input -->
-                                <input v-model="form.message" 
+                                <input aria-label="اكتب رسالتك" v-model="form.message" 
                                        type="text" 
                                        minlength="1"
                                        maxlength="2000"
@@ -457,7 +542,7 @@ onUnmounted(() => {
                     <!-- Search Input -->
                     <div class="p-4 bg-surface-50 dark:bg-surface-850">
                         <div class="relative">
-                            <input v-model="searchContactQuery" type="text" maxlength="100" class="input w-full pr-10 pl-4 py-2 text-sm bg-white dark:bg-surface-950 rounded-xl" :placeholder="isTeacher ? 'البحث باسم الطالب أو المادة...' : 'البحث باسم المعلم أو المادة...'" />
+                            <input :aria-label="isTeacher ? 'البحث باسم الطالب أو المادة' : 'البحث باسم المعلم أو المادة'" v-model="searchContactQuery" type="text" maxlength="100" class="input w-full pr-10 pl-4 py-2 text-sm bg-white dark:bg-surface-950 rounded-xl" :placeholder="isTeacher ? 'البحث باسم الطالب أو المادة...' : 'البحث باسم المعلم أو المادة...'" />
                             <Icon name="search" class="w-4 h-4 text-surface-400 absolute right-3 top-3.5" />
                         </div>
                     </div>
@@ -467,7 +552,7 @@ onUnmounted(() => {
                         <div v-for="item in filteredContacts" :key="item.id + '-' + item.teaching_assignment_id" class="p-4 flex items-center justify-between hover:bg-surface-50 dark:hover:bg-surface-800/40 transition-colors">
                             <div class="flex items-center gap-3 overflow-hidden">
                                 <div class="avatar-sm bg-surface-100 dark:bg-surface-800 shrink-0">
-                                    <img v-if="item.avatar" :src="item.avatar" :alt="item.name" class="w-full h-full object-cover">
+                                    <img loading="lazy" decoding="async" v-if="item.avatar" :src="item.avatar" :alt="item.name" class="w-full h-full object-cover">
                                     <span v-else class="text-surface-500 dark:text-surface-400 font-bold">
                                         {{ item.name.charAt(0) }}
                                     </span>
