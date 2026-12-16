@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from 'vue';
+import { countLabel } from '@/lib/arabic';
 import { Head, Link, router } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
@@ -134,7 +135,7 @@ function subscribe(groupId) {
                             </div>
 
                             <span class="badge-gray text-[10px] shrink-0 hidden sm:inline-flex">
-                                {{ subject.teachers.length }} معلم
+                                {{ countLabel(subject.teachers.length, 'معلم') }}
                             </span>
 
                             <Icon
@@ -151,7 +152,7 @@ function subscribe(groupId) {
                                     <div class="flex items-start gap-4 flex-wrap">
                                         <!-- Intro video / avatar -->
                                         <div class="relative w-28 aspect-video rounded-xl overflow-hidden bg-surface-900 shrink-0 group">
-                                            <img
+                                            <img loading="lazy" decoding="async"
                                                 v-if="teacher.intro_video_thumbnail"
                                                 :src="teacher.intro_video_thumbnail"
                                                 :alt="teacher.name"
@@ -273,7 +274,7 @@ function subscribe(groupId) {
                             autoplay
                             class="w-full h-full object-contain"
                         ></video>
-                        <iframe
+                        <iframe title="الفيديو التعريفي للمعلم"
                             v-else
                             :src="embed(playing.intro_video_url)"
                             class="w-full h-full border-0"
