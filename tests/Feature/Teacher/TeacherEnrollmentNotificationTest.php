@@ -173,6 +173,11 @@ it('displays the student enrollment and schedule in the teacher dashboard', func
             ->where('recent_enrollments.0.subject_name', $this->subject->name)
             ->has('assignments.0.groups', 1)
             ->where('assignments.0.groups.0.is_private', true)
-            ->where('assignments.0.groups.0.students.0.name', $this->student->name)
+            // Dashboard ships counts/ids only (roster lives on the groups
+            // page and is not rendered here); the enrollment itself is
+            // asserted via recent_enrollments above.
+            ->where('assignments.0.groups.0.students_count', 1)
+            ->where('assignments.0.groups.0.student_ids', [$this->student->id])
+            ->where('assignments.0.groups.0.students', [])
         );
 });
