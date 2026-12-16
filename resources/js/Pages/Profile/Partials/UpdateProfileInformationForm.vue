@@ -5,6 +5,7 @@ import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import { Link, useForm, usePage } from '@inertiajs/vue3';
+import { useClearErrorsOnInput } from '@/composables/useClearErrorsOnInput';
 
 defineProps({
     mustVerifyEmail: {
@@ -34,6 +35,8 @@ const form = useForm({
     _method: 'PATCH',
 });
 
+useClearErrorsOnInput(form);
+
 function submit() {
     form.email = `${String(emailPrefix.value ?? '').trim().toLowerCase()}@almagd.com`;
     form.post(route('profile.update'), { forceFormData: true });
@@ -62,7 +65,7 @@ function submit() {
             <div>
                 <InputLabel value="الصورة الشخصية" />
                 <div class="mt-2 flex items-center gap-4">
-                    <img v-if="user.avatar" :src="user.avatar" :alt="user.name" class="w-16 h-16 rounded-full object-cover border" />
+                    <img loading="lazy" decoding="async" v-if="user.avatar" :src="user.avatar" :alt="user.name" class="w-16 h-16 rounded-full object-cover border" />
                     <div v-else class="w-16 h-16 rounded-full bg-primary-100 dark:bg-primary-900 flex items-center justify-center text-primary-700 font-bold border">
                         {{ user.name.charAt(0) }}
                     </div>
@@ -81,13 +84,13 @@ function submit() {
                         @input="form.avatar = $event.target.files[0]"
                     />
                 </div>
-                <InputError v-if="!isTeacher" class="mt-2" :message="form.errors.avatar" />
+                <InputError for="avatar" v-if="!isTeacher" class="mt-2" :message="form.errors.avatar" />
             </div>
 
             <div>
                 <InputLabel for="name" value="الاسم" />
 
-                <TextInput
+                <TextInput :error="form.errors.name"
                     id="name"
                     type="text"
                     class="mt-1 block w-full"
@@ -98,7 +101,7 @@ function submit() {
                     autocomplete="name"
                 />
 
-                <InputError class="mt-2" :message="form.errors.name" />
+                <InputError for="name" class="mt-2" :message="form.errors.name" />
             </div>
 
             <div>
@@ -119,7 +122,7 @@ function submit() {
                 </div>
                 <p class="mt-1 text-xs text-surface-500 dark:text-surface-400">نطاق البريد ثابت لحسابات المنصة.</p>
 
-                <InputError class="mt-2" :message="form.errors.email" />
+                <InputError for="email" class="mt-2" :message="form.errors.email" />
             </div>
 
             <!-- ── Teacher public profile ─────────────────────────── -->
@@ -133,7 +136,7 @@ function submit() {
 
                 <div>
                     <InputLabel for="headline" value="العنوان المختصر" />
-                    <TextInput
+                    <TextInput :error="form.errors.headline"
                         id="headline"
                         type="text"
                         class="mt-1 block w-full"
@@ -141,7 +144,7 @@ function submit() {
                         maxlength="255"
                         placeholder="معلم رياضيات — 12 سنة خبرة"
                     />
-                    <InputError class="mt-2" :message="form.errors.headline" />
+                    <InputError for="headline" class="mt-2" :message="form.errors.headline" />
                 </div>
 
                 <div>
@@ -154,12 +157,12 @@ function submit() {
                         class="input mt-1 block w-full"
                         placeholder="اكتب عن أسلوبك في الشرح وخبرتك مع المنهج."
                     ></textarea>
-                    <InputError class="mt-2" :message="form.errors.bio" />
+                    <InputError for="bio" class="mt-2" :message="form.errors.bio" />
                 </div>
 
                 <div>
                     <InputLabel for="intro_video_url" value="رابط الفيديو التعريفي" />
-                    <TextInput
+                    <TextInput :error="form.errors.intro_video_url"
                         id="intro_video_url"
                         type="url"
                         dir="ltr"
@@ -169,12 +172,12 @@ function submit() {
                         placeholder="https://www.youtube.com/watch?v=..."
                     />
                     <p class="text-xs text-surface-400 mt-1">يدعم روابط يوتيوب وفيميو.</p>
-                    <InputError class="mt-2" :message="form.errors.intro_video_url" />
+                    <InputError for="intro_video_url" class="mt-2" :message="form.errors.intro_video_url" />
                 </div>
 
                 <div>
                     <InputLabel for="intro_video_thumbnail" value="صورة مصغّرة للفيديو" />
-                    <TextInput
+                    <TextInput :error="form.errors.intro_video_thumbnail"
                         id="intro_video_thumbnail"
                         type="url"
                         dir="ltr"
@@ -183,12 +186,12 @@ function submit() {
                         maxlength="2048"
                         placeholder="https://..."
                     />
-                    <InputError class="mt-2" :message="form.errors.intro_video_thumbnail" />
+                    <InputError for="intro_video_thumbnail" class="mt-2" :message="form.errors.intro_video_thumbnail" />
                 </div>
 
                 <div>
                     <InputLabel for="years_experience" value="سنوات الخبرة" />
-                    <TextInput
+                    <TextInput :error="form.errors.years_experience"
                         id="years_experience"
                         type="number"
                         min="0"
@@ -196,7 +199,7 @@ function submit() {
                         class="mt-1 block w-full"
                         v-model="form.years_experience"
                     />
-                    <InputError class="mt-2" :message="form.errors.years_experience" />
+                    <InputError for="years_experience" class="mt-2" :message="form.errors.years_experience" />
                 </div>
             </template>
 
