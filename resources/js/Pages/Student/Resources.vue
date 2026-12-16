@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed } from 'vue';
+import { countLabel } from '@/lib/arabic';
 import { Head, Link } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
@@ -148,7 +149,7 @@ const iconFor = (icon) => (KNOWN_ICONS.includes(icon) ? icon : 'book');
                     <div class="flex items-center gap-2">
                         <span class="w-2.5 h-6 bg-primary-600 rounded-full"></span>
                         <h1 class="text-2xl font-black text-surface-900 dark:text-white">الموارد التعليمية</h1>
-                        <span v-if="subjects.length" class="badge-accent text-xs font-bold">{{ subjects.length }} مواد</span>
+                        <span v-if="subjects.length" class="badge-accent text-xs font-bold">{{ countLabel(subjects.length, 'مادة') }}</span>
                     </div>
                     <p class="text-sm text-surface-500 dark:text-surface-400 mt-1">
                         استعرض دروس كل مادة مشترِك بها، وشاهد الفيديوهات وحمّل الملازم (PDF/Word) وابدأ التقييمات الإلكترونية.
@@ -244,7 +245,7 @@ const iconFor = (icon) => (KNOWN_ICONS.includes(icon) ? icon : 'book');
                         <!-- Teacher Info -->
                         <div class="flex items-center gap-4">
                             <div class="avatar-lg rounded-2xl ring-2 ring-primary-500/20 shrink-0 overflow-hidden bg-primary-100 dark:bg-primary-950 flex items-center justify-center font-black text-xl text-primary-600">
-                                <img
+                                <img loading="lazy" decoding="async"
                                     v-if="currentSubject.teacher?.avatar"
                                     :src="currentSubject.teacher.avatar"
                                     :alt="currentSubject.teacher.name"
@@ -300,7 +301,7 @@ const iconFor = (icon) => (KNOWN_ICONS.includes(icon) ? icon : 'book');
                 <div v-if="currentSubject" class="flex flex-col sm:flex-row items-center justify-between gap-3">
                     <!-- Search Input -->
                     <div class="relative w-full sm:w-80">
-                        <input
+                        <input aria-label="ابحث عن درس أو وحدة"
                             v-model="searchQuery"
                             type="text"
                             placeholder="ابحث عن درس أو وحدة..."
@@ -612,7 +613,7 @@ const iconFor = (icon) => (KNOWN_ICONS.includes(icon) ? icon : 'book');
                                                     <a
                                                         v-if="file.file_url"
                                                         :href="file.file_url"
-                                                        target="_blank"
+                                                        target="_blank" rel="noopener noreferrer"
                                                         class="btn-outline btn-xs shrink-0 flex items-center gap-1 font-bold text-primary-600 dark:text-primary-400"
                                                         :title="`تحميل ${file.title}`"
                                                     >
@@ -736,7 +737,7 @@ const iconFor = (icon) => (KNOWN_ICONS.includes(icon) ? icon : 'book');
                                     v-for="ub in unit.unit_booklets"
                                     :key="ub.id"
                                     :href="ub.file_url"
-                                    target="_blank"
+                                    target="_blank" rel="noopener noreferrer"
                                     class="btn-outline btn-xs"
                                 >
                                     تحميل {{ ub.title }}
@@ -772,7 +773,7 @@ const iconFor = (icon) => (KNOWN_ICONS.includes(icon) ? icon : 'book');
                             <a
                                 v-if="res.file_url"
                                 :href="res.file_url"
-                                target="_blank"
+                                target="_blank" rel="noopener noreferrer"
                                 class="btn-primary btn-xs shrink-0"
                             >
                                 تحميل
@@ -815,7 +816,7 @@ const iconFor = (icon) => (KNOWN_ICONS.includes(icon) ? icon : 'book');
                 <!-- Video Frame -->
                 <div class="aspect-video bg-black flex items-center justify-center">
                     <!-- YouTube / External URL -->
-                    <iframe
+                    <iframe title="مشغل الفيديو التعليمي"
                         v-if="getYouTubeEmbed(activeVideo.video_url || activeVideo.stream_url)"
                         :src="getYouTubeEmbed(activeVideo.video_url || activeVideo.stream_url)"
                         class="w-full h-full"
