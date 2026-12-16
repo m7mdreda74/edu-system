@@ -13,7 +13,23 @@ final class RequireSensitiveAdminPassword
 {
     public function handle(Request $request, Closure $next): Response
     {
-        if ($request->isMethodSafe() || config('app.env') !== 'production') {
+        $enforced = config('app.env') === 'production'
+            || filter_var(config('auth.sensitive_admin_password_always', false), FILTER_VALIDATE_BOOLEAN);
+        if (! $enforced) {
+            return $next($request);
+        }
+
+        // M5: safe methods pass except sensitive exfiltration GETs
+        // (exports, receipts, audit logs), which need fresh confirmation.
+        $sensitiveGetRoutes = [
+            'admin.reports.export.excel',
+            'admin.reports.export.pdf',
+            'admin.payments.receipt',
+            'admin.payouts.receipt',
+            'admin.users.audit-logs',
+        ];
+        if ($request->isMethodSafe()
+            && ! in_array($request->route()?->getName(), $sensitiveGetRoutes, true)) {
             return $next($request);
         }
 
