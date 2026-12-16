@@ -3,6 +3,7 @@ import { Head, useForm, usePage } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import Icon from '@/Components/Icon.vue';
+import { safeUrl } from '@/lib/sanitizeHtml';
 
 const props = defineProps({
     turnstileSiteKey: { type: String, default: '' },
@@ -14,7 +15,7 @@ const settings = computed(() => page.props.settings || {});
 const badge = computed(() => settings.value.contact_badge || 'يسعدنا تواصلكم');
 const title = computed(() => settings.value.contact_title || 'تواصل معنا');
 
-const whatsappUrl = computed(() => settings.value.whatsapp_url || 'https://wa.me/97470159941');
+const whatsappUrl = computed(() => safeUrl(settings.value.whatsapp_url) || 'https://wa.me/97470159941');
 const whatsappLabel = computed(() => {
     const url = whatsappUrl.value;
 
@@ -46,6 +47,8 @@ const messageWordCount = computed(() => form.message.trim().split(/\s+/u).filter
 
 let captchaWidgetId = null;
 let captchaScript = null;
+let captchaPollTimer = null;
+const captchaLoadFailed = ref(false);
 
 function normalizePhone(value) {
     return value
@@ -63,22 +66,32 @@ function renderTurnstile() {
         return;
     }
 
-    captchaWidgetId = window.turnstile.render(captchaContainer.value, {
-        sitekey: props.turnstileSiteKey,
-        theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
-        callback: (token) => {
-            form.captcha_token = token;
-            captchaError.value = '';
-        },
-        'expired-callback': () => {
-            form.captcha_token = '';
-            captchaError.value = 'انتهت صلاحية التحقق الأمني. أعد التحقق قبل الإرسال.';
-        },
-        'error-callback': () => {
-            form.captcha_token = '';
-            captchaError.value = 'تعذر تحميل التحقق الأمني. حدّث الصفحة وحاول مرة أخرى.';
-        },
-    });
+    try {
+        captchaWidgetId = window.turnstile.render(captchaContainer.value, {
+            sitekey: props.turnstileSiteKey,
+            theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+            callback: (token) => {
+                form.captcha_token = token;
+                captchaError.value = '';
+            },
+            'expired-callback': () => {
+                form.captcha_token = '';
+                captchaError.value = 'انتهت صلاحية التحقق الأمني. أعد التحقق قبل الإرسال.';
+            },
+            'error-callback': () => {
+                form.captcha_token = '';
+                captchaLoadFailed.value = true;
+                captchaError.value = 'تعذر تحميل التحقق الأمني. حدّث الصفحة وحاول مرة أخرى.';
+            },
+        });
+        captchaLoadFailed.value = false;
+        captchaError.value = '';
+    } catch (e) {
+        // Invalid sitekey / domain not allowlisted in Cloudflare, etc.
+        captchaWidgetId = null;
+        captchaLoadFailed.value = true;
+        captchaError.value = 'تعذر تحميل التحقق الأمني. يمكنك التواصل معنا عبر واتساب أو البريد الإلكتروني.';
+    }
 }
 
 function loadTurnstile() {
@@ -104,8 +117,41 @@ function loadTurnstile() {
 
     captchaScript.addEventListener('load', renderTurnstile, { once: true });
     captchaScript.addEventListener('error', () => {
-        captchaError.value = 'تعذر تحميل التحقق الأمني. حدّث الصفحة وحاول مرة أخرى.';
+        captchaLoadFailed.value = true;
+        captchaError.value = 'تعذر تحميل التحقق الأمني. يمكنك التواصل معنا عبر واتساب أو البريد الإلكتروني.';
     }, { once: true });
+
+    // The script tag may already have loaded on a previous SPA visit (so the
+    // load event will never fire again) or be blocked by CSP/network: poll
+    // briefly for the API, then surface a retry instead of a dead widget.
+    let attempts = 0;
+    clearInterval(captchaPollTimer);
+    captchaPollTimer = window.setInterval(() => {
+        attempts += 1;
+        if (window.turnstile) {
+            clearInterval(captchaPollTimer);
+            renderTurnstile();
+        } else if (attempts >= 40) { // ~10s
+            clearInterval(captchaPollTimer);
+            if (captchaWidgetId === null) {
+                captchaLoadFailed.value = true;
+                captchaError.value = 'تعذر تحميل التحقق الأمني. يمكنك التواصل معنا عبر واتساب أو البريد الإلكتروني.';
+            }
+        }
+    }, 250);
+}
+
+function retryTurnstile() {
+    captchaLoadFailed.value = false;
+    captchaError.value = '';
+    if (captchaWidgetId !== null && window.turnstile?.remove) {
+        window.turnstile.remove(captchaWidgetId);
+    }
+    captchaWidgetId = null;
+    // Drop a possibly-blocked script tag so the retry really re-requests it.
+    document.querySelector('script[data-altafawwuq-turnstile]')?.remove();
+    captchaScript = null;
+    loadTurnstile();
 }
 
 function resetTurnstile() {
@@ -174,6 +220,7 @@ function handleSubmit() {
 onMounted(loadTurnstile);
 
 onBeforeUnmount(() => {
+    clearInterval(captchaPollTimer);
     if (captchaWidgetId !== null && window.turnstile?.remove) {
         window.turnstile.remove(captchaWidgetId);
     }
@@ -182,7 +229,12 @@ onBeforeUnmount(() => {
 
 <template>
     <AppLayout>
-        <Head title="تواصل معنا" />
+        <Head title="تواصل معنا">
+            <meta name="description" content="تواصل مع بوابة المجد التعليمية: الدعم الفني والمالي، الحجز والاستفسار عن الحصص والمعلمين في قطر." />
+            <meta property="og:title" content="تواصل معنا — بوابة المجد التعليمية" />
+            <meta property="og:description" content="الدعم الفني والمالي والحجز والاستفسار عن الحصص والمعلمين في قطر." />
+            <meta property="og:type" content="website" />
+        </Head>
 
         <div class="bg-transparent py-16" dir="rtl">
             <div class="container-app px-4 max-w-4xl">
@@ -251,12 +303,15 @@ onBeforeUnmount(() => {
                                     maxlength="100"
                                     type="text"
                                     autocomplete="name"
-                                    class="input py-2 text-sm w-full"
+                                    class="input py-2 text-sm w-full dark:text-white"
                                     :class="{ 'ring-2 ring-red-500': form.errors.name }"
+                                    :aria-invalid="!!form.errors.name"
+                                    aria-describedby="contact-name-error"
+                                    @input="form.clearErrors('name')"
                                     placeholder="اكتب اسمك هنا"
                                 >
                                 <div class="flex items-center justify-between mt-1">
-                                    <p v-if="form.errors.name" class="text-red-500 text-xs">{{ form.errors.name }}</p>
+                                    <p v-if="form.errors.name" id="contact-name-error" role="alert" class="text-red-500 text-xs">{{ form.errors.name }}</p>
                                     <span class="text-[10px] text-surface-400 mr-auto">{{ nameLength }}/100</span>
                                 </div>
                             </div>
@@ -270,11 +325,14 @@ onBeforeUnmount(() => {
                                         type="email"
                                         maxlength="255"
                                         autocomplete="email"
-                                        class="input py-2 text-sm w-full"
+                                        class="input py-2 text-sm w-full dark:text-white"
                                         :class="{ 'ring-2 ring-red-500': form.errors.email }"
+                                        :aria-invalid="!!form.errors.email"
+                                        aria-describedby="contact-email-error"
+                                        @input="form.clearErrors('email')"
                                         placeholder="اكتب بريدك الإلكتروني"
                                     >
-                                    <p v-if="form.errors.email" class="text-red-500 text-xs mt-1">{{ form.errors.email }}</p>
+                                    <p v-if="form.errors.email" id="contact-email-error" role="alert" class="text-red-500 text-xs mt-1">{{ form.errors.email }}</p>
                                 </div>
                                 <div>
                                     <label for="contact-phone" class="block text-xs font-semibold text-surface-600 dark:text-surface-400 mb-1.5">رقم الهاتف *</label>
@@ -287,11 +345,14 @@ onBeforeUnmount(() => {
                                         inputmode="tel"
                                         autocomplete="tel"
                                         dir="ltr"
-                                        class="input py-2 text-sm w-full text-left"
+                                        class="input py-2 text-sm w-full text-left dark:text-white"
                                         :class="{ 'ring-2 ring-red-500': form.errors.phone }"
+                                        :aria-invalid="!!form.errors.phone"
+                                        aria-describedby="contact-phone-error"
+                                        @input="form.clearErrors('phone')"
                                         placeholder="+974 5555 5555"
                                     >
-                                    <p v-if="form.errors.phone" class="text-red-500 text-xs mt-1">{{ form.errors.phone }}</p>
+                                    <p v-if="form.errors.phone" id="contact-phone-error" role="alert" class="text-red-500 text-xs mt-1">{{ form.errors.phone }}</p>
                                 </div>
                             </div>
 
@@ -303,19 +364,25 @@ onBeforeUnmount(() => {
                                     required
                                     maxlength="5000"
                                     rows="5"
-                                    class="input py-2 text-sm w-full resize-none"
+                                    class="input py-2 text-sm w-full resize-none dark:text-white"
                                     :class="{ 'ring-2 ring-red-500': form.errors.message }"
+                                    :aria-invalid="!!form.errors.message"
+                                    aria-describedby="contact-message-error"
+                                    @input="form.clearErrors('message')"
                                     placeholder="اكتب رسالتك أو مشكلتك الفنية بالتفصيل..."
                                 ></textarea>
                                 <div class="flex items-center justify-between mt-1">
-                                    <p v-if="form.errors.message" class="text-red-500 text-xs">{{ form.errors.message }}</p>
+                                    <p v-if="form.errors.message" id="contact-message-error" role="alert" class="text-red-500 text-xs">{{ form.errors.message }}</p>
                                     <span class="text-[10px] text-surface-400 mr-auto">{{ messageWordCount }} كلمة · {{ messageLength }}/5000</span>
                                 </div>
                             </div>
 
                             <div class="rounded-xl border border-surface-200 dark:border-surface-700 p-3">
                                 <div ref="captchaContainer" class="min-h-[65px] flex items-center justify-center" dir="ltr"></div>
-                                <p v-if="!captchaConfigured" class="text-center text-xs text-amber-600 dark:text-amber-300">التحقق الأمني غير متاح حاليًا.</p>
+                                <p v-if="!captchaConfigured" class="text-center text-xs text-amber-600 dark:text-amber-300">التحقق الأمني غير متاح حاليًا. يمكنك التواصل معنا مباشرة عبر واتساب أو البريد الإلكتروني الموضحين بجانب النموذج.</p>
+                                <div v-if="captchaConfigured && captchaLoadFailed" class="text-center mt-2">
+                                    <button type="button" @click="retryTurnstile" class="btn-outline btn-sm">إعادة محاولة تحميل التحقق الأمني</button>
+                                </div>
                                 <p v-if="captchaError || form.errors.captcha_token" class="text-center text-red-500 text-xs mt-1">
                                     {{ captchaError || form.errors.captcha_token }}
                                 </p>
