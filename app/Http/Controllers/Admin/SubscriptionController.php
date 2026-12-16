@@ -68,8 +68,8 @@ class SubscriptionController extends Controller
             ->when(! empty($filters['type']), fn ($q) => $q->where('type', $filters['type']))
             ->when(! empty($filters['search']), fn ($q) => $q->whereHas(
                 'student',
-                fn ($s) => $s->where('name', 'like', '%' . $filters['search'] . '%')
-                    ->orWhere('email', 'like', '%' . $filters['search'] . '%'),
+                fn ($s) => $s->where('name', 'like', '%' . addcslashes((string) $filters['search'], '%_\\') . '%')
+                    ->orWhere('email', 'like', '%' . addcslashes((string) $filters['search'], '%_\\') . '%'),
             ))
             ->latest()
             ->paginate(10)
