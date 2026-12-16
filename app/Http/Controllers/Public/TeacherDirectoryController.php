@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Public;
 
 use App\Domain\User\Models\User;
 use App\Http\Controllers\Controller;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -13,7 +14,19 @@ class TeacherDirectoryController extends Controller
 {
     public function index(): Response
     {
-        $teachers = User::role('teacher')
+        // Public, identical for every visitor: cache 15 minutes (featured
+        // teachers first, capped at 100) instead of rebuilding per request.
+        $teachers = Cache::remember('public.teacher_directory', now()->addMinutes(15), fn () => $this->teachers());
+
+        return Inertia::render('Public/Teachers', [
+            'teachers' => $teachers,
+        ]);
+    }
+
+    /** @return \Illuminate\Support\Collection<int, array<string, mixed>> */
+    private function teachers()
+    {
+        return User::role('teacher')
             ->where('is_active', true)
             ->withAvg([
                 'reviewsReceived as approved_rating' => fn ($query) => $query->where('is_approved', true),
@@ -34,6 +47,7 @@ class TeacherDirectoryController extends Controller
             ])
             ->orderByDesc('is_featured')
             ->orderByDesc('created_at')
+            ->limit(100)
             ->get([
                 'id',
                 'name',
@@ -79,9 +93,5 @@ class TeacherDirectoryController extends Controller
                 ];
             })
             ->values();
-
-        return Inertia::render('Public/Teachers', [
-            'teachers' => $teachers,
-        ]);
     }
 }
