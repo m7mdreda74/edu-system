@@ -697,7 +697,7 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                         <table class="w-full border-collapse text-center text-xs min-w-[960px] border border-surface-600 rounded-xl overflow-hidden">
                             <thead>
                                 <tr class="bg-surface-800">
-                                    <th class="sticky right-0 z-10 bg-surface-800 border border-surface-600 px-3 py-2.5 font-black text-white w-24">
+                                    <th class="sticky start-0 z-10 bg-surface-800 border border-surface-600 px-3 py-2.5 font-black text-white w-24">
                                         اليوم / الساعة
                                     </th>
                                     <th
@@ -711,7 +711,7 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                             </thead>
                             <tbody>
                                 <tr v-for="day in DAYS_ORDER" :key="day.value">
-                                    <td class="sticky right-0 z-10 bg-surface-800 border border-surface-600 px-3 py-2.5 font-black text-white whitespace-nowrap">
+                                    <td class="sticky start-0 z-10 bg-surface-800 border border-surface-600 px-3 py-2.5 font-black text-white whitespace-nowrap">
                                         {{ day.label }}
                                     </td>
                                     <td v-for="h in HOURS" :key="`${day.value}-${h.hour}`" class="p-0 border border-surface-600">
@@ -719,7 +719,7 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                                             type="button"
                                             class="w-full h-11 text-[11px] transition-all flex items-center justify-center px-1"
                                             :class="cellMeta(getOccupiedByOther(day.value, h.start, h.end), isSlotSelected(day.value, h)).classes"
-                                            :title="cellMeta(getOccupiedByOther(day.value, h.start, h.end), isSlotSelected(day.value, h)).tooltip"
+                                            :title="cellMeta(getOccupiedByOther(day.value, h.start, h.end), isSlotSelected(day.value, h)).tooltip" aria-label="cellMeta(getOccupiedByOther(day.value, h.start, h.end), isSlotSelected(day.value, h)).tooltip"
                                             :disabled="Boolean(getOccupiedByOther(day.value, h.start, h.end))"
                                             @click="toggleScheduleCell(day.value, h)"
                                         >
@@ -880,7 +880,7 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
 
                                             <div v-else-if="lesson.has_video" :class="SLOT_BOX">
                                                 <p v-if="lesson.has_uploaded_video" class="text-xs text-primary-300 truncate">فيديو مرفوع: {{ lesson.video_file_name }}</p>
-                                                <a v-else :href="lesson.video_url" target="_blank" rel="noopener" dir="ltr" class="block text-xs text-primary-300 hover:underline truncate">{{ lesson.video_url }}</a>
+                                                <a v-else :href="lesson.video_url" target="_blank" rel="noopener noreferrer" dir="ltr" class="block text-xs text-primary-300 hover:underline truncate">{{ lesson.video_url }}</a>
                                                 <p class="text-xs text-surface-400 mt-1">{{ formatDuration(lesson.duration_seconds) }}</p>
                                                 <div v-if="!lesson.is_live_recording" class="flex gap-1 mt-2">
                                                     <button type="button" class="btn-ghost btn-sm" @click="openVideo(lesson)">تعديل</button>
@@ -906,7 +906,7 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                                             <div :class="SLOT_HEAD"><Icon name="book" class="w-4 h-4 text-accent-400" /><span>ملزمة الشرح</span></div>
 
                                             <div v-if="lesson.has_booklet" :class="SLOT_BOX">
-                                                <a :href="lesson.booklet_path" target="_blank" rel="noopener" class="flex items-center gap-1.5 text-xs text-primary-300 hover:underline min-w-0">
+                                                <a :href="lesson.booklet_path" target="_blank" rel="noopener noreferrer" class="flex items-center gap-1.5 text-xs text-primary-300 hover:underline min-w-0">
                                                     <Icon name="download" class="w-3.5 h-3.5 shrink-0" />
                                                     <span class="truncate">{{ fileName(lesson.booklet_path) }}</span>
                                                 </a>
@@ -929,7 +929,7 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                                             <div :class="SLOT_HEAD"><Icon name="attachment" class="w-4 h-4 text-emerald-400" /><span>التقييم الدوري</span></div>
 
                                             <div v-if="lesson.homework" :class="SLOT_BOX">
-                                                <a :href="lesson.homework.file_path" target="_blank" rel="noopener" class="flex items-center gap-1.5 text-xs text-primary-300 hover:underline min-w-0">
+                                                <a :href="lesson.homework.file_path" target="_blank" rel="noopener noreferrer" class="flex items-center gap-1.5 text-xs text-primary-300 hover:underline min-w-0">
                                                     <Icon name="download" class="w-3.5 h-3.5 shrink-0" />
                                                     <span class="truncate">{{ fileName(lesson.homework.file_path) }}</span>
                                                 </a>
@@ -1007,7 +1007,7 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                                     <div class="min-w-0">
                                         <div :class="SLOT_HEAD"><Icon name="file" class="w-4 h-4 text-accent-400" /><span>النموذج الورقي</span></div>
                                         <div v-if="unit.paper_exam" :class="SLOT_BOX">
-                                            <a :href="unit.paper_exam.file_path" target="_blank" rel="noopener" class="flex items-center gap-1.5 text-xs text-primary-300 hover:underline min-w-0">
+                                            <a :href="unit.paper_exam.file_path" target="_blank" rel="noopener noreferrer" class="flex items-center gap-1.5 text-xs text-primary-300 hover:underline min-w-0">
                                                 <Icon name="download" class="w-3.5 h-3.5 shrink-0" />
                                                 <span class="truncate">{{ fileName(unit.paper_exam.file_path) }}</span>
                                             </a>
