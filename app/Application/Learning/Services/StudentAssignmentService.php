@@ -125,6 +125,47 @@ class StudentAssignmentService
         return ['items' => $items, 'summary' => $summary];
     }
 
+    /**
+     * Count of pending + in-progress homework for dashboard badges, without
+     * building the full item list. Mirrors status(): a worksheet counts when
+     * it has no submitted/graded submission and is not past its due date
+     * (pending vs in-progress only differs by lesson progress; both count).
+     * The missing-homework alert evaluation that forStudent() performs is
+     * preserved so dashboard visits keep triggering it exactly as before.
+     */
+    public function countPendingForStudent(User $student): int
+    {
+        try {
+            app(AcademicAlertService::class)->sendMissingHomeworkAlertsForStudent($student);
+        } catch (\Throwable) {
+            // Keep resilient even if notification evaluation encounters an issue
+        }
+
+        $assignmentIds = Subscription::active()
+            ->where('student_id', $student->id)
+            ->pluck('teaching_assignment_id')
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($assignmentIds->isEmpty()) {
+            return 0;
+        }
+
+        return Worksheet::query()
+            ->where('type', Worksheet::TYPE_HOMEWORK)
+            ->whereHas('unit', fn ($query) => $query
+                ->whereIn('teaching_assignment_id', $assignmentIds)
+                ->where('is_published', true))
+            ->where(function ($query): void {
+                $query->whereNull('due_date')->orWhereDate('due_date', '>=', today());
+            })
+            ->whereDoesntHave('submissions', fn ($query) => $query
+                ->where('student_id', $student->id)
+                ->where(fn ($q) => $q->whereNotNull('submitted_at')->orWhereNotNull('graded_at')))
+            ->count();
+    }
+
     /** @return array<string, int> */
     private function emptySummary(): array
     {
