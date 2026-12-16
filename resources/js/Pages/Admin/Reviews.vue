@@ -112,7 +112,7 @@ async function approveAll() {
                     </button>
                 </div>
 
-                <input v-model="search" type="text" maxlength="100" class="input flex-1 min-w-[200px]" placeholder="ابحث باسم المعلم أو الطالب..." />
+                <input aria-label="ابحث باسم المعلم أو الطالب" v-model="search" type="text" maxlength="100" class="input flex-1 min-w-[200px]" placeholder="ابحث باسم المعلم أو الطالب..." />
             </div>
 
             <!-- List -->
@@ -120,7 +120,7 @@ async function approveAll() {
                 <article v-for="review in reviews.data" :key="review.id" class="card p-5">
                     <div class="flex items-start gap-4 flex-wrap">
                         <div class="avatar-md shrink-0">
-                            <img v-if="review.user?.avatar" :src="review.user.avatar" :alt="review.user.name" class="w-full h-full object-cover" />
+                            <img loading="lazy" decoding="async" v-if="review.user?.avatar" :src="review.user.avatar" :alt="review.user.name" class="w-full h-full object-cover" />
                             <span v-else class="text-primary-700 dark:text-primary-300 font-bold">{{ review.user?.name?.charAt(0) }}</span>
                         </div>
 
