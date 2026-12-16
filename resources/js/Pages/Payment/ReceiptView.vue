@@ -74,7 +74,7 @@ const gatewayName = computed(() => {
                 <!-- Invoice Header -->
                 <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 pb-8 border-b border-surface-100 dark:border-surface-800">
                     <div class="flex items-center gap-4">
-                        <img src="/images/logo-icon.png" alt="بوابة المجد التعليمية" class="w-16 h-16 object-contain" />
+                        <img loading="lazy" decoding="async" src="/images/logo-icon.png" alt="بوابة المجد التعليمية" class="w-16 h-16 object-contain" />
                         <div>
                             <h1 class="text-xl sm:text-2xl font-black text-surface-950 dark:text-white tracking-tight">بوابة المجد التعليمية</h1>
                             <p class="text-xs text-surface-500 dark:text-surface-400 font-medium mt-0.5">السجل التجاري: 192652</p>
@@ -101,7 +101,7 @@ const gatewayName = computed(() => {
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 py-6 border-b border-surface-100 dark:border-surface-800 text-xs">
                     <!-- Student details -->
                     <div class="space-y-1.5 bg-surface-50 dark:bg-surface-800/40 p-4 rounded-2xl">
-                        <span class="text-[10px] font-bold text-surface-400 uppercase tracking-wider block">بيانات الطالب والمشترك:</span>
+                        <span class="text-[10px] font-bold text-surface-400 block">بيانات الطالب والمشترك:</span>
                         <p class="text-sm font-bold text-surface-900 dark:text-white">{{ payment.student?.name }}</p>
                         <p v-if="payment.student?.phone" class="text-surface-600 dark:text-surface-300 font-mono" dir="ltr">📱 {{ payment.student.phone }}</p>
                         <p v-if="payment.student?.grade_level" class="text-surface-500">الصف الدراسي: <span class="font-bold text-surface-700 dark:text-surface-200">{{ payment.student.grade_level }}</span></p>
@@ -110,7 +110,7 @@ const gatewayName = computed(() => {
 
                     <!-- Payment details -->
                     <div class="space-y-1.5 bg-surface-50 dark:bg-surface-800/40 p-4 rounded-2xl">
-                        <span class="text-[10px] font-bold text-surface-400 uppercase tracking-wider block">تفاصيل العملية المالية:</span>
+                        <span class="text-[10px] font-bold text-surface-400 block">تفاصيل العملية المالية:</span>
                         <p class="text-surface-600 dark:text-surface-300">
                             طريقة الدفع: <span class="font-semibold text-surface-900 dark:text-white">{{ gatewayName }}</span>
                         </p>
@@ -180,7 +180,7 @@ const gatewayName = computed(() => {
                     <div class="flex items-center gap-3">
                         <div v-if="payment.is_paid" class="w-12 h-12 rounded-xl border border-accent-500/40 bg-accent-50/30 dark:bg-accent-950/20 flex flex-col items-center justify-center text-accent-600 dark:text-accent-400 shrink-0">
                             <Icon name="success" class="w-5 h-5" />
-                            <span class="text-[8px] font-black uppercase">معتمد</span>
+                            <span class="text-[8px] font-black">معتمد</span>
                         </div>
                         <div>
                             <p class="font-bold text-surface-700 dark:text-surface-300">{{ payment.is_paid ? 'إيصال سداد صادر آلياً من نظام بوابة المجد التعليمية' : 'تفاصيل عملية الدفع من نظام بوابة المجد التعليمية' }}</p>

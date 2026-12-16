@@ -79,7 +79,7 @@ function formatDate(val) {
                 <div class="flex flex-wrap items-center gap-3 flex-1">
                     <div class="relative min-w-[220px] flex-1">
                         <Icon name="search" class="w-5 h-5 text-surface-400 absolute start-3 top-1/2 -translate-y-1/2" />
-                        <input
+                        <input aria-label="ابحث باسم الطالب أو البريد"
                             v-model="search"
                             type="text"
                             class="input ps-10 text-sm"
@@ -131,7 +131,7 @@ function formatDate(val) {
                                 <td class="p-4">
                                     <div class="flex items-center gap-3">
                                         <div class="w-10 h-10 rounded-full bg-primary-500/10 text-primary-600 flex items-center justify-center font-bold text-sm overflow-hidden shrink-0">
-                                            <img v-if="student.avatar" :src="student.avatar" :alt="student.name" class="w-full h-full object-cover" />
+                                            <img loading="lazy" decoding="async" v-if="student.avatar" :src="student.avatar" :alt="student.name" class="w-full h-full object-cover" />
                                             <span v-else>{{ student.name?.charAt(0) }}</span>
                                         </div>
                                         <div>

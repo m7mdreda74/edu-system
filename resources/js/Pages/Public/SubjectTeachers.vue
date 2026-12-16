@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
+import { countLabel } from '@/lib/arabic';
 import { Head, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import TeacherCard from '@/Components/TeacherCard.vue';
@@ -72,7 +73,7 @@ const sortedTeachers = computed(() => {
             <div class="container-app">
                 <div v-if="teachers.length" class="flex items-center justify-between gap-4 mb-6 flex-wrap">
                     <p class="text-sm text-surface-500 dark:text-surface-400">
-                        {{ teachers.length }} معلم متاح لـ<span class="font-bold"> {{ grade.name }}</span>
+                        {{ countLabel(teachers.length, 'معلم') }} متاح لـ<span class="font-bold"> {{ grade.name }}</span>
                     </p>
 
                     <div class="flex items-center gap-2">

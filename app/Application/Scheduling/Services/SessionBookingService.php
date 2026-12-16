@@ -10,7 +10,9 @@ use App\Domain\Scheduling\Models\SessionBooking;
 use App\Domain\Scheduling\Models\TeachingGroup;
 use App\Domain\User\Models\User;
 use App\Notifications\GenericDatabaseNotification;
+use App\Support\Notifications\AdminRecipients;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use LogicException;
 
 class SessionBookingService
@@ -85,7 +87,7 @@ class SessionBookingService
             $typeStr = $isPrivate ? 'حصة خاصة (برايفت 1-on-1)' : "مجموعة '{$booking->group->name}'";
             $titleStr = $isPrivate ? 'حجز حصة خاصة (برايفت) 🎯' : 'اشتراك وحجز مقعد في المجموعة 👥';
 
-            $groupTeacher->notify(new GenericDatabaseNotification([
+            $groupTeacher->notifyNow(new GenericDatabaseNotification([
                 'title' => $titleStr,
                 'message' => "اشترك وحجز معك الطالب '{$student->name}' في {$typeStr} لمادة {$subjectName}" . ($scheduleText ? " - موعد {$scheduleText}" : '') . '.',
                 'link' => route('teacher.dashboard'),
@@ -138,7 +140,7 @@ class SessionBookingService
         if ($privateTeacher && $booking->privateSlot) {
             $slotTime = \Illuminate\Support\Carbon::parse($booking->privateSlot->starts_at)->locale('ar')->translatedFormat('l d F · h:i A');
             $subjectName = $booking->privateSlot->assignment?->subject?->name ?? 'المادة';
-            $privateTeacher->notify(new GenericDatabaseNotification([
+            $privateTeacher->notifyNow(new GenericDatabaseNotification([
                 'title' => 'حجز جلسة خاصة (برايفت) 🎯',
                 'message' => "حجز معك الطالب '{$student->name}' جلسة خاصة (برايفت) لمادة {$subjectName} - موعد {$slotTime}.",
                 'link' => route('teacher.dashboard'),
@@ -202,7 +204,7 @@ class SessionBookingService
 
         $slotTime = \Illuminate\Support\Carbon::parse($booking->privateSlot?->starts_at)->locale('ar')->translatedFormat('l d F · h:i A');
         $subjectName = $booking->privateSlot?->assignment?->subject?->name ?? 'المادة';
-        $booking->privateSlot?->assignment?->teacher?->notify(new GenericDatabaseNotification([
+        $booking->privateSlot?->assignment?->teacher?->notifyNow(new GenericDatabaseNotification([
             'title' => 'حجز حصة تجريبية مجانية 🎁',
             'message' => "حجز معك الطالب '{$student->name}' الحصة التجريبية المجانية لمادة {$subjectName}" . ($slotTime ? " - موعد {$slotTime}" : '') . '.',
             'link' => route('teacher.dashboard'),
@@ -229,8 +231,7 @@ class SessionBookingService
 
     private function notifyAdmins(SessionBooking $booking): void
     {
-        foreach (User::role('admin')->get() as $admin) {
-            $admin->notify(new AdminSessionBookingNotification($booking));
-        }
+        // Cached admin list + batched sendNow (no queue worker on serverless).
+        Notification::sendNow(AdminRecipients::get(), new AdminSessionBookingNotification($booking));
     }
 }

@@ -1,9 +1,11 @@
 <script setup>
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { paginationLabel } from '@/lib/arabic';
 import { computed, ref } from 'vue';
 import axios from 'axios';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
+import SafeHtml from '@/Components/SafeHtml.vue';
 import { useTeacherGroupReturn } from '@/composables/useTeacherGroupReturn';
 
 const { backHref, backLabel } = useTeacherGroupReturn({
@@ -351,7 +353,7 @@ const statusClasses = {
                                             <button
                                                 type="button"
                                                 class="btn-ghost btn-xs text-primary-600 h-7 px-1.5"
-                                                title="حفظ الملاحظة"
+                                                title="حفظ الملاحظة" aria-label="حفظ الملاحظة"
                                                 @click="saveQuizFeedback(row)"
                                             >
                                                 حفظ
@@ -387,14 +389,10 @@ const statusClasses = {
                             :href="link.url"
                             :class="['btn-ghost btn-sm', link.active ? 'bg-primary-500/10 text-primary-600' : '']"
                             preserve-state
-                            preserve-scroll
-                            v-html="link.label"
-                        />
+                            preserve-scroll>{{ paginationLabel(link.label) }}</Link>
                         <span
                             v-else
-                            class="btn-sm cursor-not-allowed text-surface-300 dark:text-surface-600"
-                            v-html="link.label"
-                        />
+                            class="btn-sm cursor-not-allowed text-surface-300 dark:text-surface-600">{{ paginationLabel(link.label) }}</span>
                     </template>
                 </nav>
             </section>
@@ -669,20 +667,20 @@ const statusClasses = {
                                         </div>
 
                                         <!-- Question Rich HTML Content (Formulation from Teacher) -->
-                                        <div
+                                        <SafeHtml
                                             class="prose prose-sm dark:prose-invert max-w-none text-surface-900 dark:text-surface-100 leading-relaxed font-medium bg-surface-0 dark:bg-surface-900/60 p-4 rounded-xl border border-surface-200/50 dark:border-surface-800/80"
-                                            v-html="q.question_text"
-                                        ></div>
+                                            :html="q.question_text || ''"
+                                        />
 
                                         <!-- Model Answer Box (If Teacher Provided) -->
                                         <div v-if="q.model_answer" class="bg-blue-50/60 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/40 rounded-xl p-3.5 space-y-1">
                                             <div class="text-[11px] font-black text-blue-700 dark:text-blue-300 flex items-center gap-1.5">
                                                 <span>💡 نموذج الإجابة الاسترشادي / معايير التصحيح:</span>
                                             </div>
-                                            <div
+                                            <SafeHtml
                                                 class="prose prose-xs dark:prose-invert max-w-none text-xs text-blue-900 dark:text-blue-200"
-                                                v-html="q.model_answer"
-                                            ></div>
+                                                :html="q.model_answer || ''"
+                                            />
                                         </div>
 
                                         <!-- Student's Submission Section -->
@@ -714,7 +712,7 @@ const statusClasses = {
                                                     </div>
                                                     <a
                                                         :href="q.file_download_url"
-                                                        target="_blank"
+                                                        target="_blank" rel="noopener noreferrer"
                                                         download
                                                         class="px-3 py-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-colors flex items-center gap-1 shadow-sm"
                                                     >

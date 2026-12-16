@@ -6,6 +6,7 @@ import Icon from '@/Components/Icon.vue';
 import NotificationBell from '@/Components/NotificationBell.vue';
 import ValidationErrorBanner from '@/Components/ValidationErrorBanner.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
+import { safeUrl } from '@/lib/sanitizeHtml';
 
 
 const authStore = useAuthStore();
@@ -225,6 +226,7 @@ const studentMobileLinks = computed(() => [
 
 <template>
     <div class="h-screen overflow-hidden bg-transparent flex" dir="rtl" lang="ar">
+        <a href="#main-content" class="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:top-2 focus:start-2 focus:bg-surface-900 focus:text-white focus:px-4 focus:py-2 focus:rounded-xl focus:font-bold">تخطَّ إلى المحتوى الرئيسي</a>
         <!-- Global Confirm Dialog -->
         <ConfirmDialog />
         
@@ -244,8 +246,8 @@ const studentMobileLinks = computed(() => [
                 <div class="h-16 flex items-center border-b border-surface-200 dark:border-surface-800 transition-all duration-300"
                      :class="isSidebarCollapsed ? 'px-0 justify-center' : 'px-6 justify-between'">
                     <Link :href="route('home')" prefetch cache-for="30s" class="flex items-center group" :class="isSidebarCollapsed ? 'gap-0' : 'gap-3'">
-                        <img src="/images/logo-icon.png" alt="بوابة المجد التعليمية" class="w-9 h-9 object-contain shrink-0 drop-shadow-sm transition-transform duration-300 group-hover:scale-105" />
-                        <span v-show="!isSidebarCollapsed" class="text-lg font-bold text-surface-900 dark:text-white tracking-wide group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">بوابة المجد التعليمية</span>
+                        <img src="/images/logo-icon.png" alt="" width="512" height="512" class="w-9 h-9 object-contain shrink-0 drop-shadow-sm transition-transform duration-300 group-hover:scale-105" />
+                        <span v-show="!isSidebarCollapsed" class="text-lg font-bold text-surface-900 dark:text-white group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">بوابة المجد التعليمية</span>
                     </Link>
                     <button v-show="!isSidebarCollapsed" type="button" @click="closeSidebar" class="lg:hidden text-surface-500 hover:text-surface-800 dark:text-surface-400 dark:hover:text-white" aria-label="إغلاق القائمة الجانبية">
                         ✕
@@ -270,7 +272,7 @@ const studentMobileLinks = computed(() => [
                 <nav aria-label="التنقل الرئيسي" class="flex-1 overflow-y-auto py-6 space-y-6 transition-all duration-300" :class="isSidebarCollapsed ? 'px-2' : 'px-3'">
                     <div v-for="group in menuGroups" :key="group.title" class="space-y-2">
                         <!-- Group Title -->
-                        <div v-show="!isSidebarCollapsed" class="px-4 text-[10px] font-bold text-surface-400 dark:text-surface-500 uppercase tracking-wider">
+                        <div v-show="!isSidebarCollapsed" class="px-4 text-[10px] font-bold text-surface-400 dark:text-surface-500">
                             {{ group.title }}
                         </div>
                         <div v-show="isSidebarCollapsed" class="border-b border-surface-100 dark:border-surface-800 mx-2 my-2"></div>
@@ -379,7 +381,7 @@ const studentMobileLinks = computed(() => [
             </div>
 
             <!-- Page Content -->
-            <main class="flex-1 overflow-x-hidden overflow-y-auto bg-transparent p-4 lg:p-6" :class="{ 'pb-24 md:pb-4 lg:pb-6': showStudentMobileNav }">
+            <main id="main-content" class="flex-1 overflow-x-hidden overflow-y-auto bg-transparent p-4 pb-24 lg:p-6 lg:pb-24" :class="{ 'pb-24 md:pb-4 lg:pb-6': showStudentMobileNav }">
                 <div class="dashboard-slot w-full min-h-full flex flex-col">
                     <!-- Horizontal Quick-Access Bar (Student pages only, excluding current page) -->
                     <nav
@@ -419,16 +421,16 @@ const studentMobileLinks = computed(() => [
 
             <!-- ── Floating WhatsApp Widget (Direct Support) ── -->
             <div v-if="$page.props.settings?.whatsapp_url"
-                 class="fixed bottom-4 left-4 sm:bottom-6 sm:left-6 z-40 flex flex-col items-center gap-1.5 pointer-events-none"
+                 class="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-3 sm:left-5 z-30 flex flex-col items-center gap-1.5 pointer-events-none"
                  :class="{ 'max-md:bottom-20': showStudentMobileNav }"
             >
                 <span class="hidden sm:block bg-surface-900 text-white text-[10px] font-bold px-3 py-1.5 rounded-xl shadow-lg border border-surface-800 pointer-events-none select-none">
                     واتساب الدعم
                 </span>
-                <a :href="$page.props.settings.whatsapp_url" 
+                <a :href="safeUrl($page.props.settings.whatsapp_url, '#')" 
                    target="_blank"
                    rel="noopener noreferrer"
-                   class="pointer-events-auto w-12 h-12 rounded-full bg-emerald-500 hover:bg-emerald-600 flex items-center justify-center text-white shadow-lg transition-transform duration-300 transform hover:scale-110 shadow-glow-accent"
+                   class="pointer-events-auto w-11 h-11 rounded-full bg-emerald-500 hover:bg-emerald-600 flex items-center justify-center text-white shadow-lg transition-transform duration-300 transform hover:scale-110 shadow-glow-accent"
                    aria-label="التواصل مع الدعم عبر واتساب"
                 >
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512" class="w-6 h-6 fill-current text-white"><path d="M380.9 97.1C339 55.1 283.2 32 223.9 32c-122.4 0-222 99.6-222 222 0 39.1 10.2 77.3 29.6 111L32 503l138.2-36.2c32.5 17.7 68.9 27 106.1 27h.1c122.3 0 224.1-99.6 224.1-222 0-59.3-25.2-115-67.1-157zm-157 341.6c-33.2 0-65.7-8.9-94-25.7l-6.7-4-82.1 21.5 21.9-80-4.4-7c-18.5-29.4-28.2-63.3-28.2-98.2 0-101.7 82.8-184.5 184.6-184.5 49.3 0 95.6 19.2 130.4 54.1 34.8 34.9 56.2 81.2 56.1 130.5 0 101.8-84.9 184.6-186.6 184.6zm101.2-138.2c-5.5-2.8-32.8-16.2-37.9-18-5.1-1.9-8.8-2.8-12.5 2.8-3.7 5.6-14.3 18-17.6 21.8-3.2 3.7-6.5 4.2-12 1.4-32.6-16.3-54-29.1-75.5-66-5.7-9.8 5.7-9.1 16.3-30.3 1.8-3.7.9-6.9-.5-9.7-1.4-2.8-12.5-30.1-17.1-41.2-4.5-10.8-9.1-9.3-12.5-9.5-3.2-.2-6.9-.2-10.6-.2-3.7 0-9.7 1.4-14.8 6.9-5.1 5.6-19.4 19-19.4 46.3 0 27.3 19.9 53.7 22.6 57.4 2.8 3.7 39.1 59.7 94.8 83.8 35.2 15.2 49 16.5 66.6 13.9 10.7-1.6 32.8-13.4 37.4-26.4 4.6-13 4.6-24.1 3.2-26.4-1.3-2.5-5-3.9-10.5-6.6z"/></svg>

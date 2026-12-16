@@ -188,75 +188,90 @@ class CurriculumController extends Controller
             ->where('is_active', true)
             ->get();
 
-        // Ensure valid secondary tracks are available whenever a teacher is assigned
-        // to Grade 11 or Grade 12 for a subject, while excluding Arts track for
-        // science-only subjects (Physics, Chemistry, Biology).
+        // Sibling secondary tracks (grade 11/12 science/arts/technology) must
+        // appear in the selector whenever a teacher is assigned to one track,
+        // excluding Arts for science-only subjects. The assignment rows are
+        // created lazily here because assignment creation lives in the admin
+        // user flow; to keep this GET cheap and effectively read-only in the
+        // steady state we (a) skip the grade lookup entirely when the teacher
+        // has no grade 11/12 secondary assignment, (b) check existence
+        // (including inactive rows) in one query, and (c) only write for
+        // genuinely missing tracks, appending them in memory instead of
+        // re-querying all assignments.
         $scienceOnlySubjects = ['الفيزياء', 'الكيمياء', 'الأحياء'];
-        $secondaryTrackedGrades = \App\Domain\Academic\Models\GradeLevel::query()
-            ->where('stage', 'secondary')
-            ->whereIn('track', ['science', 'arts', 'technology'])
-            ->where('is_active', true)
-            ->get();
+        $trackedAssignments = $rawAssignments->filter(function (TeachingAssignment $a) use ($extractBaseGrade): bool {
+            $gl = $a->gradeLevel;
 
-        $createdNewTrackAssignment = false;
-        foreach ($rawAssignments as $existingAssignment) {
-            $gl = $existingAssignment->gradeLevel;
-            if (! $gl || $gl->stage !== 'secondary') {
-                continue;
-            }
-            $base = $extractBaseGrade($gl);
-            if (! in_array($base['key'], ['grade_11', 'grade_12'], true)) {
-                continue;
-            }
+            return $gl
+                && $gl->stage === 'secondary'
+                && in_array($extractBaseGrade($gl)['key'], ['grade_11', 'grade_12'], true);
+        });
 
-            $subjectName = trim((string) ($existingAssignment->subject?->name ?? ''));
-            $isScienceOnly = in_array($subjectName, $scienceOnlySubjects, true);
+        if ($trackedAssignments->isNotEmpty()) {
+            $secondaryTrackedGrades = \App\Domain\Academic\Models\GradeLevel::query()
+                ->where('stage', 'secondary')
+                ->whereIn('track', ['science', 'arts', 'technology'])
+                ->where('is_active', true)
+                ->get();
 
-            $siblingGrades = $secondaryTrackedGrades->filter(function ($candidate) use ($base, $isScienceOnly) {
-                if (! str_starts_with((string) $candidate->key, $base['key'] . '_')) {
-                    return false;
+            // Candidate (subject, sibling grade) pairs implied by current assignments.
+            $candidates = [];
+            foreach ($trackedAssignments as $existingAssignment) {
+                $base = $extractBaseGrade($existingAssignment->gradeLevel);
+                $subjectName = trim((string) ($existingAssignment->subject?->name ?? ''));
+                $isScienceOnly = in_array($subjectName, $scienceOnlySubjects, true);
+
+                foreach ($secondaryTrackedGrades as $siblingGrade) {
+                    if (! str_starts_with((string) $siblingGrade->key, $base['key'] . '_')) {
+                        continue;
+                    }
+                    if ($isScienceOnly && $siblingGrade->track === 'arts') {
+                        continue;
+                    }
+                    $candidates[(int) $existingAssignment->subject_id . ':' . (int) $siblingGrade->id] = [
+                        'source' => $existingAssignment,
+                        'grade' => $siblingGrade,
+                    ];
                 }
-                if ($isScienceOnly && $candidate->track === 'arts') {
-                    return false;
-                }
+            }
 
-                return true;
+            $missing = array_filter($candidates, function (array $candidate) use ($rawAssignments): bool {
+                return ! $rawAssignments->contains(
+                    fn (TeachingAssignment $a) => (int) $a->subject_id === (int) $candidate['source']->subject_id
+                        && (int) $a->grade_level_id === (int) $candidate['grade']->id
+                );
             });
 
-            foreach ($siblingGrades as $siblingGrade) {
-                $alreadyLoaded = $rawAssignments->contains(
-                    fn (TeachingAssignment $a) =>
-                        (int) $a->subject_id === (int) $existingAssignment->subject_id
-                        && (int) $a->grade_level_id === (int) $siblingGrade->id
-                );
+            if ($missing !== []) {
+                // One existence check covering inactive rows too, so a
+                // deactivated sibling is reactivated instead of duplicated.
+                $existingRows = TeachingAssignment::query()
+                    ->where('teacher_id', $teacherId)
+                    ->whereIn('subject_id', collect($missing)->map(fn ($c) => (int) $c['source']->subject_id)->unique())
+                    ->whereIn('grade_level_id', collect($missing)->map(fn ($c) => (int) $c['grade']->id)->unique())
+                    ->get()
+                    ->keyBy(fn (TeachingAssignment $a): string => (int) $a->subject_id . ':' . (int) $a->grade_level_id);
 
-                if (! $alreadyLoaded) {
-                    $ta = TeachingAssignment::firstOrCreate(
-                        [
-                            'teacher_id'     => $teacherId,
-                            'subject_id'     => $existingAssignment->subject_id,
-                            'grade_level_id' => $siblingGrade->id,
-                        ],
-                        [
-                            'private_monthly_price' => $existingAssignment->private_monthly_price ?? 0,
-                            'accepts_private'       => (bool) $existingAssignment->accepts_private,
-                            'currency'              => $existingAssignment->currency ?? 'QAR',
-                            'is_active'             => true,
-                        ]
-                    );
+                foreach ($missing as $key => $candidate) {
+                    $source = $candidate['source'];
+                    $siblingGrade = $candidate['grade'];
+                    $ta = $existingRows->get($key) ?? TeachingAssignment::create([
+                        'teacher_id' => $teacherId,
+                        'subject_id' => $source->subject_id,
+                        'grade_level_id' => $siblingGrade->id,
+                        'private_monthly_price' => $source->private_monthly_price ?? 0,
+                        'accepts_private' => (bool) $source->accepts_private,
+                        'currency' => $source->currency ?? 'QAR',
+                        'is_active' => true,
+                    ]);
                     if (! $ta->is_active) {
                         $ta->update(['is_active' => true]);
                     }
-                    $createdNewTrackAssignment = true;
+                    $ta->setRelation('subject', $source->subject);
+                    $ta->setRelation('gradeLevel', $siblingGrade);
+                    $rawAssignments->push($ta);
                 }
             }
-        }
-
-        if ($createdNewTrackAssignment) {
-            $rawAssignments = TeachingAssignment::with(['subject:id,name', 'gradeLevel:id,key,name,stage,track'])
-                ->where('teacher_id', $teacherId)
-                ->where('is_active', true)
-                ->get();
         }
 
         $allAssignments = $rawAssignments
@@ -1225,7 +1240,7 @@ class CurriculumController extends Controller
             ]);
 
             throw ValidationException::withMessages([
-                'blob_url' => 'تعذر التحقق من الملف المرفوع: '.$exception->getMessage(),
+                'blob_url' => 'تعذر التحقق من الملف المرفوع. حاول مرة أخرى.',
             ]);
         }
     }

@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
+import { paginationLabel } from '@/lib/arabic';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
@@ -336,7 +337,7 @@ const statusLabels = {
 
             <!-- Search & Filters -->
             <div class="card p-4 flex flex-col lg:flex-row gap-3">
-                <input
+                <input aria-label="ابحث بالعنوان أو الوصف أو التصنيف"
                     v-model="search"
                     class="input flex-1"
                     placeholder="ابحث بالعنوان أو الوصف أو التصنيف..."
@@ -382,7 +383,7 @@ const statusLabels = {
                         <a
                             v-if="resource.file_url"
                             :href="resource.file_url"
-                            target="_blank"
+                            target="_blank" rel="noopener noreferrer"
                             class="btn-outline btn-sm shrink-0"
                         >
                             فتح الملف
@@ -525,9 +526,7 @@ const statusLabels = {
                     v-for="link in resources.links"
                     :key="link.label"
                     :href="link.url ?? '#'"
-                    :class="['btn-ghost btn-sm', link.active ? 'bg-primary-500/10 text-primary-600 font-bold' : '']"
-                    v-html="link.label"
-                />
+                    :class="['btn-ghost btn-sm', link.active ? 'bg-primary-500/10 text-primary-600 font-bold' : '']">{{ paginationLabel(link.label) }}</Link>
             </div>
         </div>
     </DashboardLayout>

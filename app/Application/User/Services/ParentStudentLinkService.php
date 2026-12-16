@@ -110,8 +110,12 @@ class ParentStudentLinkService
         return $link;
     }
 
-    /** Explicitly authorized link used by registration/admin account creation. */
-    public function linkExistingParent(User $student, string $parentPhone): ParentStudentLink
+    /**
+     * Link to an existing parent. Admin creation is explicitly authorized
+     * (approved immediately); self-registration requires parent consent, so
+     * the link stays pending until the parent approves it (M2).
+     */
+    public function linkExistingParent(User $student, string $parentPhone, bool $requireParentConsent = false): ParentStudentLink
     {
         $parent = User::query()
             ->where('phone', PhoneNumber::normalize($parentPhone))
@@ -124,29 +128,42 @@ class ParentStudentLinkService
             ]);
         }
 
-        return DB::transaction(function () use ($parent, $student): ParentStudentLink {
+        $link = DB::transaction(function () use ($parent, $student, $requireParentConsent): ParentStudentLink {
             $link = ParentStudentLink::query()->firstOrNew([
                 'parent_user_id' => $parent->id,
                 'student_user_id' => $student->id,
             ]);
+            if ($link->isApproved()) {
+                return $link;
+            }
             $link->fill([
                 'relationship' => 'guardian',
-                'status' => ParentStudentLink::STATUS_APPROVED,
+                'status' => $requireParentConsent ? ParentStudentLink::STATUS_PENDING : ParentStudentLink::STATUS_APPROVED,
                 'requested_by_user_id' => $student->id,
-                'verified_at' => now(),
+                'verified_at' => $requireParentConsent ? null : now(),
                 'expires_at' => null,
-                'responded_at' => now(),
+                'responded_at' => $requireParentConsent ? null : now(),
             ]);
             $link->save();
 
-            AuditLogger::record('parent_student_link.authorized', $link, [
+            AuditLogger::record($requireParentConsent ? 'parent_student_link.requested' : 'parent_student_link.authorized', $link, [
                 'parent_user_id' => $parent->id,
                 'student_user_id' => $student->id,
-                'source' => 'explicit_account_creation',
+                'source' => $requireParentConsent ? 'student_registration' : 'explicit_account_creation',
             ], $student);
 
             return $link;
         });
+
+        if ($requireParentConsent) {
+            $parent->notify(new GenericDatabaseNotification([
+                'title' => 'طلب ربط حساب طالب',
+                'message' => "طلب {$student->name} ربط حسابه بحسابك. راجع الطلب من لوحة ولي الأمر.",
+                'link' => route('parent.dashboard'),
+            ]));
+        }
+
+        return $link;
     }
 
     public function approveRequest(User $student, int $linkId): ParentStudentLink
@@ -157,6 +174,7 @@ class ParentStudentLinkService
                 ->with('parent')
                 ->whereKey($linkId)
                 ->where('student_user_id', $student->id)
+                ->where('requested_by_user_id', '!=', $student->id)
                 ->whereNull('verified_at')
                 ->where('status', ParentStudentLink::STATUS_PENDING)
                 ->lockForUpdate()
@@ -205,6 +223,7 @@ class ParentStudentLinkService
                 ->with('parent')
                 ->whereKey($linkId)
                 ->where('student_user_id', $student->id)
+                ->where('requested_by_user_id', '!=', $student->id)
                 ->whereNull('verified_at')
                 ->where('status', ParentStudentLink::STATUS_PENDING)
                 ->lockForUpdate()
@@ -226,6 +245,52 @@ class ParentStudentLinkService
                 'link' => route('parent.dashboard'),
             ]));
 
+            return $link->fresh();
+        });
+    }
+
+    /** Parent consents to a student-initiated (registration) link request. */
+    public function approveByParent(User $parent, int $linkId): ParentStudentLink
+    {
+        return DB::transaction(function () use ($parent, $linkId): ParentStudentLink {
+            $link = ParentStudentLink::query()
+                ->whereKey($linkId)
+                ->where('parent_user_id', $parent->id)
+                ->where('requested_by_user_id', '!=', $parent->id)
+                ->whereNull('verified_at')
+                ->where('status', ParentStudentLink::STATUS_PENDING)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $link->update([
+                'status' => ParentStudentLink::STATUS_APPROVED,
+                'verified_at' => now(),
+                'responded_at' => now(),
+                'expires_at' => null,
+            ]);
+            AuditLogger::record('parent_student_link.approved', $link, [
+                'parent_user_id' => $parent->id,
+                'student_user_id' => $link->student_user_id,
+            ], $parent);
+            return $link->fresh();
+        });
+    }
+
+    public function rejectByParent(User $parent, int $linkId): ParentStudentLink
+    {
+        return DB::transaction(function () use ($parent, $linkId): ParentStudentLink {
+            $link = ParentStudentLink::query()
+                ->whereKey($linkId)
+                ->where('parent_user_id', $parent->id)
+                ->where('requested_by_user_id', '!=', $parent->id)
+                ->whereNull('verified_at')
+                ->where('status', ParentStudentLink::STATUS_PENDING)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $link->update(['status' => ParentStudentLink::STATUS_REJECTED, 'responded_at' => now()]);
+            AuditLogger::record('parent_student_link.rejected', $link, [
+                'parent_user_id' => $parent->id,
+                'student_user_id' => $link->student_user_id,
+            ], $parent);
             return $link->fresh();
         });
     }

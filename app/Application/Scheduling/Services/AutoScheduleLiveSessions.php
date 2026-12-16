@@ -9,6 +9,7 @@ use App\Domain\Scheduling\Models\PrivateSessionSlot;
 use App\Domain\Scheduling\Models\TeachingGroup;
 use App\Domain\Scheduling\Models\TeachingGroupSchedule;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Automatically ensures upcoming LiveSession records (and therefore live Jitsi
@@ -60,6 +61,26 @@ class AutoScheduleLiveSessions
             if ($this->ensureForBookedSlot($slot)) {
                 $created++;
             }
+        }
+
+        return $created;
+    }
+
+    /**
+     * Cron top-up: ensure upcoming sessions for every teacher with an active
+     * assignment. Replaces the old write-on-read calls in GET controllers;
+     * generation at group/schedule creation time remains unchanged.
+     */
+    public function ensureForAllTeachers(int $horizonDays = self::DEFAULT_HORIZON_DAYS): int
+    {
+        $teacherIds = DB::table('teaching_assignments')
+            ->where('is_active', true)
+            ->distinct()
+            ->pluck('teacher_id');
+
+        $created = 0;
+        foreach ($teacherIds as $teacherId) {
+            $created += $this->ensureForTeacher((int) $teacherId, $horizonDays);
         }
 
         return $created;
@@ -133,7 +154,7 @@ class AutoScheduleLiveSessions
             return 0;
         }
 
-        $group->loadMissing(['schedules', 'assignment.subject:id,name', 'assignment.gradeLevel:id,name']);
+        $group->loadMissing(['schedules', 'term', 'assignment.subject:id,name', 'assignment.gradeLevel:id,name']);
 
         if (! $group->assignment || $group->schedules->isEmpty()) {
             return 0;
@@ -187,6 +208,10 @@ class AutoScheduleLiveSessions
 
                 $slotTz = $date->copy()->setTimeFromTimeString($startTime);
                 if ($slotTz->lessThanOrEqualTo($cutoffTz)) {
+                    continue;
+                }
+                // QA-M5: never schedule beyond the group's academic term.
+                if ($group->term?->ends_on && $date->toDateString() > $group->term->ends_on->toDateString()) {
                     continue;
                 }
 

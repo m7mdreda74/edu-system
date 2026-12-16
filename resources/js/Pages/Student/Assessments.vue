@@ -581,7 +581,7 @@ function formatDateOnly(value) {
                                         <div class="text-[10px] text-surface-400">حمّل الملف واكتب إجاباتك تمهيداً لرفعها وتسليمها</div>
                                     </div>
                                 </div>
-                                <a :href="item.file_url" target="_blank" rel="noopener" class="btn-outline btn-sm shrink-0 flex items-center gap-1.5">
+                                <a :href="item.file_url" target="_blank" rel="noopener noreferrer" class="btn-outline btn-sm shrink-0 flex items-center gap-1.5">
                                     <Icon name="download" class="w-3.5 h-3.5" />
                                     <span>تحميل ورقة الأسئلة</span>
                                 </a>
@@ -595,7 +595,7 @@ function formatDateOnly(value) {
                                         <span>تم التسليم</span>
                                         <span class="text-surface-400 font-normal">({{ dateLabel(item.submission.submitted_at) }})</span>
                                     </div>
-                                    <a v-if="item.submission.file_url" :href="item.submission.file_url" target="_blank" rel="noopener" class="text-primary-600 dark:text-primary-400 hover:underline font-bold inline-flex items-center gap-1 text-[11px]">
+                                    <a v-if="item.submission.file_url" :href="item.submission.file_url" target="_blank" rel="noopener noreferrer" class="text-primary-600 dark:text-primary-400 hover:underline font-bold inline-flex items-center gap-1 text-[11px]">
                                         <span>عرض الملف المرفوع</span>
                                         <span>↗</span>
                                     </a>

@@ -58,9 +58,22 @@ class YoutubeProxyController extends Controller
             abort(503, 'تعذّر الاتصال بيوتيوب حاليًا. حاول مرة أخرى بعد قليل.');
         }
 
+        // M7: only https googlevideo/youtube stream URLs may be proxied.
+        $streamHost = strtolower((string) parse_url((string) $url, PHP_URL_HOST));
+        abort_unless(
+            str_starts_with((string) $url, 'https://')
+            && (str_ends_with($streamHost, '.googlevideo.com') || str_ends_with($streamHost, '.youtube.com')),
+            503,
+            'تعذّر الاتصال بيوتيوب حاليًا. حاول مرة أخرى بعد قليل.',
+        );
+        $mime = strtolower(trim(explode(';', (string) ($stream->mimeType ?? ''))[0]));
+        if (! in_array($mime, ['video/mp4', 'video/webm'], true)) {
+            $mime = 'video/mp4';
+        }
+
         // ── Stream the video with Range support ─────────────────────────────
         $headers = [
-            'Content-Type'              => $stream->mimeType ?? 'video/mp4',
+            'Content-Type'              => $mime,
             'Accept-Ranges'             => 'bytes',
             'Cache-Control'             => 'private, no-store',
             'X-Content-Type-Options'    => 'nosniff',
@@ -72,12 +85,20 @@ class YoutubeProxyController extends Controller
             CURLOPT_URL            => $url,
             CURLOPT_RETURNTRANSFER => false,
             CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS      => 3,
+            CURLOPT_PROTOCOLS      => CURLPROTO_HTTPS,
+            CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            // Stall detection instead of a total timeout (long videos):
+            CURLOPT_LOW_SPEED_LIMIT => 1024,
+            CURLOPT_LOW_SPEED_TIME  => 30,
             CURLOPT_USERAGENT      => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36',
             CURLOPT_HEADER         => false,
         ]);
 
-        if ($rangeHeader) {
-            curl_setopt($ch, CURLOPT_RANGE, str_replace('bytes=', '', $rangeHeader));
+        if ($rangeHeader && preg_match('/^bytes=(\d*)-(\d*)$/', trim($rangeHeader), $rangeMatch)
+            && ($rangeMatch[1] !== '' || $rangeMatch[2] !== '')) {
+            curl_setopt($ch, CURLOPT_RANGE, $rangeMatch[1] . '-' . $rangeMatch[2]);
         }
 
         $httpStatus = 200;
@@ -96,11 +117,10 @@ class YoutubeProxyController extends Controller
                 $name  = strtolower(trim($name));
                 $value = trim($value);
 
-                if (in_array($name, ['content-length', 'content-range', 'content-type'], true)) {
+                if (in_array($name, ['content-length', 'content-range'], true)) {
                     $mapped = match ($name) {
                         'content-length' => 'Content-Length',
                         'content-range'  => 'Content-Range',
-                        'content-type'   => 'Content-Type',
                     };
                     $headers[$mapped] = $value;
                 }

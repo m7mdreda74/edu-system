@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use Database\Seeders\Concerns\GuardsProductionSeeding;
+
 use App\Domain\Academic\Models\GradeLevel;
 use App\Domain\Academic\Models\Subject;
 use Illuminate\Database\Seeder;
@@ -24,6 +26,8 @@ use RuntimeException;
  */
 class DatabaseSeeder extends Seeder
 {
+    use GuardsProductionSeeding;
+
     public static bool $forceAllow = false;
 
     /**
@@ -48,6 +52,7 @@ class DatabaseSeeder extends Seeder
 
     public function run(): void
     {
+        $this->guardProductionSeeding(true);
         if (app()->environment('production') && ! self::$forceAllow && ! env('ALLOW_PRODUCTION_SEEDING', false)) {
             throw new RuntimeException(
                 'Demo database seeding is disabled in production. Provision production data through an approved runbook.',

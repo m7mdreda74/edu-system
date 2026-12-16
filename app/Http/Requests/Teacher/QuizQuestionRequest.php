@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Teacher;
 
 use App\Domain\User\Models\User;
+use App\Support\HtmlSanitizer;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
@@ -29,15 +30,29 @@ class QuizQuestionRequest extends FormRequest
         return $user?->hasRole('teacher') ?? false;
     }
 
+    protected function prepareForValidation(): void
+    {
+        // H6: sanitize rich text on save, before it can reach v-html.
+        $merge = [];
+        foreach (['question_text', 'model_answer'] as $field) {
+            if (is_string($this->input($field))) {
+                $merge[$field] = HtmlSanitizer::clean($this->input($field));
+            }
+        }
+        if ($merge !== []) {
+            $this->merge($merge);
+        }
+    }
+
     public function rules(): array
     {
         $rules = [
-            'question_text'     => ['required', 'string', 'min:3', 'max:5000000'],
+            'question_text'     => ['required', 'string', 'min:3', 'max:50000'],
             'type'              => ['required', 'string', 'in:single,multiple,true_false,essay'],
             'points'            => ['nullable', 'integer', 'min:1', 'max:100'],
             'order'             => ['nullable', 'integer', 'min:1', 'max:999'],
             'allow_file_upload' => ['nullable', 'boolean'],
-            'model_answer'      => ['nullable', 'string', 'max:5000000'],
+            'model_answer'      => ['nullable', 'string', 'max:50000'],
         ];
 
         if ($this->input('type') === 'essay') {

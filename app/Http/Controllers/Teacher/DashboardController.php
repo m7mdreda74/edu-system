@@ -40,8 +40,8 @@ class DashboardController extends Controller
         $teacher = Auth::user();
         $teacherId = (int) $teacher->id;
 
-        // Automatically ensure recurring fixed-schedule live sessions & rooms exist
-        app(AutoScheduleLiveSessions::class)->ensureForTeacher($teacherId);
+        // Pure read: recurring sessions are generated at group/schedule
+        // creation time and topped up by the auto-schedule cron.
 
         $assignments = TeachingAssignment::with([
             'subject:id,name,icon',
@@ -49,11 +49,15 @@ class DashboardController extends Controller
             'units:id,teaching_assignment_id,title,order',
             'privateSlots' => fn ($q) => $q->where('status', '!=', 'cancelled')->latest('starts_at')->limit(10),
             'privateSlots.booking.student:id,name,avatar',
-            'groups' => fn ($q) => $q->withCount('activeBookings')->latest(),
+            // Counts only: the dashboard cards show numbers, not rosters.
+            // (Roster lists live on the groups/students pages.)
+            'groups' => fn ($q) => $q->withCount([
+                'activeBookings',
+                'lessons',
+                'lessons as pending_lessons_count' => fn ($l) => $l->where('status', 'pending'),
+                'lessons as scheduled_lessons_count' => fn ($l) => $l->where('status', 'scheduled'),
+            ])->latest(),
             'groups.schedules' => fn ($q) => $q->orderBy('day_of_week')->orderBy('start_time'),
-            'groups.lessons' => fn ($q) => $q->orderBy('position'),
-            'groups.activeBookings.student:id,name,email,avatar',
-            'groups.subscriptions.student:id,name,email,avatar',
         ])
             ->where('teacher_id', $teacherId)
             ->where('is_active', true)
@@ -61,28 +65,44 @@ class DashboardController extends Controller
 
         $assignmentIds = $assignments->pluck('id');
         $materialCounts = GroupMaterial::countsByAssignment($assignmentIds);
+
+        // Distinct student ids per group in two queries total, replacing the
+        // per-group roster collections (bookings + subscriptions students).
+        $allGroupIds = $assignments->flatMap(fn (TeachingAssignment $a) => $a->groups->pluck('id'))->values();
+        $studentIdsByGroup = collect();
+        if ($allGroupIds->isNotEmpty()) {
+            $bookingStudentIds = SessionBooking::query()
+                ->where('status', 'confirmed')
+                ->whereIn('teaching_group_id', $allGroupIds)
+                ->get(['teaching_group_id', 'student_id'])
+                ->groupBy('teaching_group_id')
+                ->map(fn ($rows) => $rows->pluck('student_id'));
+            $subscriptionStudentIds = Subscription::query()
+                ->where('status', 'active')
+                ->whereIn('teaching_group_id', $allGroupIds)
+                ->get(['teaching_group_id', 'student_id'])
+                ->groupBy('teaching_group_id')
+                ->map(fn ($rows) => $rows->pluck('student_id'));
+
+            foreach ($allGroupIds as $groupId) {
+                $studentIdsByGroup->put($groupId, $bookingStudentIds->get($groupId, collect())
+                    ->merge($subscriptionStudentIds->get($groupId, collect()))
+                    ->filter()
+                    ->unique()
+                    ->values());
+            }
+        }
         $pendingGradingCount = WorksheetSubmission::query()
             ->whereNull('graded_at')
             ->whereHas('worksheet.unit.assignment', fn ($query) => $query->where('teacher_id', $teacherId))
             ->count();
 
-        $formattedAssignments = $assignments->map(function (TeachingAssignment $assignment) use ($materialCounts) {
+        $formattedAssignments = $assignments->map(function (TeachingAssignment $assignment) use ($materialCounts, $studentIdsByGroup) {
             $stageKey = (string) ($assignment->gradeLevel?->stage ?? '');
             $stageName = self::STAGE_NAMES[$stageKey] ?? 'مرحلة دراسية';
 
-            $groups = $assignment->groups->map(function (TeachingGroup $group) use ($materialCounts) {
-                $students = $group->activeBookings
-                    ->map(fn ($b) => $b->student)
-                    ->merge($group->subscriptions->where('status', 'active')->map(fn ($s) => $s->student))
-                    ->filter()
-                    ->unique('id')
-                    ->values()
-                    ->map(fn ($student) => [
-                        'id' => $student->id,
-                        'name' => $student->name,
-                        'email' => $student->email,
-                        'avatar' => $student->avatar,
-                    ]);
+            $groups = $assignment->groups->map(function (TeachingGroup $group) use ($materialCounts, $studentIdsByGroup) {
+                $studentIds = $studentIdsByGroup->get($group->id, collect());
 
                 $schedules = $group->schedules->map(fn (TeachingGroupSchedule $s) => [
                     'id' => $s->id,
@@ -95,24 +115,27 @@ class DashboardController extends Controller
                     'duration_minutes' => (int) $s->duration_minutes,
                 ])->values();
 
-                $lessons = $group->lessons;
-
                 return [
                     'id' => $group->id,
                     'assignment_id' => $group->teaching_assignment_id,
                     'name' => $group->name,
                     'capacity' => (int) $group->capacity,
-                    'seats_left' => $group->seatsLeft(),
+                    // Same value seatsLeft() computes, from the withCount
+                    // aggregate instead of a query per group.
+                    'seats_left' => max(0, (int) $group->capacity - (int) $group->active_bookings_count),
                     'monthly_price' => (int) $group->monthly_price,
-                    'students_count' => $students->count() ?: (int) $group->active_bookings_count,
-                    'students' => $students,
+                    'students_count' => $studentIds->count() ?: (int) $group->active_bookings_count,
+                    'student_ids' => $studentIds,
+                    // Roster not shipped on the dashboard (not rendered);
+                    // kept as an empty list for prop-shape compatibility.
+                    'students' => [],
                     'materials_count' => (int) ($materialCounts[$group->teaching_assignment_id] ?? 0),
                     'is_active' => (bool) $group->is_active,
                     'is_private' => (bool) ($group->is_private || $group->capacity === 1),
                     'schedules' => $schedules,
-                    'lessons_count' => $lessons->count(),
-                    'pending_lessons_count' => $lessons->where('status', 'pending')->count(),
-                    'scheduled_lessons_count' => $lessons->where('status', 'scheduled')->count(),
+                    'lessons_count' => (int) $group->lessons_count,
+                    'pending_lessons_count' => (int) $group->pending_lessons_count,
+                    'scheduled_lessons_count' => (int) $group->scheduled_lessons_count,
                 ];
             })->values();
 
@@ -386,13 +409,13 @@ class DashboardController extends Controller
         // Total group students vs private students for the two enrollment summary cards
         $groupStudentIds = $allGroups
             ->where('is_private', false)
-            ->flatMap(fn ($g) => collect($g['students'] ?? [])->pluck('id'))
+            ->flatMap(fn ($g) => collect($g['student_ids'] ?? []))
             ->filter()
             ->unique();
 
         $privateGroupStudentIds = $allGroups
             ->where('is_private', true)
-            ->flatMap(fn ($g) => collect($g['students'] ?? [])->pluck('id'));
+            ->flatMap(fn ($g) => collect($g['student_ids'] ?? []));
 
         $privateSlotIds = $assignmentIds->isNotEmpty()
             ? PrivateSessionSlot::whereIn('teaching_assignment_id', $assignmentIds)->pluck('id')

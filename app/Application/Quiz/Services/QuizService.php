@@ -30,23 +30,29 @@ class QuizService
             throw new LogicException('هذا الاختبار غير متاح حالياً.');
         }
 
-        $attemptsCount = QuizAttempt::where('user_id', $user->id)
-            ->where('quiz_id', $quiz->id)
-            ->count();
-
         $maxAttempts = (int) ($quiz->max_attempts > 0 ? $quiz->max_attempts : self::MAX_ATTEMPTS);
 
-        if ($attemptsCount >= $maxAttempts) {
-            throw new LogicException("لقد استنفذت جميع محاولاتك لهذا الاختبار ({$maxAttempts} محاولة).");
-        }
+        // M6: count + create under a row lock so parallel starts cannot
+        // exceed max_attempts.
+        return DB::transaction(function () use ($user, $quiz, $maxAttempts): QuizAttempt {
+            User::query()->whereKey($user->id)->lockForUpdate()->first();
 
-        return DB::transaction(fn () => QuizAttempt::create([
-            'user_id'    => $user->id,
-            'quiz_id'    => $quiz->id,
-            'started_at' => now(),
-            'score'      => 0,
-            'passed'     => false,
-        ]));
+            $attemptsCount = QuizAttempt::where('user_id', $user->id)
+                ->where('quiz_id', $quiz->id)
+                ->count();
+
+            if ($attemptsCount >= $maxAttempts) {
+                throw new LogicException("لقد استنفذت جميع محاولاتك لهذا الاختبار ({$maxAttempts} محاولة).");
+            }
+
+            return QuizAttempt::create([
+                'user_id'    => $user->id,
+                'quiz_id'    => $quiz->id,
+                'started_at' => now(),
+                'score'      => 0,
+                'passed'     => false,
+            ]);
+        });
     }
 
     /**
@@ -59,17 +65,16 @@ class QuizService
      */
     public function submitAttempt(QuizAttempt $attempt, array $answers): QuizAttempt
     {
-        // Guard: already submitted
-        if ($attempt->isSubmitted()) {
-            throw new LogicException('تم تسليم هذا الاختبار مسبقاً.');
-        }
+        // M6: lock the attempt row so parallel submits grade exactly once.
+        return DB::transaction(function () use ($attempt, $answers): QuizAttempt {
+            $locked = QuizAttempt::query()->whereKey($attempt->id)->lockForUpdate()->firstOrFail();
 
-        // Guard: time limit exceeded (server-side enforcement)
-        if ($attempt->isTimedOut()) {
-            return $this->forceSubmit($attempt, $answers);
-        }
+            if ($locked->isSubmitted()) {
+                throw new LogicException('تم تسليم هذا الاختبار مسبقاً.');
+            }
 
-        return $this->grade($attempt, $answers);
+            return $this->grade($locked, $answers);
+        });
     }
 
     private function forceSubmit(QuizAttempt $attempt, array $answers): QuizAttempt
@@ -85,7 +90,9 @@ class QuizService
      */
     private function grade(QuizAttempt $attempt, array $answers): QuizAttempt
     {
-        $quiz      = $attempt->quiz->load('questions.options');
+        // Grading reads correctOptions; eager-load it (lazy loading is
+        // disabled outside production and this was an N+1 in production).
+        $quiz      = $attempt->quiz->load('questions.correctOptions');
         $questions = $quiz->questions;
         $total     = $questions->count();
 
@@ -105,11 +112,24 @@ class QuizService
                 $hasEssay = true;
                 $raw = $answers[$question->id] ?? null;
 
+                // H3: only accept an essay file this attempt actually
+                // uploaded for this question; never a client-chosen path.
+                $candidatePath = is_array($raw) && is_string($raw['file_path'] ?? null) ? $raw['file_path'] : null;
+                $expectedPrefix = "private://quiz_essays/{$attempt->id}/q{$question->id}/";
+                $filePath = ($candidatePath !== null
+                    && str_starts_with($candidatePath, $expectedPrefix)
+                    && ! str_contains(substr($candidatePath, strlen($expectedPrefix)), '/')
+                    && \Illuminate\Support\Facades\Storage::disk('local')->exists(substr($candidatePath, strlen('private://'))))
+                    ? $candidatePath
+                    : null;
+
                 $storedAnswers[$question->id] = [
                     'type' => 'essay',
-                    'text' => is_array($raw) ? trim((string) ($raw['text'] ?? '')) : (is_string($raw) ? trim($raw) : ''),
-                    'file_path' => is_array($raw) ? ($raw['file_path'] ?? null) : null,
-                    'file_name' => is_array($raw) ? ($raw['file_name'] ?? null) : null,
+                    'text' => mb_substr(is_array($raw) ? trim((string) ($raw['text'] ?? '')) : (is_string($raw) ? trim($raw) : ''), 0, 20000),
+                    'file_path' => $filePath,
+                    'file_name' => $filePath !== null && is_array($raw) && is_string($raw['file_name'] ?? null)
+                        ? mb_substr(basename($raw['file_name']), 0, 255)
+                        : null,
                     'max_points' => $questionPoints,
                     'earned_points' => null, // Waiting for teacher grading
                     'feedback' => null,

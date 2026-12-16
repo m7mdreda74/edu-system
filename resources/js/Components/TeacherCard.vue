@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
+import { countLabel } from '@/lib/arabic';
 import { Link } from '@inertiajs/vue3';
 import Icon from '@/Components/Icon.vue';
 import SubscriptionBadge from '@/Components/SubscriptionBadge.vue';
@@ -151,7 +152,7 @@ const embedUrl = computed(() => {
             </div>
 
             <div class="flex items-center gap-2 text-[11px] text-surface-400">
-                <span v-if="teacher.groups_count">{{ teacher.groups_count }} مجموعة</span>
+                <span v-if="teacher.groups_count">{{ countLabel(teacher.groups_count, 'مجموعة') }}</span>
                 <span v-if="teacher.accepts_private" class="badge-primary text-[10px]">حصص خاصة</span>
                 <span v-if="teacher.has_free_seats === false" class="badge-red text-[10px]">مكتمل</span>
             </div>
@@ -182,7 +183,7 @@ const embedUrl = computed(() => {
                     </button>
                 </div>
                 <div class="aspect-video rounded-2xl overflow-hidden bg-black">
-                    <iframe
+                    <iframe title="الفيديو التعريفي للمعلم"
                         :src="embedUrl"
                         class="w-full h-full"
                         frameborder="0"

@@ -52,10 +52,6 @@ class FatoraGateway implements PaymentGatewayInterface
             'api_key'      => $this->apiKey,
         ]);
 
-        if (app()->isLocal()) {
-            $http = $http->withoutVerifying();
-        }
-
         $response = $http->post($this->baseUrl . '/payments/checkout', [
             'amount'       => $amount,
             'currency'     => $currency,
@@ -101,10 +97,6 @@ class FatoraGateway implements PaymentGatewayInterface
             'Content-Type' => 'application/json',
             'api_key'      => $this->apiKey,
         ]);
-
-        if (app()->isLocal()) {
-            $http = $http->withoutVerifying();
-        }
 
         $response = $http->post($this->baseUrl . '/payments/verify', [
             'transaction_id' => $transactionId,

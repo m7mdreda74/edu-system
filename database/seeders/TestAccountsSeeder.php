@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use Database\Seeders\Concerns\GuardsProductionSeeding;
+
 use App\Domain\Academic\Models\AcademicTerm;
 use App\Domain\Academic\Models\CurriculumUnit;
 use App\Domain\Academic\Models\GradeLevel;
@@ -28,10 +30,13 @@ use Spatie\Permission\Models\Role;
 
 class TestAccountsSeeder extends Seeder
 {
+    use GuardsProductionSeeding;
+
     public const DEFAULT_PASSWORD = 'password';
 
     public function run(): void
     {
+        $this->guardProductionSeeding(true);
         // 1. Ensure Roles
         Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
         Role::firstOrCreate(['name' => 'teacher', 'guard_name' => 'web']);

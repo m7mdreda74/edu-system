@@ -56,9 +56,9 @@ class ResourceLibraryService
         if ($search !== '') {
             $query->where(function ($searchQuery) use ($search): void {
                 $searchQuery
-                    ->where('title', 'like', '%'.$search.'%')
-                    ->orWhere('description', 'like', '%'.$search.'%')
-                    ->orWhere('category', 'like', '%'.$search.'%');
+                    ->where('title', 'like', '%'.addcslashes($search, '%_\\').'%')
+                    ->orWhere('description', 'like', '%'.addcslashes($search, '%_\\').'%')
+                    ->orWhere('category', 'like', '%'.addcslashes($search, '%_\\').'%');
             });
         }
 
@@ -227,7 +227,7 @@ class ResourceLibraryService
             );
         } catch (\Throwable $exception) {
             throw ValidationException::withMessages([
-                'blob_url' => 'تعذر التحقق من الملف المرفوع: '.$exception->getMessage(),
+                'blob_url' => 'تعذر التحقق من الملف المرفوع. حاول مرة أخرى.',
             ]);
         }
 
@@ -323,10 +323,10 @@ class ResourceLibraryService
 
         if ($search !== '') {
             $query->where(function ($sq) use ($search) {
-                $sq->where('title', 'like', '%'.$search.'%')
-                    ->orWhere('description', 'like', '%'.$search.'%')
-                    ->orWhere('category', 'like', '%'.$search.'%')
-                    ->orWhereHas('owner', fn ($oq) => $oq->where('name', 'like', '%'.$search.'%'));
+                $sq->where('title', 'like', '%'.addcslashes($search, '%_\\').'%')
+                    ->orWhere('description', 'like', '%'.addcslashes($search, '%_\\').'%')
+                    ->orWhere('category', 'like', '%'.addcslashes($search, '%_\\').'%')
+                    ->orWhereHas('owner', fn ($oq) => $oq->where('name', 'like', '%'.addcslashes($search, '%_\\').'%'));
             });
         }
 

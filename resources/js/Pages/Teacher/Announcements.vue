@@ -4,6 +4,7 @@ import { ref, onMounted } from 'vue';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
 import { useTeacherGroupReturn } from '@/composables/useTeacherGroupReturn';
+import { useConfirm } from '@/composables/useConfirm';
 
 const props = defineProps({
     groups: { type: Array, default: () => [] },
@@ -59,11 +60,26 @@ function updateAnnouncement() {
     });
 }
 
-function deleteAnnouncement(id) {
-    if (!window.confirm('هل تريد حذف هذا الإعلان؟')) return;
+const { confirm } = useConfirm();
+const deletingAnnouncementId = ref(null);
 
-    router.delete(route('teacher.announcements.destroy', id), {
+// QA-M4: this used the native window.confirm(), unlike every other delete
+// in the app. Where native dialogs are suppressed/auto-dismissed it
+// silently returned false, so the click did nothing at all — no
+// confirmation, no request, no error. Use the app ConfirmDialog instead.
+async function deleteAnnouncement(announcement) {
+    const ok = await confirm({
+        title: 'حذف الإعلان',
+        message: `هل تريد حذف إعلان «${announcement.title}»؟`,
+        confirmLabel: 'حذف',
+        variant: 'danger',
+    });
+    if (!ok) return;
+
+    deletingAnnouncementId.value = announcement.id;
+    router.delete(route('teacher.announcements.destroy', announcement.id), {
         preserveScroll: true,
+        onFinish: () => { deletingAnnouncementId.value = null; },
     });
 }
 
@@ -177,7 +193,7 @@ function formatDate(value) {
                                         <div class="flex shrink-0 items-center gap-2">
                                             <time class="text-[11px] text-surface-400">{{ formatDate(announcement.published_at) }}</time>
                                             <button type="button" class="btn-ghost btn-sm px-2" @click="startEdit(announcement)">تعديل</button>
-                                            <button type="button" class="btn-ghost btn-sm px-2 text-red-500" @click="deleteAnnouncement(announcement.id)">حذف</button>
+                                            <button type="button" class="btn-ghost btn-sm px-2 text-red-500" :disabled="deletingAnnouncementId === announcement.id" @click="deleteAnnouncement(announcement)">{{ deletingAnnouncementId === announcement.id ? 'جارٍ الحذف...' : 'حذف' }}</button>
                                         </div>
                                     </div>
                                     <p class="mt-2 whitespace-pre-line text-sm leading-7 text-surface-600 dark:text-surface-300">{{ announcement.body }}</p>

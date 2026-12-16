@@ -56,6 +56,8 @@ class DashboardController extends Controller
         $pendingPayments = Payment::with('subscription.assignment.subject:id,name')
             ->where('user_id', $user->id)
             ->where('status', Payment::STATUS_PENDING_VERIFICATION)
+            ->latest()
+            ->limit(20)
             ->get();
 
         $pendingParentLinks = ParentStudentLink::query()
@@ -77,41 +79,56 @@ class DashboardController extends Controller
 
         $continueLearning = $this->continueLearning($user, $active);
 
-        $assessmentService = app(\App\Application\Quiz\Services\StudentAssessmentService::class);
-        $assignmentService = app(\App\Application\Learning\Services\StudentAssignmentService::class);
-        $assessmentData = $assessmentService->forStudent($user);
-        $assignmentData = $assignmentService->forStudent($user);
+        // Count-only: the dashboard shows badges, not the full lists.
+        $pendingAssessmentsCount = app(\App\Application\Quiz\Services\StudentAssessmentService::class)
+            ->countPendingForStudent($user);
+        $pendingAssignmentsCount = app(\App\Application\Learning\Services\StudentAssignmentService::class)
+            ->countPendingForStudent($user);
 
-        $pendingAssessmentsCount = $assessmentData['items']->where('status', 'available')->count();
-        $pendingAssignmentsCount = $assignmentData['items']->whereIn('status', ['pending', 'in_progress'])->count();
+        // Batched progress: one units/lessons query and one progress query
+        // for all active subscriptions (was currentOrNext + units + progress
+        // count per subscription). Term lookup hoisted (and cached in model).
+        $term = AcademicTerm::currentOrNext();
+        $groupAssignmentIds = $active
+            ->filter(fn (Subscription $s) => $s->group !== null)
+            ->pluck('teaching_assignment_id')
+            ->filter()
+            ->unique()
+            ->values();
 
-        $activeWithProgress = $active->map(function (Subscription $s) use ($user) {
-            $group = $s->group;
-            $progressPercent = 0;
-            $totalLessons = 0;
-            $completedLessons = 0;
+        $lessonIdsByAssignment = collect();
+        if ($groupAssignmentIds->isNotEmpty()) {
+            $lessonIdsByAssignment = CurriculumUnit::whereIn('teaching_assignment_id', $groupAssignmentIds)
+                ->when($term, fn ($q) => $q->where('academic_term_id', $term->id))
+                ->where(function ($q): void {
+                    $q->where('is_published', true)->orWhereNull('is_published');
+                })
+                ->with('lessons:id,curriculum_unit_id')
+                ->get(['id', 'teaching_assignment_id'])
+                ->groupBy('teaching_assignment_id')
+                ->map(fn ($units) => $units->flatMap(fn ($u) => $u->lessons)->pluck('id'));
+        }
 
-            if ($group) {
-                $term = AcademicTerm::currentOrNext();
-                $units = CurriculumUnit::where('teaching_assignment_id', $s->teaching_assignment_id)
-                    ->when($term, fn ($q) => $q->where('academic_term_id', $term->id))
-                    ->where(function ($q) {
-                        $q->where('is_published', true)->orWhereNull('is_published');
-                    })
-                    ->with('lessons:id,curriculum_unit_id')
-                    ->get();
+        $allLessonIds = $lessonIdsByAssignment->flatten()->unique()->values();
+        $completedLessonIds = $allLessonIds->isEmpty()
+            ? collect()
+            : LessonProgress::where('student_id', $user->id)
+                ->whereIn('lesson_id', $allLessonIds)
+                ->where('is_completed', true)
+                ->pluck('lesson_id')
+                ->flip();
 
-                $lessonIds = $units->flatMap(fn ($u) => $u->lessons)->pluck('id');
-                $totalLessons = $lessonIds->count();
-
-                if ($totalLessons > 0) {
-                    $completedLessons = LessonProgress::where('student_id', $user->id)
-                        ->whereIn('lesson_id', $lessonIds)
-                        ->where('is_completed', true)
-                        ->count();
-                    $progressPercent = (int) round(($completedLessons / $totalLessons) * 100);
-                }
-            }
+        $activeWithProgress = $active->map(function (Subscription $s) use ($lessonIdsByAssignment, $completedLessonIds) {
+            $lessonIds = $s->group
+                ? $lessonIdsByAssignment->get($s->teaching_assignment_id, collect())
+                : collect();
+            $totalLessons = $lessonIds->count();
+            $completedLessons = $lessonIds
+                ->filter(fn ($lessonId) => $completedLessonIds->has($lessonId))
+                ->count();
+            $progressPercent = $totalLessons > 0
+                ? (int) round(($completedLessons / $totalLessons) * 100)
+                : 0;
 
             return [
                 'id' => $s->id,

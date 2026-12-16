@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use Database\Seeders\Concerns\GuardsProductionSeeding;
+
 use App\Domain\Academic\Models\AcademicTerm;
 use App\Domain\Academic\Models\GradeLevel;
 use App\Domain\Academic\Models\Subject;
@@ -23,12 +25,15 @@ use Illuminate\Database\Seeder;
  */
 class TeachingSeeder extends Seeder
 {
+    use GuardsProductionSeeding;
+
     private const TIMEZONE = 'Asia/Qatar';
 
     private ?int $termId = null;
 
     public function run(): void
     {
+        $this->guardProductionSeeding();
         $this->termId = AcademicTerm::currentOrNext()?->id;
 
         foreach (TeachingStaff::plan() as $subjectName => $staff) {

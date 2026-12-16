@@ -2,11 +2,12 @@
     "version": 2,
     "framework": null,
     "outputDirectory": "public",
-    "installCommand": "npm install",
+    "installCommand": "npm ci",
     "buildCommand": "npm run build",
     "functions": {
         "api/index.php": {
-            "runtime": "vercel-php@0.9.0"
+            "runtime": "vercel-php@0.9.0",
+            "maxDuration": 60
         }
     },
     "headers": [
@@ -65,7 +66,7 @@
     "crons": [
         {
             "path": "/api/cron/live-session-reminders",
-            "schedule": "0 0 * * *"
+            "schedule": "*/15 * * * *"
         },
         {
             "path": "/api/cron/academic-alerts",
@@ -82,16 +83,27 @@
         {
             "path": "/api/cron/video-reconciliation",
             "schedule": "0 3 * * *"
+        },
+        {
+            "path": "/api/cron/auto-schedule-sessions",
+            "schedule": "15 0 * * *"
+        },
+        {
+            "path": "/api/cron/prune",
+            "schedule": "30 3 * * *"
         }
     ],
     "env": {
         "APP_ENV": "production",
         "APP_DEBUG": "false",
-        "JITSI_DOMAIN": "meet.element.io",
-        "JITSI_REQUIRE_AUTH": "false",
+        "JITSI_REQUIRE_AUTH": "true",
         "CACHE_STORE": "database",
-        "SESSION_DRIVER": "cookie",
+        "SESSION_DRIVER": "database",
+        "SESSION_ENCRYPT": "true",
         "SESSION_SECURE_COOKIE": "true",
+        "QUEUE_CONNECTION": "sync",
+        "LOG_CHANNEL": "stderr",
+        "LOG_LEVEL": "warning",
         "VIEW_COMPILED_PATH": "/tmp/views",
         "VIDEO_STREAMING_PROVIDER": "cloudflare_stream"
     }

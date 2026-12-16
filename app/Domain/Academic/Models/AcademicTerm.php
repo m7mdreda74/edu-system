@@ -8,6 +8,7 @@ use App\Domain\Scheduling\Models\TeachingGroup;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * One semester of the Qatari school year, which runs in two.
@@ -61,9 +62,21 @@ class AcademicTerm extends Model
      */
     public static function currentOrNext(): ?self
     {
-        return self::current()->first()
-            ?? self::whereDate('starts_on', '>=', now()->toDateString())->orderBy('starts_on')->first()
-            ?? self::orderByDesc('starts_on')->first();
+        // Terms change a few times a year but this was queried (up to 3
+        // queries) on dashboards, learn, curriculum and home. Cache 1 hour,
+        // keyed by date so a term boundary is never served stale overnight.
+        return Cache::remember(
+            'academic_term.current_or_next.'.now()->toDateString(),
+            now()->addHour(),
+            fn (): ?self => self::current()->first()
+                ?? self::whereDate('starts_on', '>=', now()->toDateString())->orderBy('starts_on')->first()
+                ?? self::orderByDesc('starts_on')->first(),
+        );
+    }
+
+    public static function forgetCurrentOrNextCache(): void
+    {
+        Cache::forget('academic_term.current_or_next.'.now()->toDateString());
     }
 
     public function isCurrent(): bool

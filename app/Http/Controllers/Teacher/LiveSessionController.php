@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Teacher;
 
-use App\Application\Learning\Services\MissedLiveSessionService;
-use App\Application\Scheduling\Services\AutoScheduleLiveSessions;
 use App\Application\Subscription\Services\SubscriptionRenewalReminderService;
 use App\Application\User\Services\ParentStudentLinkService;
 use App\Domain\Academic\Models\AcademicTerm;
@@ -34,7 +32,9 @@ use Illuminate\Notifications\Notification;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use App\Support\Notifications\AdminRecipients;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification as NotificationFacade;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -53,8 +53,8 @@ class LiveSessionController extends Controller
     public function index(): Response
     {
         $teacherId = Auth::id();
-        app(MissedLiveSessionService::class)->cancelOverdueSessions((int) $teacherId);
-        app(AutoScheduleLiveSessions::class)->ensureForTeacher((int) $teacherId);
+        // Pure read: overdue cancellation + auto-scheduling run on crons
+        // (missed-live-sessions / auto-schedule-sessions) and at creation time.
 
         $assignments = TeachingAssignment::with([
             'subject:id,name',
@@ -646,9 +646,7 @@ class LiveSessionController extends Controller
         });
 
         $apology->load(['teacher:id,name', 'session']);
-        foreach (User::role('admin')->get() as $admin) {
-            $admin->notify(new SessionApologySubmittedNotification($apology));
-        }
+        NotificationFacade::sendNow(AdminRecipients::get(), new SessionApologySubmittedNotification($apology));
         $this->notifyStudents(
             $apology->session,
             new SessionScheduleChangedNotification($apology->session, false, $apology->reason),
@@ -836,10 +834,12 @@ class LiveSessionController extends Controller
             )
             ->pluck('student_id');
 
-        foreach (User::whereIn('id', $studentIds)->get() as $student) {
-            /** @var User $student */
-            $student->notify(new LiveSessionStartedNotification($session));
-        }
+        // Batched sendNow: session-start pings must arrive immediately and
+        // queued notifications never deliver without a worker (serverless).
+        NotificationFacade::sendNow(
+            User::whereIn('id', $studentIds)->get(),
+            new LiveSessionStartedNotification($session),
+        );
     }
 
     private function notifyAdminsAboutStatus(LiveSession $session, string $status): void
@@ -851,21 +851,21 @@ class LiveSessionController extends Controller
             'attendees:id,live_session_id,user_id',
         ]);
 
-        foreach (User::role('admin')->get() as $admin) {
-            $admin->notify(new AdminLiveSessionStatusNotification($session, $status));
-        }
+        NotificationFacade::sendNow(AdminRecipients::get(), new AdminLiveSessionStatusNotification($session, $status));
     }
 
     private function notifyStudents(LiveSession $session, Notification $notification): void
     {
+        if (! $session->teaching_group_id && ! $session->private_session_slot_id) {
+            return; // Unattached session — nobody to notify.
+        }
+
         $studentIds = SessionBooking::where('status', 'confirmed')
             ->when($session->teaching_group_id, fn ($query) => $query->where('teaching_group_id', $session->teaching_group_id))
             ->when($session->private_session_slot_id, fn ($query) => $query->where('private_session_slot_id', $session->private_session_slot_id))
             ->pluck('student_id');
 
-        foreach (User::whereIn('id', $studentIds)->get() as $student) {
-            $student->notify($notification);
-        }
+        NotificationFacade::sendNow(User::whereIn('id', $studentIds)->get(), $notification);
     }
 
     private function notifyParentsAboutSessionActivity(LiveSession $session, string $activity): void

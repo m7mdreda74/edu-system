@@ -4,6 +4,7 @@ import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
 import RichTextEditor from '@/Components/RichTextEditor.vue';
+import SafeHtml from '@/Components/SafeHtml.vue';
 import { useConfirm } from '@/composables/useConfirm';
 import { useTeacherGroupReturn } from '@/composables/useTeacherGroupReturn';
 
@@ -634,7 +635,7 @@ function optionError(draft, index) {
 
                         <button type="button" class="flex-1 min-w-0 text-start" @click="toggleOpen(draft)">
                             <div class="font-bold text-sm text-surface-900 dark:text-white line-clamp-2">
-                                <span v-if="draft.question_text.trim()" v-html="draft.question_text"></span>
+                                <SafeHtml v-if="draft.question_text.trim()" tag="span" :html="draft.question_text" />
                                 <span v-else>سؤال جديد</span>
                             </div>
                             <div class="text-[11px] text-surface-400 flex items-center gap-2 mt-0.5 flex-wrap">
@@ -651,20 +652,20 @@ function optionError(draft, index) {
 
                         <div class="flex items-center gap-1 shrink-0">
                             <button v-if="draft.id !== null" type="button" class="btn-ghost btn-sm px-2"
-                                    :disabled="! canMove(draft, -1) || draft.saving" title="تحريك لأعلى"
+                                    :disabled="! canMove(draft, -1) || draft.saving" title="تحريك لأعلى" aria-label="تحريك لأعلى"
                                     @click="moveQuestion(draft, -1)">
                                 <Icon name="arrowRight" class="w-4 h-4 -rotate-90" />
                             </button>
                             <button v-if="draft.id !== null" type="button" class="btn-ghost btn-sm px-2"
-                                    :disabled="! canMove(draft, 1) || draft.saving" title="تحريك لأسفل"
+                                    :disabled="! canMove(draft, 1) || draft.saving" title="تحريك لأسفل" aria-label="تحريك لأسفل"
                                     @click="moveQuestion(draft, 1)">
                                 <Icon name="arrowRight" class="w-4 h-4 rotate-90" />
                             </button>
                             <button v-if="draft.id !== null" type="button" class="btn-ghost btn-sm px-2"
-                                    :title="isOpen(draft) ? 'طيّ السؤال' : 'تعديل السؤال'" @click="toggleOpen(draft)">
+                                    :title="isOpen(draft) ? 'طيّ السؤال' : 'تعديل السؤال'" aria-label="isOpen(draft) ? 'طيّ السؤال' : 'تعديل السؤال'" @click="toggleOpen(draft)">
                                 <Icon :name="isOpen(draft) ? 'close' : 'edit'" class="w-4 h-4" />
                             </button>
-                            <button type="button" class="btn-ghost btn-sm px-2 text-red-500" title="حذف السؤال"
+                            <button type="button" class="btn-ghost btn-sm px-2 text-red-500" title="حذف السؤال" aria-label="حذف السؤال"
                                     @click="destroyQuestion(draft)">
                                 <Icon name="trash" class="w-4 h-4" />
                             </button>

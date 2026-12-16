@@ -47,6 +47,7 @@ class AcademicTermController extends Controller
     {
         AcademicTerm::create($this->validated($request));
         Cache::forget('home.grades');
+        AcademicTerm::forgetCurrentOrNextCache();
 
         return back()->with('success', 'تم إضافة الفصل الدراسي.');
     }
@@ -55,6 +56,7 @@ class AcademicTermController extends Controller
     {
         AcademicTerm::findOrFail($id)->update($this->validated($request, $id));
         Cache::forget('home.grades');
+        AcademicTerm::forgetCurrentOrNextCache();
 
         return back()->with('success', 'تم تحديث الفصل الدراسي.');
     }
@@ -68,6 +70,7 @@ class AcademicTermController extends Controller
         }
 
         $term->delete();
+        AcademicTerm::forgetCurrentOrNextCache();
 
         return back()->with('success', 'تم حذف الفصل الدراسي.');
     }

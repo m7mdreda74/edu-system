@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use Database\Seeders\Concerns\GuardsProductionSeeding;
+
 use App\Domain\Communication\Models\ChatMessage;
 use App\Domain\Communication\Models\Conversation;
 use App\Domain\Learning\Models\LessonProgress;
@@ -29,8 +31,11 @@ use Illuminate\Support\Facades\DB;
  */
 class EngagementSeeder extends Seeder
 {
+    use GuardsProductionSeeding;
+
     public function run(): void
     {
+        $this->guardProductionSeeding();
         $subscriptions = Subscription::active()
             ->with(['student', 'group', 'assignment.teacher'])
             ->get();

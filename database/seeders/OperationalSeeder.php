@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use Database\Seeders\Concerns\GuardsProductionSeeding;
+
 use App\Domain\Communication\Notifications\LiveSessionReminderNotification;
 use App\Domain\Communication\Notifications\SubscriptionRenewalReminderNotification;
 use App\Domain\Learning\Models\LiveSession;
@@ -25,8 +27,11 @@ use Illuminate\Support\Facades\DB;
  */
 class OperationalSeeder extends Seeder
 {
+    use GuardsProductionSeeding;
+
     public function run(): void
     {
+        $this->guardProductionSeeding();
         $this->seedFreeIntroBooking();
         $this->seedApologyStates();
         $this->seedLiveSessionReminders();

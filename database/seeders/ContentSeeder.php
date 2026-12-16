@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use Database\Seeders\Concerns\GuardsProductionSeeding;
+
 use App\Domain\Academic\Models\CurriculumUnit;
 use App\Domain\Learning\Models\GroupMaterial;
 use App\Domain\Learning\Models\LiveSession;
@@ -27,8 +29,11 @@ use Illuminate\Database\Seeder;
  */
 class ContentSeeder extends Seeder
 {
+    use GuardsProductionSeeding;
+
     public function run(): void
     {
+        $this->guardProductionSeeding();
         $groups = TeachingGroup::with('assignment.subject')->get();
 
         foreach ($groups as $index => $group) {

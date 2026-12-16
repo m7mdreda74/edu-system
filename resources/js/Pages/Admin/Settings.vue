@@ -483,7 +483,7 @@ async function saveSettings() {
                 <!-- Sidebar tabs menu (Internal Sidebar) -->
                 <aside class="w-full lg:w-1/4 flex-shrink-0">
                     <div class="card p-3 space-y-1 sticky top-24">
-                        <div class="px-3 py-2 text-[10px] font-bold text-surface-400 dark:text-surface-500 uppercase tracking-wider mb-2">أقسام الإعدادات</div>
+                        <div class="px-3 py-2 text-[10px] font-bold text-surface-400 dark:text-surface-500 mb-2">أقسام الإعدادات</div>
                         <button type="button"
                             v-for="tab in tabs"
                             :key="tab.id"

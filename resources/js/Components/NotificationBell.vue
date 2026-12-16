@@ -2,6 +2,8 @@
 import { ref, onMounted, onUnmounted } from 'vue';
 import Icon from '@/Components/Icon.vue';
 import axios from 'axios';
+import { safeUrl } from '@/lib/sanitizeHtml';
+import { arabicRelativeTime } from '@/lib/arabic';
 
 const isOpen = ref(false);
 const unread = ref([]);
@@ -43,8 +45,9 @@ async function markAsRead(notification) {
         unreadCount.value = Math.max(0, unreadCount.value - 1);
         
         // Redirect to link if exists
-        if (notification.data?.link) {
-            window.location.href = notification.data.link;
+        const target = safeUrl(notification.data?.link);
+        if (target) {
+            window.location.href = target;
         }
     } catch (err) {
         console.error('Failed to mark notification as read:', err);
@@ -64,17 +67,7 @@ async function markAllAsRead() {
 }
 
 function timeAgo(dateString) {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffMs = now - date;
-    const diffMins = Math.floor(diffMs / 60000);
-    const diffHours = Math.floor(diffMins / 60);
-    const diffDays = Math.floor(diffHours / 24);
-
-    if (diffMins < 1) return 'الآن';
-    if (diffMins < 60) return `منذ ${diffMins} د`;
-    if (diffHours < 24) return `منذ ${diffHours} س`;
-    return `منذ ${diffDays} يوم`;
+    return arabicRelativeTime(dateString);
 }
 
 function toggleDropdown() {

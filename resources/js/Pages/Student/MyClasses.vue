@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue';
+import { countLabel } from '@/lib/arabic';
 import { Head, Link, router } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
@@ -114,7 +115,7 @@ function openTeacherChat(sub) {
                     <article v-for="sub in active" :key="sub.id" class="card p-5">
                         <div class="flex items-start gap-3 mb-4">
                             <div class="avatar-md">
-                                <img v-if="sub.teacher?.avatar" :src="sub.teacher.avatar" :alt="sub.teacher.name" class="w-full h-full object-cover" />
+                                <img loading="lazy" decoding="async" v-if="sub.teacher?.avatar" :src="sub.teacher.avatar" :alt="sub.teacher.name" class="w-full h-full object-cover" />
                                 <span v-else class="text-primary-700 dark:text-primary-300 font-bold">
                                     {{ sub.teacher?.name?.charAt(0) }}
                                 </span>
@@ -157,7 +158,7 @@ function openTeacherChat(sub) {
                             :class="sub.days_remaining <= 7 ? 'text-accent-600 dark:text-accent-400 font-bold' : 'text-surface-400'"
                         >
                             <template v-if="sub.days_remaining > 0">
-                                متبقٍ {{ sub.days_remaining }} يوم — يتجدد في {{ sub.period_end }}
+                                متبقٍ {{ countLabel(sub.days_remaining, 'يوم') }} — يتجدد في {{ sub.period_end }}
                             </template>
                             <template v-else>ينتهي اليوم</template>
                         </div>
@@ -173,7 +174,7 @@ function openTeacherChat(sub) {
                                 type="button"
                                 class="btn-outline btn-sm flex items-center gap-1.5 text-primary-600 dark:text-primary-400 border-primary-200 dark:border-primary-800 hover:bg-primary-50 dark:hover:bg-primary-950/40"
                                 @click="openTeacherChat(sub)"
-                                title="مراسلة المعلم"
+                                title="مراسلة المعلم" aria-label="مراسلة المعلم"
                             >
                                 <Icon name="chat" class="w-3.5 h-3.5" />
                                 <span>مراسلة المعلم</span>

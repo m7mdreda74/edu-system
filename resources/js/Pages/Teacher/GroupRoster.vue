@@ -62,7 +62,7 @@ onMounted(() => fetchRoster());
             <section class="card space-y-4 p-5">
                 <form class="flex flex-col gap-3 sm:flex-row" @submit.prevent="fetchRoster(1)">
                     <label class="sr-only" for="student-roster-search">البحث في الطلاب</label>
-                    <input id="student-roster-search" v-model="search" type="search" class="input flex-1" placeholder="ابحث بالاسم أو البريد الإلكتروني..." />
+                    <input aria-label="ابحث بالاسم أو البريد الإلكتروني" id="student-roster-search" v-model="search" type="search" class="input flex-1" placeholder="ابحث بالاسم أو البريد الإلكتروني..." />
                     <button type="submit" class="btn-primary" :disabled="loading">{{ loading ? 'جارٍ البحث...' : 'بحث' }}</button>
                 </form>
 
@@ -73,7 +73,7 @@ onMounted(() => fetchRoster());
                     <div v-for="student in students" :key="student.id" class="flex items-center justify-between gap-3 p-4">
                         <div class="flex min-w-0 items-center gap-3">
                             <div class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary-500/10 text-sm font-bold text-primary-600">
-                                <img v-if="student.avatar" :src="student.avatar" :alt="student.name" class="h-full w-full object-cover" />
+                                <img loading="lazy" decoding="async" v-if="student.avatar" :src="student.avatar" :alt="student.name" class="h-full w-full object-cover" />
                                 <span v-else>{{ student.name?.charAt(0) }}</span>
                             </div>
                             <div class="min-w-0">

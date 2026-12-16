@@ -2,6 +2,7 @@
 import { ref, onMounted, onUnmounted, computed, nextTick, watch } from 'vue';
 import { usePage } from '@inertiajs/vue3';
 import Icon from '@/Components/Icon.vue';
+import { safeUrl } from '@/lib/sanitizeHtml';
 
 const page = usePage();
 const isOpen = ref(false);
@@ -48,11 +49,11 @@ const items = computed(() => {
             url: settings.value.welcome_popup_item6_url,
             icon: 'live'
         }
-    ].filter(item => item.label && item.url);
+    ].map(item => ({ ...item, url: safeUrl(item.url) })).filter(item => item.label && item.url);
 });
 
 const bottomLabel = computed(() => settings.value.welcome_popup_bottom_label || 'للمزيد الإطلاع على دليل المستخدم');
-const bottomUrl = computed(() => settings.value.welcome_popup_bottom_url || null);
+const bottomUrl = computed(() => safeUrl(settings.value.welcome_popup_bottom_url));
 
 // Video Overlay Player State
 const activeVideoUrl = ref(null);
@@ -71,7 +72,7 @@ const embedUrl = computed(() => {
     if (ytId) {
         return `https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&rel=0`;
     }
-    return activeVideoUrl.value;
+    return safeUrl(activeVideoUrl.value, '');
 });
 
 const isDirectVideo = computed(() => {
@@ -201,7 +202,7 @@ function handleKeydown(event) {
                 </button>
 
                 <!-- Platform Logo -->
-                <img src="/images/logo-icon.png" alt="بوابة المجد التعليمية" class="w-20 h-20 object-contain mb-6 drop-shadow-xl" />
+                <img src="/images/logo-icon.png" alt="" width="512" height="512" loading="lazy" decoding="async" class="w-20 h-20 object-contain mb-6 drop-shadow-xl" />
 
                 <!-- Title -->
                 <h2 id="welcome-popup-title" class="text-2xl md:text-3xl font-black text-center mb-8 leading-tight">
@@ -252,7 +253,7 @@ function handleKeydown(event) {
                         </button>
 
                         <!-- Video Player Iframe / Tag -->
-                        <iframe v-if="!isDirectVideo && embedUrl" :src="embedUrl" 
+                        <iframe title="الفيديو التوضيحي" v-if="!isDirectVideo && embedUrl" :src="embedUrl" 
                                 class="w-full h-full border-0" 
                                 referrerpolicy="strict-origin-when-cross-origin"
                                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" 

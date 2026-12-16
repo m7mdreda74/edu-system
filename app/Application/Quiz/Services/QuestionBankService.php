@@ -13,6 +13,7 @@ use App\Domain\Quiz\Models\Quiz;
 use App\Domain\Quiz\Models\QuizQuestion;
 use App\Domain\Scheduling\Models\TeachingAssignment;
 use App\Domain\User\Models\User;
+use App\Support\HtmlSanitizer;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -32,9 +33,10 @@ class QuestionBankService
         $search = trim((string) ($filters['search'] ?? ''));
         if ($search !== '') {
             $query->where(function ($searchQuery) use ($search): void {
+                $like = '%' . addcslashes($search, '%_\\') . '%';
                 $searchQuery
-                    ->where('question_text', 'like', "%{$search}%")
-                    ->orWhere('topic', 'like', "%{$search}%");
+                    ->where('question_text', 'like', $like)
+                    ->orWhere('topic', 'like', $like);
             });
         }
 
@@ -476,16 +478,16 @@ class QuestionBankService
             'academic_term_id' => $academicTermId,
             'curriculum_unit_id' => $unitId,
             'lesson_id' => $lessonId,
-            'question_text' => trim((string) $data['question_text']),
+            'question_text' => HtmlSanitizer::clean(trim((string) $data['question_text'])),
             'type' => (string) $data['type'],
             'points' => max(1, (int) ($data['points'] ?? 1)),
             'topic' => $this->nullableString($data['topic'] ?? null),
             'difficulty' => (string) ($data['difficulty'] ?? QuestionBankQuestion::DIFFICULTY_MEDIUM),
-            'explanation' => $this->nullableString($data['explanation'] ?? null),
+            'explanation' => HtmlSanitizer::clean($this->nullableString($data['explanation'] ?? null)),
             'tags' => $this->normalizeTags($data['tags'] ?? []),
             'visibility' => (string) ($data['visibility'] ?? QuestionBankQuestion::VISIBILITY_PRIVATE),
             'allow_file_upload' => (bool) ($data['allow_file_upload'] ?? false),
-            'model_answer' => $this->nullableString($data['model_answer'] ?? null),
+            'model_answer' => HtmlSanitizer::clean($this->nullableString($data['model_answer'] ?? null)),
             'options' => ($data['type'] ?? '') === 'essay' ? [] : array_values($data['options'] ?? []),
         ];
     }

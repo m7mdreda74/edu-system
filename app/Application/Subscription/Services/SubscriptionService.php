@@ -13,7 +13,9 @@ use App\Domain\Scheduling\Models\TeachingGroup;
 use App\Domain\Subscription\Models\Subscription;
 use App\Domain\User\Models\User;
 use Illuminate\Support\Carbon;
+use App\Support\Notifications\AdminRecipients;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use LogicException;
 
 /**
@@ -47,6 +49,11 @@ class SubscriptionService
 
             if ($student->hasActiveSubscriptionTo($group)) {
                 throw new LogicException('أنت مشترك بالفعل في هذه المجموعة.');
+            }
+
+            // QA-M5: a zero-capacity or zero-price group is not subscribable.
+            if ((int) $group->capacity <= 0 || (int) $group->monthly_price <= 0) {
+                throw new LogicException('هذه المجموعة غير متاحة للاشتراك حاليًا.');
             }
 
             if (! $group->hasCapacity()) {
@@ -186,9 +193,7 @@ class SubscriptionService
                 ->first();
 
             if ($booking) {
-                foreach (User::role('admin')->get() as $admin) {
-                    $admin->notify(new AdminSessionBookingNotification($booking));
-                }
+                Notification::sendNow(AdminRecipients::get(), new AdminSessionBookingNotification($booking));
             }
         }
 
@@ -206,7 +211,7 @@ class SubscriptionService
         $student = $activated->student;
 
         if ($teacher && $student) {
-            $teacher->notify(new StudentSubscribedNotification($activated, $student));
+            $teacher->notifyNow(new StudentSubscribedNotification($activated, $student));
         }
 
         return $activated;

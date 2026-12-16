@@ -125,6 +125,92 @@ class StudentAssessmentService
         ];
     }
 
+    /**
+     * Count of 'available' assessments for dashboard badges, without
+     * building the full item list. Mirrors status()/presentPaperExam():
+     * quizzes need questions, an open window, and no latest attempt that is
+     * submitted or in progress; paper exams need no submitted/graded
+     * submission, must not be upcoming, and must not be past due without
+     * late submission. Same limit(100) windows as forStudent().
+     */
+    public function countPendingForStudent(User $student): int
+    {
+        $subscriptions = Subscription::active()
+            ->where('student_id', $student->id)
+            ->get(['teaching_assignment_id', 'teaching_group_id']);
+
+        $assignmentIds = $subscriptions->pluck('teaching_assignment_id')->filter()->unique()->values();
+        $groupIds = $subscriptions->pluck('teaching_group_id')->filter()->unique()->values();
+
+        if ($assignmentIds->isEmpty()) {
+            return 0;
+        }
+
+        $hasQuizActive = \Illuminate\Support\Facades\Schema::hasColumn('quizzes', 'is_active');
+        $hasQuizGroup = \Illuminate\Support\Facades\Schema::hasColumn('quizzes', 'teaching_group_id');
+
+        $quizzesQuery = Quiz::query()
+            ->select(['id', 'available_from', 'available_until'])
+            ->withCount('questions')
+            ->with(['attempts' => fn ($query) => $query
+                ->where('user_id', $student->id)
+                ->latest('created_at')
+                ->select(['id', 'quiz_id', 'user_id', 'started_at', 'submitted_at', 'created_at']),
+            ])
+            ->whereHas('unit', fn ($query) => $query
+                ->whereIn('teaching_assignment_id', $assignmentIds)
+                ->where('is_published', true))
+            ->latest('created_at')
+            ->limit(100);
+
+        if ($hasQuizActive) {
+            $quizzesQuery->where(fn ($q) => $q->where('is_active', true)->orWhereNull('is_active'));
+        }
+        if ($hasQuizGroup) {
+            $quizzesQuery->where(function ($q) use ($groupIds): void {
+                $q->whereNull('teaching_group_id')->orWhereIn('teaching_group_id', $groupIds);
+            });
+        }
+
+        $availableQuizzes = $quizzesQuery->get()
+            ->filter(fn (Quiz $quiz): bool => $this->status($quiz, $quiz->attempts->first(), (int) $quiz->questions_count) === 'available')
+            ->count();
+
+        $hasWorksheetActive = \Illuminate\Support\Facades\Schema::hasColumn('worksheets', 'is_active');
+        $hasWorksheetGroup = \Illuminate\Support\Facades\Schema::hasColumn('worksheets', 'teaching_group_id');
+
+        $paperQuery = Worksheet::query()
+            ->select(['id', 'type', 'due_date', 'allow_late_submission', 'available_from'])
+            ->whereIn('type', [Worksheet::TYPE_PAPER_EXAM, Worksheet::TYPE_HOMEWORK])
+            ->whereHas('unit', fn ($query) => $query
+                ->whereIn('teaching_assignment_id', $assignmentIds)
+                ->where('is_published', true))
+            ->where(function ($query): void {
+                $query->whereNull('available_from')->orWhere('available_from', '<=', now());
+            })
+            ->where(function ($query): void {
+                $query->whereNull('due_date')
+                    ->orWhere('allow_late_submission', true)
+                    ->orWhere('due_date', '>=', now());
+            })
+            ->whereDoesntHave('submissions', fn ($query) => $query
+                ->where('student_id', $student->id)
+                ->where(fn ($q) => $q->whereNotNull('submitted_at')->orWhereNotNull('graded_at')))
+            ->latest('created_at')
+            ->limit(100);
+
+        if ($hasWorksheetActive) {
+            $paperQuery->where(fn ($q) => $q->where('is_active', true)->orWhereNull('is_active'));
+        }
+        if ($hasWorksheetGroup) {
+            $paperQuery->where(function ($q) use ($groupIds): void {
+                $q->whereNull('teaching_group_id')->orWhereIn('teaching_group_id', $groupIds);
+            });
+        }
+
+        return $availableQuizzes + $paperQuery->count();
+    }
+
     /** @return array<string, int|float> */
     private function emptySummary(): array
     {

@@ -5,6 +5,7 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import Icon from '@/Components/Icon.vue';
 import { formatQAR, formatSchedule } from '@/lib/money';
 import axios from 'axios';
+import { safeUrl } from '@/lib/sanitizeHtml';
 
 const props = defineProps({
     subscription:       { type: Object, required: true },
@@ -174,9 +175,10 @@ async function submit() {
             },
         );
 
-        if (res.data.redirect_url) {
+        const redirectUrl = safeUrl(res.data.redirect_url);
+        if (redirectUrl) {
             idempotencyKey.value = null;
-            window.location.href = res.data.redirect_url;
+            window.location.href = redirectUrl;
         }
     } catch (e) {
         const validationErrors = e.response?.data?.errors ?? {};
@@ -306,7 +308,7 @@ async function submit() {
 
                     <div class="flex items-start gap-3 mb-4">
                         <div class="avatar-md">
-                            <img v-if="subscription.teacher?.avatar" :src="subscription.teacher.avatar" :alt="subscription.teacher.name" class="w-full h-full object-cover" />
+                            <img loading="lazy" decoding="async" v-if="subscription.teacher?.avatar" :src="subscription.teacher.avatar" :alt="subscription.teacher.name" class="w-full h-full object-cover" />
                             <span v-else class="text-primary-700 dark:text-primary-300 font-bold">
                                 {{ subscription.teacher?.name?.charAt(0) }}
                             </span>

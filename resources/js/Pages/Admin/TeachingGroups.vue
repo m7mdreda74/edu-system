@@ -382,7 +382,7 @@ async function destroyGroup(group) {
             </section>
 
             <div class="card p-4 flex flex-wrap gap-3">
-                <input v-model="search" type="text" maxlength="100" class="input flex-1 min-w-[200px]" placeholder="ابحث باسم المجموعة أو المعلم..." />
+                <input aria-label="ابحث باسم المجموعة أو المعلم" v-model="search" type="text" maxlength="100" class="input flex-1 min-w-[200px]" placeholder="ابحث باسم المجموعة أو المعلم..." />
                 <select v-model="status" class="input w-auto">
                     <option value="">كل الحالات</option>
                     <option value="active">مفعّلة</option>

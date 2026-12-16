@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from 'vue';
+import { countLabel } from '@/lib/arabic';
 import { Head, Link, router } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
@@ -108,7 +109,7 @@ async function rejectPayment(p) {
                         <Icon name="payments" class="w-8 h-8 text-primary-500" />
                         <span>المدفوعات</span>
                     </h1>
-                    <p class="text-surface-500 mt-1">{{ payments.total }} عملية دفع</p>
+                    <p class="text-surface-500 mt-1">{{ countLabel(payments.total, 'عملية') }} دفع</p>
                 </div>
                 <Link :href="route('admin.dashboard')" class="btn-ghost">← الداشبورد</Link>
             </div>
@@ -234,7 +235,7 @@ async function rejectPayment(p) {
                         <button type="button" @click="selectedReceipt = null" class="btn-ghost p-1.5 rounded-lg text-surface-400 hover:text-surface-700" aria-label="إغلاق الإيصال">✕</button>
                     </div>
                     <div class="w-full h-[70vh] rounded-2xl overflow-hidden bg-surface-50 dark:bg-surface-950 border border-surface-200 dark:border-surface-800 p-2">
-                        <img
+                        <img loading="lazy" decoding="async"
                             v-if="!selectedReceipt.isPdf"
                             :src="selectedReceipt.url"
                             class="w-full h-full rounded-xl object-contain"

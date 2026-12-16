@@ -128,23 +128,38 @@ class LearnController extends Controller
         $isCompleted = $material->duration_seconds > 0
             && $validated['watched_seconds'] >= (int) floor($material->duration_seconds * self::COMPLETION_RATIO);
 
+        $wasCompleted = (bool) ($existing->is_completed ?? false);
+        $nowCompleted = $isCompleted || $wasCompleted;
+        $watchedSeconds = max($validated['watched_seconds'], $existing->watched_seconds ?? 0);
+
         LessonProgress::updateOrCreate(
             ['student_id' => $user->id, 'lesson_id' => $material->id],
             [
                 // Never walk progress backwards if a stale ping arrives late.
-                'watched_seconds' => max($validated['watched_seconds'], $existing->watched_seconds ?? 0),
-                'is_completed' => $isCompleted || (bool) ($existing->is_completed ?? false),
+                'watched_seconds' => $watchedSeconds,
+                'is_completed' => $nowCompleted,
             ],
         );
 
+        // Delta response: this endpoint is pinged while watching, so it must
+        // not rebuild/return the whole unit tree every time. The tree only
+        // changes when completion flips (unlocking the next lesson/unit), so
+        // `units` is included only then and is null otherwise. Frontend:
+        // update progress_percent/certificate_ready/lesson_completed always;
+        // replace the units tree only when `units` is non-null.
+        $completionFlipped = $nowCompleted && ! $wasCompleted;
         $progress = $this->certificates->progressSummary($user, $group);
 
         return response()->json([
             'progress_percent' => $progress['percent'],
             'certificate_ready' => $progress['certificate_ready'],
-            // Finishing a lesson can unlock the next one and the whole next
-            // unit, so the tree of the term being watched comes back rebuilt.
-            'units' => $this->presentUnits($user, $group, $material->unit?->academic_term_id),
+            'lesson_id' => $material->id,
+            'lesson_completed' => $nowCompleted,
+            'completion_flipped' => $completionFlipped,
+            'watched_seconds' => $watchedSeconds,
+            'units' => $completionFlipped
+                ? $this->presentUnits($user, $group, $material->unit?->academic_term_id)
+                : null,
         ]);
     }
 

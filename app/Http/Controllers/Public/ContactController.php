@@ -20,7 +20,16 @@ class ContactController extends Controller
     {
         $validated = $request->validated();
 
-        if (! $turnstile->isConfigured() || ! $turnstile->verify($validated['captcha_token'], $request->ip())) {
+        // QA-C2: distinguish missing server configuration (keys from env:
+        // TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY) from a failed challenge,
+        // so the failure is diagnosable instead of a dead form.
+        if (! $turnstile->isConfigured()) {
+            \Illuminate\Support\Facades\Log::warning('Contact form Turnstile is not configured (TURNSTILE_SITE_KEY/TURNSTILE_SECRET_KEY).');
+            throw ValidationException::withMessages([
+                'captcha_token' => 'التحقق الأمني غير مهيأ على الخادم حالياً. تواصل معنا عبر واتساب أو البريد الإلكتروني.',
+            ]);
+        }
+        if (! $turnstile->verify($validated['captcha_token'], $request->ip())) {
             throw ValidationException::withMessages([
                 'captcha_token' => 'تعذر إتمام التحقق الأمني. أعد المحاولة ثم أرسل الرسالة.',
             ]);

@@ -41,12 +41,26 @@ class LiveSessionRoomController extends Controller
         $host = strtolower(rtrim(explode(':', $domain, 2)[0], '.'));
         $whiteboard = $this->whiteboardConfig($domain);
 
-        abort_unless(
-            ! (bool) config('services.jitsi.require_auth', false)
-                || ($host !== 'meet.jit.si' && $this->jitsiTokens->isConfigured()),
-            503,
-            'Jitsi must use a private token-authenticated deployment.',
-        );
+        // H8: fail closed in production — a public anonymous deployment
+        // (or require_auth=false misconfiguration) must never serve minors'
+        // classes. Local/testing keeps the anonymous convenience.
+        $publicHosts = ['meet.jit.si', 'meet.element.io', ''];
+        if (app()->environment('production')) {
+            abort_unless(
+                (bool) config('services.jitsi.require_auth', false)
+                    && ! in_array($host, $publicHosts, true)
+                    && $this->jitsiTokens->isConfigured(),
+                503,
+                'خدمة الحصص المباشرة غير مهيأة بشكل آمن حالياً. تواصل مع الإدارة.',
+            );
+        } else {
+            abort_unless(
+                ! (bool) config('services.jitsi.require_auth', false)
+                    || (! in_array($host, $publicHosts, true) && $this->jitsiTokens->isConfigured()),
+                503,
+                'Jitsi must use a private token-authenticated deployment.',
+            );
+        }
 
         return Inertia::render('Live/LiveSessionRoom', [
             'session' => $session,

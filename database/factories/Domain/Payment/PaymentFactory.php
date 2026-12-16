@@ -23,7 +23,9 @@ class PaymentFactory extends Factory
             'original_amount' => 50_000,
             'currency'        => 'QAR',
             'gateway'         => Payment::GATEWAY_VODAFONE_CASH,
-            'gateway_ref'     => 'Vodafone Cash: 01000000000',
+            // Manual payments have no gateway reference; a fixed string
+            // collided with the unique (gateway, gateway_ref) index.
+            'gateway_ref'     => null,
             'sender_phone'    => '01000000001',
             'status'          => Payment::STATUS_PENDING_VERIFICATION,
             'receipt_path'    => 'receipts/test-receipt.jpg',

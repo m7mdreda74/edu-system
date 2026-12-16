@@ -1461,7 +1461,7 @@ onBeforeUnmount(() => {
                             type="button"
                             class="wb-tool-btn"
                             :class="{ active: currentTool === 'pen' }"
-                            title="قلم عادي"
+                            title="قلم عادي" aria-label="قلم عادي"
                             @click="currentTool = 'pen'"
                         >
                             ✏️
@@ -1470,7 +1470,7 @@ onBeforeUnmount(() => {
                             type="button"
                             class="wb-tool-btn"
                             :class="{ active: currentTool === 'highlighter' }"
-                            title="قلم تمييز"
+                            title="قلم تمييز" aria-label="قلم تمييز"
                             @click="currentTool = 'highlighter'"
                         >
                             🖍️
@@ -1479,7 +1479,7 @@ onBeforeUnmount(() => {
                             type="button"
                             class="wb-tool-btn"
                             :class="{ active: currentTool === 'eraser' }"
-                            title="ممحاة"
+                            title="ممحاة" aria-label="ممحاة"
                             @click="currentTool = 'eraser'"
                         >
                             🧹
@@ -1488,7 +1488,7 @@ onBeforeUnmount(() => {
                             type="button"
                             class="wb-tool-btn"
                             :class="{ active: currentTool === 'rect' }"
-                            title="مستطيل"
+                            title="مستطيل" aria-label="مستطيل"
                             @click="currentTool = 'rect'"
                         >
                             🔲
@@ -1497,7 +1497,7 @@ onBeforeUnmount(() => {
                             type="button"
                             class="wb-tool-btn"
                             :class="{ active: currentTool === 'circle' }"
-                            title="دائرة"
+                            title="دائرة" aria-label="دائرة"
                             @click="currentTool = 'circle'"
                         >
                             ⭕
@@ -1506,7 +1506,7 @@ onBeforeUnmount(() => {
                             type="button"
                             class="wb-tool-btn"
                             :class="{ active: currentTool === 'line' }"
-                            title="خط مستقيم"
+                            title="خط مستقيم" aria-label="خط مستقيم"
                             @click="currentTool = 'line'"
                         >
                             ➖
@@ -1515,7 +1515,7 @@ onBeforeUnmount(() => {
                             type="button"
                             class="wb-tool-btn"
                             :class="{ active: currentTool === 'arrow' }"
-                            title="سهم"
+                            title="سهم" aria-label="سهم"
                             @click="currentTool = 'arrow'"
                         >
                             ➡️
@@ -1524,7 +1524,7 @@ onBeforeUnmount(() => {
                             type="button"
                             class="wb-tool-btn"
                             :class="{ active: currentTool === 'text' }"
-                            title="كتابة نص"
+                            title="كتابة نص" aria-label="كتابة نص"
                             @click="currentTool = 'text'"
                         >
                             🔤
@@ -1542,7 +1542,7 @@ onBeforeUnmount(() => {
                             class="wb-color-dot"
                             :class="{ active: currentColor === color && currentTool !== 'eraser' }"
                             :style="{ backgroundColor: color }"
-                            :title="color"
+                            :title="color" aria-label="color"
                             @click="currentColor = color; if (currentTool === 'eraser') currentTool = 'pen';"
                         ></button>
                     </div>
@@ -1557,7 +1557,7 @@ onBeforeUnmount(() => {
                             type="button"
                             class="wb-width-btn"
                             :class="{ active: currentLineWidth === w }"
-                            :title="w + 'px'"
+                            :title="w + 'px'" aria-label="w + 'px'"
                             @click="currentLineWidth = w"
                         >
                             <span class="width-circle" :style="{ width: Math.max(4, w) + 'px', height: Math.max(4, w) + 'px' }"></span>
@@ -1572,7 +1572,7 @@ onBeforeUnmount(() => {
                             type="button"
                             class="wb-tool-btn"
                             :class="{ active: whiteboardBg === 'dark' }"
-                            title="سبورة داكنة"
+                            title="سبورة داكنة" aria-label="سبورة داكنة"
                             @click="setWhiteboardBg('dark')"
                         >
                             ⬛
@@ -1581,7 +1581,7 @@ onBeforeUnmount(() => {
                             type="button"
                             class="wb-tool-btn"
                             :class="{ active: whiteboardBg === 'grid' }"
-                            title="شبكة هندسية"
+                            title="شبكة هندسية" aria-label="شبكة هندسية"
                             @click="setWhiteboardBg('grid')"
                         >
                             📐
@@ -1590,7 +1590,7 @@ onBeforeUnmount(() => {
                             type="button"
                             class="wb-tool-btn"
                             :class="{ active: whiteboardBg === 'white' }"
-                            title="سبورة بيضاء"
+                            title="سبورة بيضاء" aria-label="سبورة بيضاء"
                             @click="setWhiteboardBg('white')"
                         >
                             ⬜
@@ -1604,7 +1604,7 @@ onBeforeUnmount(() => {
                         <button
                             type="button"
                             class="wb-action-btn"
-                            title="تراجع"
+                            title="تراجع" aria-label="تراجع"
                             :disabled="strokes.length === 0"
                             @click="undoWhiteboard"
                         >
@@ -1613,7 +1613,7 @@ onBeforeUnmount(() => {
                         <button
                             type="button"
                             class="wb-action-btn"
-                            title="إعادة"
+                            title="إعادة" aria-label="إعادة"
                             :disabled="redoStack.length === 0"
                             @click="redoWhiteboard"
                         >
@@ -1622,7 +1622,7 @@ onBeforeUnmount(() => {
                         <button
                             type="button"
                             class="wb-action-btn danger"
-                            title="مسح السبورة بالكامل"
+                            title="مسح السبورة بالكامل" aria-label="مسح السبورة بالكامل"
                             :disabled="strokes.length === 0"
                             @click="clearWhiteboard"
                         >
@@ -1631,7 +1631,7 @@ onBeforeUnmount(() => {
                         <button
                             type="button"
                             class="wb-action-btn"
-                            title="تحميل كصورة PNG"
+                            title="تحميل كصورة PNG" aria-label="تحميل كصورة PNG"
                             @click="exportWhiteboardImage"
                         >
                             💾
@@ -1639,7 +1639,7 @@ onBeforeUnmount(() => {
                         <button
                             type="button"
                             class="wb-action-btn"
-                            :title="isWhiteboardFullscreen ? 'تصغير' : 'ملء الشاشة'"
+                            :title="isWhiteboardFullscreen ? 'تصغير' : 'ملء الشاشة'" aria-label="isWhiteboardFullscreen ? 'تصغير' : 'ملء الشاشة'"
                             @click="isWhiteboardFullscreen = !isWhiteboardFullscreen; nextTick(initWhiteboardCanvas)"
                         >
                             {{ isWhiteboardFullscreen ? '⤡' : '⤢' }}
@@ -1647,7 +1647,7 @@ onBeforeUnmount(() => {
                         <button
                             type="button"
                             class="wb-action-btn close-btn"
-                            title="إغلاق السبورة"
+                            title="إغلاق السبورة" aria-label="إغلاق السبورة"
                             @click="toggleWhiteboard"
                         >
                             ✕
@@ -1665,7 +1665,7 @@ onBeforeUnmount(() => {
                         <button
                             type="button"
                             class="wb-action-btn"
-                            title="تنزيل الشرح كصورة PNG"
+                            title="تنزيل الشرح كصورة PNG" aria-label="تنزيل الشرح كصورة PNG"
                             @click="exportWhiteboardImage"
                         >
                             💾 حفظ كصورة
@@ -1673,7 +1673,7 @@ onBeforeUnmount(() => {
                         <button
                             type="button"
                             class="wb-action-btn"
-                            :title="isWhiteboardFullscreen ? 'تصغير' : 'ملء الشاشة'"
+                            :title="isWhiteboardFullscreen ? 'تصغير' : 'ملء الشاشة'" aria-label="isWhiteboardFullscreen ? 'تصغير' : 'ملء الشاشة'"
                             @click="isWhiteboardFullscreen = !isWhiteboardFullscreen; nextTick(initWhiteboardCanvas)"
                         >
                             {{ isWhiteboardFullscreen ? '⤡' : '⤢' }}
@@ -1681,7 +1681,7 @@ onBeforeUnmount(() => {
                         <button
                             type="button"
                             class="wb-action-btn close-btn"
-                            title="إخفاء السبورة"
+                            title="إخفاء السبورة" aria-label="إخفاء السبورة"
                             @click="isWhiteboardOpen = false"
                         >
                             ✕

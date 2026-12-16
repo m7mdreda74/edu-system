@@ -40,12 +40,12 @@ function printCertificate() {
                 <div class="p-12 md:p-16 text-center relative">
                     <!-- Background watermark -->
                     <div class="absolute inset-0 flex items-center justify-center opacity-5 pointer-events-none">
-                        <img src="/images/logo-icon.png" alt="" class="w-80 h-80 object-contain" />
+                        <img loading="lazy" decoding="async" src="/images/logo-icon.png" alt="" class="w-80 h-80 object-contain" />
                     </div>
 
                     <!-- Logo & Platform -->
                     <div class="flex items-center justify-center gap-4 mb-8">
-                        <img src="/images/logo-icon.png" :alt="certificate.platform_name" class="w-16 h-16 object-contain drop-shadow-sm" />
+                        <img loading="lazy" decoding="async" src="/images/logo-icon.png" :alt="certificate.platform_name" class="w-16 h-16 object-contain drop-shadow-sm" />
                         <div class="text-start">
                             <div class="text-2xl font-black text-primary-800">{{ certificate.platform_name }}</div>
                             <div class="text-xs text-surface-400">التميز في التعليم</div>
@@ -53,7 +53,7 @@ function printCertificate() {
                     </div>
 
                     <!-- Certificate Title -->
-                    <div class="text-xs font-semibold tracking-widest text-primary-500 uppercase mb-3">
+                    <div class="text-xs font-semibold text-primary-500 mb-3">
                         شهادة إتمام
                     </div>
                     <div class="w-20 h-0.5 bg-gradient-to-r from-primary-400 to-accent-400 mx-auto mb-8"></div>

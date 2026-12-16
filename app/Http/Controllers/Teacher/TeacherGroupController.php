@@ -399,8 +399,9 @@ class TeacherGroupController extends Controller
             })
             ->when($validated['search'] ?? null, function ($query, string $search): void {
                 $query->where(function ($searchQuery) use ($search): void {
-                    $searchQuery->where('name', 'like', "%{$search}%")
-                        ->orWhere('email', 'like', "%{$search}%");
+                    $like = '%' . addcslashes($search, '%_\\') . '%';
+                    $searchQuery->where('name', 'like', $like)
+                        ->orWhere('email', 'like', $like);
                 });
             })
             ->orderBy('name')

@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, onUnmounted, watch, onMounted } from 'vue';
+import { countLabel } from '@/lib/arabic';
 import { Head, Link, router } from '@inertiajs/vue3';
 import axios from 'axios';
 import Plyr from 'plyr';
@@ -232,12 +233,20 @@ const videoRef = ref(null);
 let player = null;
 
 function onVideoPlay() {
-    // Report progress every 10 seconds while playing
+    // Report progress every 30 seconds while playing (pause/hidden/end
+    // report immediately, so no watched time is lost between pings).
+    clearInterval(progressInterval);
     progressInterval = setInterval(() => {
-        if (player && player.playing) {
+        if (player && player.playing && !document.hidden) {
             reportProgress(Math.floor(player.currentTime));
         }
-    }, 10_000);
+    }, 30_000);
+}
+
+function reportProgressOnHidden() {
+    if (document.hidden && player) {
+        reportProgress(Math.floor(player.currentTime));
+    }
 }
 
 function onVideoEnd() {
@@ -269,8 +278,21 @@ async function reportProgress(watchedSeconds) {
             { watched_seconds: watchedSeconds }
         );
 
-        progressPercent.value  = res.data.progress_percent;
-        certificateReady.value = res.data.certificate_ready;
+        // Delta response: only the fields the server actually returned.
+        if (res.data.progress_percent !== undefined) {
+            progressPercent.value = res.data.progress_percent;
+        }
+        if (res.data.certificate_ready !== undefined) {
+            certificateReady.value = res.data.certificate_ready;
+        }
+        if (Array.isArray(res.data.completed_lesson_ids)) {
+            for (const id of res.data.completed_lesson_ids) {
+                localCompleted.value[id] = true;
+            }
+        }
+        if (res.data.lesson_completed === true || res.data.is_completed === true) {
+            localCompleted.value[lesson.id] = true;
+        }
 
         // Finishing a lesson can unlock the next one and the whole next unit,
         // so the ping hands back the term's tree rebuilt.
@@ -327,6 +349,7 @@ function updateWatermarkPosition() {
 onMounted(() => {
     updateWatermarkPosition();
     watermarkInterval = setInterval(updateWatermarkPosition, 7000);
+    document.addEventListener('visibilitychange', reportProgressOnHidden);
 });
 
 // Q&A Forum Logic
@@ -473,6 +496,7 @@ watch(activeLessonId, async (lessonId) => {
 onUnmounted(() => {
     clearInterval(progressInterval);
     clearInterval(watermarkInterval);
+    document.removeEventListener('visibilitychange', reportProgressOnHidden);
     if (player) {
         player.destroy();
     }
@@ -559,7 +583,7 @@ function uploadAnswer(sheetId) {
                     type="button"
                     @click="openProgressModal"
                     class="flex items-center gap-2 sm:gap-2.5 px-3 py-1.5 rounded-xl bg-surface-800/90 hover:bg-surface-800 border border-surface-700/60 transition-colors cursor-pointer text-xs"
-                    title="مستوى الإنجاز — اضغط لعرض تفاصيل خريطة المنهج"
+                    title="مستوى الإنجاز — اضغط لعرض تفاصيل خريطة المنهج" aria-label="مستوى الإنجاز — اضغط لعرض تفاصيل خريطة المنهج"
                 >
                     <span class="text-surface-300 font-bold">مستوى الإنجاز:</span>
                     <div class="w-20 sm:w-28 md:w-32 progress-bar bg-surface-700">
@@ -763,7 +787,7 @@ function uploadAnswer(sheetId) {
                             <a v-if="activeLesson.booklet_path"
                                :href="activeLesson.booklet_path"
                                target="_blank"
-                               rel="noopener"
+                               rel="noopener noreferrer"
                                class="btn btn-sm bg-primary-600 hover:bg-primary-700 text-white font-bold flex-shrink-0 flex items-center gap-1.5">
                                 <Icon name="download" class="w-4 h-4" />
                                 تحميل المذكرة
@@ -868,7 +892,7 @@ function uploadAnswer(sheetId) {
                                     <a v-if="activeLesson.homework.file_path"
                                        :href="activeLesson.homework.file_path"
                                        target="_blank"
-                                       rel="noopener"
+                                       rel="noopener noreferrer"
                                        class="btn btn-sm bg-surface-800 text-white hover:bg-surface-700">
                                         <Icon name="download" class="w-4 h-4" />
                                         تحميل ورقة الأسئلة
@@ -1005,14 +1029,14 @@ function uploadAnswer(sheetId) {
                     <div>
                         <h3 class="text-white font-bold text-sm">منهج المادة</h3>
                         <p class="text-surface-400 text-xs mt-0.5">
-                            {{ localUnits.length }} وحدة · {{ completedCount }} / {{ totalLessons }} درس مكتمل
+                            {{ countLabel(localUnits.length, 'وحدة') }} · {{ completedCount }} / {{ totalLessons }} درس مكتمل
                         </p>
                     </div>
 
                     <div v-if="terms.length" class="flex gap-1.5 overflow-x-auto pb-1">
                         <button type="button" v-for="term in terms" :key="term.id"
                                 @click="selectTerm(term.id)"
-                                :title="term.full_name"
+                                :title="term.full_name" aria-label="term.full_name"
                                 class="px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors text-start leading-tight"
                                 :class="term.id === activeTermId
                                     ? 'bg-primary-600 text-white'
@@ -1206,7 +1230,7 @@ function uploadAnswer(sheetId) {
                                     </div>
 
                                     <div class="text-[11px] text-surface-400 flex items-center gap-2 flex-wrap">
-                                        <span>{{ unit.electronic_exam.questions_count }} سؤال</span>
+                                        <span>{{ countLabel(unit.electronic_exam.questions_count, 'سؤال') }}</span>
                                         <span>·</span>
                                         <span>{{ unit.electronic_exam.time_limit_minutes ? `${unit.electronic_exam.time_limit_minutes} دقيقة` : 'بلا حد زمني' }}</span>
                                         <span>·</span>
@@ -1277,7 +1301,7 @@ function uploadAnswer(sheetId) {
                                         <span v-if="unit.paper_exam.max_score">الدرجة الكاملة: {{ unit.paper_exam.max_score }}</span>
                                     </div>
 
-                                    <a :href="unit.paper_exam.file_path" target="_blank" rel="noopener"
+                                    <a :href="unit.paper_exam.file_path" target="_blank" rel="noopener noreferrer"
                                        class="btn btn-sm w-full justify-center bg-surface-800 text-white hover:bg-surface-700">
                                         <Icon name="download" class="w-3.5 h-3.5" />
                                         تحميل ورقة الأسئلة

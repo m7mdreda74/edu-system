@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use Database\Seeders\Concerns\GuardsProductionSeeding;
+
 use App\Domain\Academic\Models\GradeLevel;
 use App\Domain\Settings\Models\PlatformSetting;
 use Illuminate\Database\Seeder;
@@ -18,8 +20,11 @@ use Illuminate\Support\Facades\Cache;
  */
 class PlatformSettingsSeeder extends Seeder
 {
+    use GuardsProductionSeeding;
+
     public function run(): void
     {
+        $this->guardProductionSeeding();
         $this->seedVodafoneCashNumbers();
 
         // Forced: the demo will not behave correctly without these.

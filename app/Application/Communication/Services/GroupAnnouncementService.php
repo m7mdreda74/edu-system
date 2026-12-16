@@ -10,8 +10,10 @@ use App\Domain\Subscription\Models\Subscription;
 use App\Domain\User\Models\ParentStudentLink;
 use App\Domain\User\Models\User;
 use App\Notifications\GenericDatabaseNotification;
+use App\Support\HtmlSanitizer;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 
 class GroupAnnouncementService
 {
@@ -29,7 +31,7 @@ class GroupAnnouncementService
                 'teacher_id' => $teacher->id,
                 'teaching_group_id' => $group->id,
                 'title' => $title,
-                'body' => $body,
+                'body' => HtmlSanitizer::clean($body),
                 'published_at' => now(),
             ]);
 
@@ -46,26 +48,30 @@ class GroupAnnouncementService
                 'link' => $link,
             ]);
 
-            User::query()
-                ->whereIn('id', $studentIds)
-                ->get()
-                ->each(fn (User $student) => $student->notify(
-                    $notification(route('student.learn', ['groupId' => $group->id])),
-                ));
+            // sendNow batch: ShouldQueue notifications never deliver without
+            // a queue worker (serverless); database inserts are cheap.
+            Notification::sendNow(
+                User::query()->whereIn('id', $studentIds)->get(),
+                $notification(route('student.learn', ['groupId' => $group->id])),
+            );
 
+            // One notification per parent, linking to their first linked
+            // student in this group (same as before, batched per link target).
             ParentStudentLink::query()
                 ->whereIn('student_user_id', $studentIds)
                 ->whereNotNull('verified_at')
                 ->with('parent')
                 ->get()
                 ->groupBy('parent_user_id')
-                ->each(function (Collection $links) use ($notification): void {
-                    $link = $links->first();
-                    $parent = $link?->parent;
-
-                    if ($parent) {
-                        $parent->notify($notification(route('parent.dashboard', [
-                            'student_id' => $link->student_user_id,
+                ->groupBy(fn (Collection $links) => $links->first()?->student_user_id)
+                ->each(function (Collection $parentLinks, $studentId) use ($notification): void {
+                    $parents = $parentLinks
+                        ->map(fn (Collection $links) => $links->first()?->parent)
+                        ->filter()
+                        ->values();
+                    if ($parents->isNotEmpty()) {
+                        Notification::sendNow($parents, $notification(route('parent.dashboard', [
+                            'student_id' => $studentId,
                         ])));
                     }
                 });
@@ -80,7 +86,7 @@ class GroupAnnouncementService
 
         $announcement->update([
             'title' => $title,
-            'body' => $body,
+            'body' => HtmlSanitizer::clean($body),
         ]);
 
         return $announcement->refresh();

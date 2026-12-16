@@ -196,11 +196,10 @@ class TeacherAssessmentController extends Controller
         $libraryResources = LearningResource::where('owner_teacher_id', $teacher->id)
             ->latest('created_at')
             ->limit(50)
-            ->get(['id', 'title', 'file_path', 'category'])
+            ->get(['id', 'title', 'category'])
             ->map(fn ($res) => [
                 'id' => $res->id,
                 'title' => $res->title,
-                'file_path' => $res->file_path,
                 'type' => $res->category ?? 'ملف مورد',
             ]);
 
@@ -244,12 +243,16 @@ class TeacherAssessmentController extends Controller
             'is_active' => ['nullable', 'boolean'],
         ]);
 
+        // H2: every referenced ID must belong to this teacher.
+        $this->assertOwnedReferences($teacher, $validated);
+
         $filePath = null;
 
         if ($request->hasFile('file')) {
             $filePath = 'private://' . $request->file('file')->store('worksheets', 'local');
         } elseif (! empty($validated['resource_id'])) {
             $resource = LearningResource::findOrFail($validated['resource_id']);
+            abort_unless($teacher->can('view', $resource), 403, 'غير مصرح لك باستخدام هذا المورد.');
             $filePath = $resource->file_path;
         }
 
@@ -312,6 +315,8 @@ class TeacherAssessmentController extends Controller
             'max_score' => ['nullable', 'integer', 'min:1', 'max:1000'],
             'is_active' => ['nullable', 'boolean'],
         ]);
+
+        $this->assertOwnedReferences(Auth::user(), $validated);
 
         if ($request->hasFile('file')) {
             $validated['file_path'] = 'private://' . $request->file('file')->store('worksheets', 'local');
@@ -406,6 +411,29 @@ class TeacherAssessmentController extends Controller
         }
 
         return back()->with('success', 'تم رصد وحفظ درجة التقييم والملاحظات بنجاح.');
+    }
+
+    /** H2: scope group/unit/lesson IDs to assignments owned by the teacher. */
+    private function assertOwnedReferences(User $teacher, array $validated): void
+    {
+        if (! empty($validated['teaching_group_id'])) {
+            abort_unless(TeachingGroup::query()
+                ->whereKey($validated['teaching_group_id'])
+                ->whereHas('assignment', fn ($q) => $q->where('teacher_id', $teacher->id))
+                ->exists(), 403, 'غير مصرح لك باستخدام هذه المجموعة.');
+        }
+        if (! empty($validated['curriculum_unit_id'])) {
+            abort_unless(CurriculumUnit::query()
+                ->whereKey($validated['curriculum_unit_id'])
+                ->whereHas('assignment', fn ($q) => $q->where('teacher_id', $teacher->id))
+                ->exists(), 403, 'غير مصرح لك باستخدام هذه الوحدة.');
+        }
+        if (! empty($validated['lesson_id'])) {
+            abort_unless(GroupMaterial::query()
+                ->whereKey($validated['lesson_id'])
+                ->whereHas('unit.assignment', fn ($q) => $q->where('teacher_id', $teacher->id))
+                ->exists(), 403, 'غير مصرح لك باستخدام هذا الدرس.');
+        }
     }
 
     private function assertOwnsAssignment(?TeachingAssignment $assignment): void

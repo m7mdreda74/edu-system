@@ -55,8 +55,8 @@ class ProfileUpdateRequest extends FormRequest
             $rules += [
                 'headline'              => ['nullable', 'string', 'max:255'],
                 'bio'                   => ['nullable', 'string', 'max:2000'],
-                'intro_video_url'       => ['nullable', 'url', 'max:2048'],
-                'intro_video_thumbnail' => ['nullable', 'url', 'max:2048'],
+                'intro_video_url'       => ['nullable', 'url:http,https', 'max:2048'],
+                'intro_video_thumbnail' => ['nullable', 'url:http,https', 'max:2048'],
                 'years_experience'      => ['nullable', 'integer', 'min:0', 'max:70'],
             ];
         }

@@ -1091,7 +1091,7 @@ function cellMeta(occupied, isSelected) {
                                         v-if="appt.entityType === 'group'"
                                         type="button"
                                         class="text-red-400 hover:text-red-300 font-black ms-1"
-                                        title="حذف هذا الموعد"
+                                        title="حذف هذا الموعد" aria-label="حذف هذا الموعد"
                                         @click="removeSingleSchedule(s.id)"
                                     >
                                         ×
@@ -1300,7 +1300,7 @@ function cellMeta(occupied, isSelected) {
                             <table class="w-full border-collapse text-center text-xs min-w-[960px] border border-surface-300 dark:border-surface-600 rounded-xl overflow-hidden">
                                 <thead>
                                     <tr class="bg-surface-100 dark:bg-surface-800">
-                                        <th class="sticky right-0 z-10 bg-surface-200 dark:bg-surface-800 border border-surface-300 dark:border-surface-600 px-3 py-2.5 font-black text-surface-900 dark:text-white w-24">
+                                        <th class="sticky start-0 z-10 bg-surface-200 dark:bg-surface-800 border border-surface-300 dark:border-surface-600 px-3 py-2.5 font-black text-surface-900 dark:text-white w-24">
                                             اليوم / الساعة
                                         </th>
                                         <th
@@ -1314,7 +1314,7 @@ function cellMeta(occupied, isSelected) {
                                 </thead>
                                 <tbody>
                                     <tr v-for="day in DAYS_ORDER" :key="day.value">
-                                        <td class="sticky right-0 z-10 bg-surface-100 dark:bg-surface-800 border border-surface-300 dark:border-surface-600 px-3 py-2.5 font-black text-surface-900 dark:text-white whitespace-nowrap">
+                                        <td class="sticky start-0 z-10 bg-surface-100 dark:bg-surface-800 border border-surface-300 dark:border-surface-600 px-3 py-2.5 font-black text-surface-900 dark:text-white whitespace-nowrap">
                                             {{ day.label }}
                                         </td>
                                         <td v-for="h in HOURS" :key="`${day.value}-${h.hour}`" class="p-0 border border-surface-300 dark:border-surface-600">
@@ -1322,7 +1322,7 @@ function cellMeta(occupied, isSelected) {
                                                 type="button"
                                                 class="w-full h-11 text-[11px] transition-all flex items-center justify-center px-1"
                                                 :class="cellMeta(getOccupiedCell(day.value, h.start, h.end), isCreateCellSelected(day.value, h)).classes"
-                                                :title="cellMeta(getOccupiedCell(day.value, h.start, h.end), isCreateCellSelected(day.value, h)).tooltip"
+                                                :title="cellMeta(getOccupiedCell(day.value, h.start, h.end), isCreateCellSelected(day.value, h)).tooltip" aria-label="cellMeta(getOccupiedCell(day.value, h.start, h.end), isCreateCellSelected(day.value, h)).tooltip"
                                                 :disabled="Boolean(getOccupiedCell(day.value, h.start, h.end))"
                                                 @click="toggleCreateCell(day.value, h)"
                                             >
@@ -1485,7 +1485,7 @@ function cellMeta(occupied, isSelected) {
                             <table class="w-full border-collapse text-center text-xs min-w-[960px] border border-surface-300 dark:border-surface-600 rounded-xl overflow-hidden">
                                 <thead>
                                     <tr class="bg-surface-100 dark:bg-surface-800">
-                                        <th class="sticky right-0 z-10 bg-surface-200 dark:bg-surface-800 border border-surface-300 dark:border-surface-600 px-3 py-2.5 font-black text-surface-900 dark:text-white w-24">
+                                        <th class="sticky start-0 z-10 bg-surface-200 dark:bg-surface-800 border border-surface-300 dark:border-surface-600 px-3 py-2.5 font-black text-surface-900 dark:text-white w-24">
                                             اليوم / الساعة
                                         </th>
                                         <th
@@ -1499,7 +1499,7 @@ function cellMeta(occupied, isSelected) {
                                 </thead>
                                 <tbody>
                                     <tr v-for="day in DAYS_ORDER" :key="day.value">
-                                        <td class="sticky right-0 z-10 bg-surface-100 dark:bg-surface-800 border border-surface-300 dark:border-surface-600 px-3 py-2.5 font-black text-surface-900 dark:text-white whitespace-nowrap">
+                                        <td class="sticky start-0 z-10 bg-surface-100 dark:bg-surface-800 border border-surface-300 dark:border-surface-600 px-3 py-2.5 font-black text-surface-900 dark:text-white whitespace-nowrap">
                                             {{ day.label }}
                                         </td>
                                         <td v-for="h in HOURS" :key="`${day.value}-${h.hour}`" class="p-0 border border-surface-300 dark:border-surface-600">
@@ -1507,7 +1507,7 @@ function cellMeta(occupied, isSelected) {
                                                 type="button"
                                                 class="w-full h-11 text-[11px] transition-all flex items-center justify-center px-1"
                                                 :class="cellMeta(getOccupiedCell(day.value, h.start, h.end, activeEditAppointment.uid), isEditCellSelected(day.value, h)).classes"
-                                                :title="cellMeta(getOccupiedCell(day.value, h.start, h.end, activeEditAppointment.uid), isEditCellSelected(day.value, h)).tooltip"
+                                                :title="cellMeta(getOccupiedCell(day.value, h.start, h.end, activeEditAppointment.uid), isEditCellSelected(day.value, h)).tooltip" aria-label="cellMeta(getOccupiedCell(day.value, h.start, h.end, activeEditAppointment.uid), isEditCellSelected(day.value, h)).tooltip"
                                                 :disabled="Boolean(getOccupiedCell(day.value, h.start, h.end, activeEditAppointment.uid))"
                                                 @click="toggleEditCell(day.value, h)"
                                             >

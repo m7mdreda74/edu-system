@@ -197,7 +197,7 @@ defineProps({
                         >
                             <div class="flex items-center gap-3 min-w-0">
                                 <div class="w-9 h-9 rounded-full bg-primary-500/10 text-primary-600 flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden">
-                                    <img v-if="sub.student_avatar" :src="sub.student_avatar" :alt="sub.student_name" class="w-full h-full object-cover" />
+                                    <img loading="lazy" decoding="async" v-if="sub.student_avatar" :src="sub.student_avatar" :alt="sub.student_name" class="w-full h-full object-cover" />
                                     <span v-else>{{ sub.student_name?.charAt(0) }}</span>
                                 </div>
                                 <div class="min-w-0">
@@ -247,7 +247,7 @@ defineProps({
                         >
                             <div class="flex items-center gap-3 min-w-0">
                                 <div class="w-9 h-9 rounded-full bg-amber-500/10 text-amber-600 flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden">
-                                    <img v-if="st.student_avatar" :src="st.student_avatar" :alt="st.student_name" class="w-full h-full object-cover" />
+                                    <img loading="lazy" decoding="async" v-if="st.student_avatar" :src="st.student_avatar" :alt="st.student_name" class="w-full h-full object-cover" />
                                     <span v-else>{{ st.student_name?.charAt(0) }}</span>
                                 </div>
                                 <div class="min-w-0">

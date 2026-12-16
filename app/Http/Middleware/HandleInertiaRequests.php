@@ -14,6 +14,30 @@ class HandleInertiaRequests extends Middleware
 {
     protected $rootView = 'app';
 
+    /** Settings keys read from shared props anywhere in resources/js. */
+    private const SHARED_SETTING_KEYS = [
+        // Layouts / theme / welcome popup (every page)
+        'platform_name', 'site_theme', 'contact_email', 'contact_phone',
+        'whatsapp_url', 'navbar_links', 'footer_links', 'footer_social_links',
+        'footer_desc', 'welcome_popup_active', 'welcome_popup_title',
+        'welcome_popup_item1_label', 'welcome_popup_item1_url',
+        'welcome_popup_item2_label', 'welcome_popup_item2_url',
+        'welcome_popup_item3_label', 'welcome_popup_item3_url',
+        'welcome_popup_item4_label', 'welcome_popup_item4_url',
+        'welcome_popup_item5_label', 'welcome_popup_item5_url',
+        'welcome_popup_item6_label', 'welcome_popup_item6_url',
+        'welcome_popup_bottom_label', 'welcome_popup_bottom_url',
+        // Public pages (Home / About / Contact / OurApps / StudentsResults)
+        'home_hero_badge', 'home_hero_title', 'home_hero_subtitle',
+        'home_hero_desc', 'home_hero_btn1', 'home_hero_btn2', 'home_features',
+        'home_results', 'home_why_choose_us', 'home_youtube_videos',
+        'home_youtube_visible', 'home_faqs', 'home_cta_title', 'home_cta_desc',
+        'home_cta_btn', 'about_title', 'about_badge', 'about_desc',
+        'about_values', 'about_pillars', 'contact_badge', 'contact_title',
+        'app_badge', 'app_title', 'app_desc', 'app_win_url', 'app_mac_url',
+        'app_ios_url', 'app_android_url', 'app_huawei_url',
+    ];
+
     public function version(Request $request): ?string
     {
         return parent::version($request);
@@ -39,9 +63,10 @@ class HandleInertiaRequests extends Middleware
                     'email_verified_at' => $user->email_verified_at?->toIso8601String(),
                     'avatar' => $user->avatar,
                     'grade_level' => $user->grade_level,
-                    'roles' => $user->relationLoaded('roles')
-                        ? $user->roles->pluck('name')->toArray()
-                        : Cache::remember("user.{$user->id}.roles", 300, fn () => $user->getRoleNames()->toArray()),
+                    // From the (usually already loaded) roles relation; the
+                    // old per-user DB-cache entry cost a cache round trip on
+                    // every request and could serve stale roles for 5 min.
+                    'roles' => $user->getRoleNames()->toArray(),
 
                     // Public teacher profile — needed by the profile form.
                     'headline' => $user->headline,
@@ -58,9 +83,15 @@ class HandleInertiaRequests extends Middleware
                 'error' => fn () => $request->session()->get('error'),
             ],
 
-            // Dynamic platform settings (cached). Sensitive and retired
-            // payment configuration is excluded by PlatformSetting itself.
-            'settings' => fn () => PlatformSetting::getAllCached(),
+            // Only the settings keys layouts/pages actually read via
+            // page.props.settings (grepped in resources/js: AppLayout,
+            // DashboardLayout, WelcomePopup, app.js theme, public pages).
+            // Admin settings screens receive dbSettings from their own
+            // controllers. Values still come from the 6h cached registry.
+            'settings' => fn () => array_intersect_key(
+                PlatformSetting::getAllCached(),
+                array_flip(self::SHARED_SETTING_KEYS),
+            ),
 
             // Only registration and admin user management render this list.
             // Sharing it from every dashboard request still performs a cache-store

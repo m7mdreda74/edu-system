@@ -80,10 +80,6 @@ class SkipCashGateway implements PaymentGatewayInterface
             'Authorization' => $signature,
         ]);
 
-        if (app()->isLocal()) {
-            $http = $http->withoutVerifying();
-        }
-
         $response = $http->post($this->baseUrl . '/payments', $payload);
 
         if ($response->failed()) {

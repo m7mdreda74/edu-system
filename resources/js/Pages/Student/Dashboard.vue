@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue';
+import { countLabel } from '@/lib/arabic';
 import { Head, Link, router } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
@@ -176,7 +177,7 @@ const greetingTime = computed(() => {
                                 </div>
 
                                 <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-surface-800 text-surface-300 shrink-0">
-                                    متبقٍ {{ sub.days_remaining }} يوم
+                                    متبقٍ {{ countLabel(sub.days_remaining, 'يوم') }}
                                 </span>
                             </div>
 
@@ -349,7 +350,7 @@ const greetingTime = computed(() => {
                         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-surface-100 dark:border-surface-800 pb-3">
                             <div class="flex items-center gap-3">
                                 <div class="w-10 h-10 rounded-2xl bg-primary-500/10 text-primary-600 flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden border border-primary-500/20">
-                                    <img v-if="announcement.teacher?.avatar" :src="announcement.teacher.avatar" :alt="announcement.teacher.name" class="w-full h-full object-cover" />
+                                    <img loading="lazy" decoding="async" v-if="announcement.teacher?.avatar" :src="announcement.teacher.avatar" :alt="announcement.teacher.name" class="w-full h-full object-cover" />
                                     <span v-else>{{ announcement.teacher?.name?.charAt(0) || 'م' }}</span>
                                 </div>
                                 <div class="min-w-0">

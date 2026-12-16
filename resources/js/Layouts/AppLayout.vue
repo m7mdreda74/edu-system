@@ -7,6 +7,7 @@ import BrandLogo from '@/Components/BrandLogo.vue';
 import NotificationBell from '@/Components/NotificationBell.vue';
 import ValidationErrorBanner from '@/Components/ValidationErrorBanner.vue';
 import axios from 'axios';
+import { safeUrl } from '@/lib/sanitizeHtml';
 
 const authStore = useAuthStore();
 const page      = usePage();
@@ -80,7 +81,8 @@ function normalizeNavigationLink(link) {
         return { ...link, href: route('teachers.index'), name: 'teachers' };
     }
 
-    return link;
+    // Settings-driven hrefs must never carry javascript:/data: schemes.
+    return { ...link, href: safeUrl(link?.href, '#') };
 }
 
 const navLinks = computed(() => {
@@ -125,7 +127,7 @@ const footerLinks = computed(() => {
 
 const contactEmail = computed(() => page.props.settings?.contact_email || 'support@almagd.com');
 const contactPhone = computed(() => page.props.settings?.contact_phone || '+974 7015 9941');
-const whatsappUrl = computed(() => page.props.settings?.whatsapp_url || 'https://wa.me/97470159941');
+const whatsappUrl = computed(() => safeUrl(page.props.settings?.whatsapp_url) || 'https://wa.me/97470159941');
 const whatsappBookingUrl = computed(() => {
     const url = whatsappUrl.value;
     return url + (url.includes('?') ? '&' : '?') + 'text=' + encodeURIComponent('مرحباً، أود الاستفسار عن الحجز في بوابة المجد التعليمية.');
@@ -146,11 +148,20 @@ const socialLinks = computed(() => {
         try {
             const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
             if (Array.isArray(parsed) && parsed.length > 0) {
-                return parsed;
+                return parsed
+                    .map((social) => ({ ...social, url: safeUrl(social?.url) }))
+                    .filter((social) => social.url);
             }
         } catch (e) {}
     }
     return [];
+});
+
+const dashboardHref = computed(() => {
+    if (authStore.isAdmin) return route('admin.dashboard');
+    if (authStore.isTeacher) return route('teacher.dashboard');
+    if (authStore.isParent) return route('parent.dashboard');
+    return route('dashboard');
 });
 
 const isActive = (link) => {
@@ -168,6 +179,7 @@ const isActive = (link) => {
 
 <template>
     <div class="min-h-screen flex flex-col">
+        <a href="#main-content" class="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:top-2 focus:start-2 focus:bg-surface-900 focus:text-white focus:px-4 focus:py-2 focus:rounded-xl focus:font-bold">تخطَّ إلى المحتوى الرئيسي</a>
 
         <!-- ── Navbar ──────────────────────────────────────────────── -->
         <nav class="navbar">
@@ -183,7 +195,7 @@ const isActive = (link) => {
                     <div class="hidden xl:block relative flex-1 max-w-xs mx-4" dir="rtl">
                         <div class="relative">
                             <label for="site-search" class="sr-only">البحث عن معلم أو مادة</label>
-                            <input id="site-search" v-model="searchQuery" @input="onSearchInput" type="search" autocomplete="off" placeholder="ابحث عن معلم أو مادة..." class="w-full bg-surface-100 dark:bg-black/45 border border-transparent dark:border-surface-700/40 focus:border-primary-500 focus:dark:border-accent-500 rounded-xl px-4 py-2 text-xs text-surface-900 dark:text-white placeholder-surface-400 dark:placeholder-white/35 focus:outline-none focus:ring-0" />
+                            <input aria-label="ابحث عن معلم أو مادة" id="site-search" v-model="searchQuery" @input="onSearchInput" type="search" autocomplete="off" placeholder="ابحث عن معلم أو مادة..." class="w-full bg-surface-100 dark:bg-black/45 border border-transparent dark:border-surface-700/40 focus:border-primary-500 focus:dark:border-accent-500 rounded-xl px-4 py-2 text-xs text-surface-900 dark:text-white placeholder-surface-400 dark:placeholder-white/35 focus:outline-none focus:ring-0" />
                             <Icon name="search" class="w-4 h-4 text-surface-400 dark:text-surface-300 absolute left-3 top-2.5" />
                         </div>
 
@@ -248,7 +260,7 @@ const isActive = (link) => {
                                 class="btn-outline btn-sm hidden sm:flex"
                             >الإدارة</Link>
 
-                            <Link :href="route('dashboard')" prefetch cache-for="30s" class="flex items-center gap-2 btn-ghost rounded-xl px-3 py-2">
+                            <Link :href="dashboardHref" prefetch cache-for="30s" class="flex items-center gap-2 btn-ghost rounded-xl px-3 py-2">
                                 <div class="avatar-sm bg-primary-100 dark:bg-primary-900">
                                     <img v-if="authStore.user?.avatar"
                                          :src="authStore.user.avatar"
@@ -320,12 +332,12 @@ const isActive = (link) => {
         </div>
 
         <!-- ── Main Content ───────────────────────────────────────── -->
-        <main class="flex-1 pt-16">
+        <main id="main-content" class="flex-1 pt-16">
             <slot />
         </main>
 
         <!-- ── Footer ─────────────────────────────────────────────── -->
-        <footer class="bg-surface-900 dark:bg-surface-950 text-surface-300 py-14 sm:py-16 mt-auto" dir="rtl">
+        <footer class="bg-surface-900 dark:bg-surface-950 text-surface-300 py-14 pb-24 sm:py-16 sm:pb-28 mt-auto" dir="rtl">
             <div class="container-app w-full px-4 sm:px-6 lg:px-8">
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-10 lg:gap-14 mb-10 items-start">
                     <div class="min-w-0 text-start">
@@ -377,6 +389,7 @@ const isActive = (link) => {
                             <a v-for="social in socialLinks" :key="social.platform" :href="social.url" target="_blank" rel="noopener noreferrer"
                                class="w-8 h-8 rounded-lg bg-surface-800 hover:bg-primary-600 flex items-center justify-center text-white transition-colors"
                                :title="social.platform"
+                               :aria-label="social.platform"
                             >
                                 <Icon :name="social.icon || social.platform" class="w-4 h-4 text-white" />
                             </a>
@@ -391,7 +404,7 @@ const isActive = (link) => {
 
         <!-- ── Floating WhatsApp Widget ───────────────────────────── -->
         <div v-if="whatsappUrl"
-             class="fixed bottom-4 left-4 sm:bottom-6 sm:left-6 z-40 flex flex-col items-center gap-1.5 pointer-events-none"
+             class="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-3 sm:left-5 z-30 flex flex-col items-center gap-1.5 pointer-events-none"
         >
             <!-- Label above -->
             <span class="hidden sm:block bg-surface-900 text-white text-[10px] font-bold px-3 py-1.5 rounded-xl shadow-lg border border-surface-800 pointer-events-none select-none">
@@ -401,7 +414,7 @@ const isActive = (link) => {
             <a :href="whatsappBookingUrl"
                target="_blank"
                rel="noopener noreferrer"
-               class="pointer-events-auto w-12 h-12 rounded-full bg-accent-500 hover:bg-accent-600 flex items-center justify-center text-white shadow-lg transition-transform duration-300 transform hover:scale-105 shadow-glow-accent"
+               class="pointer-events-auto w-11 h-11 rounded-full bg-accent-500 hover:bg-accent-600 flex items-center justify-center text-white shadow-lg transition-transform duration-300 transform hover:scale-105 shadow-glow-accent"
                aria-label="التواصل مع الدعم عبر واتساب"
             >
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512" class="w-6 h-6 fill-current text-white"><path d="M380.9 97.1C339 55.1 283.2 32 223.9 32c-122.4 0-222 99.6-222 222 0 39.1 10.2 77.3 29.6 111L32 503l138.2-36.2c32.5 17.7 68.9 27 106.1 27h.1c122.3 0 224.1-99.6 224.1-222 0-59.3-25.2-115-67.1-157zm-157 341.6c-33.2 0-65.7-8.9-94-25.7l-6.7-4-82.1 21.5 21.9-80-4.4-7c-18.5-29.4-28.2-63.3-28.2-98.2 0-101.7 82.8-184.5 184.6-184.5 49.3 0 95.6 19.2 130.4 54.1 34.8 34.9 56.2 81.2 56.1 130.5 0 101.8-84.9 184.6-186.6 184.6zm101.2-138.2c-5.5-2.8-32.8-16.2-37.9-18-5.1-1.9-8.8-2.8-12.5 2.8-3.7 5.6-14.3 18-17.6 21.8-3.2 3.7-6.5 4.2-12 1.4-32.6-16.3-54-29.1-75.5-66-5.7-9.8 5.7-9.1 16.3-30.3 1.8-3.7.9-6.9-.5-9.7-1.4-2.8-12.5-30.1-17.1-41.2-4.5-10.8-9.1-9.3-12.5-9.5-3.2-.2-6.9-.2-10.6-.2-3.7 0-9.7 1.4-14.8 6.9-5.1 5.6-19.4 19-19.4 46.3 0 27.3 19.9 53.7 22.6 57.4 2.8 3.7 39.1 59.7 94.8 83.8 35.2 15.2 49 16.5 66.6 13.9 10.7-1.6 32.8-13.4 37.4-26.4 4.6-13 4.6-24.1 3.2-26.4-1.3-2.5-5-3.9-10.5-6.6z"/></svg>

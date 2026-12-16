@@ -39,7 +39,7 @@ const submit = () => {
             <div>
                 <InputLabel for="email" value="البريد الإلكتروني" />
 
-                <TextInput
+                <TextInput :error="form.errors.email"
                     id="email"
                     type="email"
                     class="mt-1 block w-full"
@@ -50,13 +50,13 @@ const submit = () => {
                     autocomplete="username"
                 />
 
-                <InputError class="mt-2" :message="form.errors.email" />
+                <InputError for="email" class="mt-2" :message="form.errors.email" />
             </div>
 
             <div class="mt-4">
                 <InputLabel for="password" value="كلمة المرور الجديدة" />
 
-                <TextInput
+                <TextInput :error="form.errors.password"
                     id="password"
                     type="password"
                     class="mt-1 block w-full"
@@ -67,7 +67,7 @@ const submit = () => {
                     autocomplete="new-password"
                 />
 
-                <InputError class="mt-2" :message="form.errors.password" />
+                <InputError for="password" class="mt-2" :message="form.errors.password" />
             </div>
 
             <div class="mt-4">
@@ -76,7 +76,7 @@ const submit = () => {
                     value="تأكيد كلمة المرور"
                 />
 
-                <TextInput
+                <TextInput :error="form.errors.password_confirmation"
                     id="password_confirmation"
                     type="password"
                     class="mt-1 block w-full"
@@ -87,7 +87,7 @@ const submit = () => {
                     autocomplete="new-password"
                 />
 
-                <InputError
+                <InputError for="password_confirmation"
                     class="mt-2"
                     :message="form.errors.password_confirmation"
                 />

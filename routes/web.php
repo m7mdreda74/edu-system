@@ -75,6 +75,8 @@ use App\Http\Controllers\Teacher\TeachingScheduleController;
 use App\Http\Controllers\Teacher\WorksheetController;
 use App\Http\Controllers\VideoReconciliationController;
 use App\Http\Controllers\VideoWebhookController;
+use App\Http\Controllers\Cron\AutoScheduleCronController;
+use App\Http\Controllers\Cron\PruneCronController;
 use Illuminate\Support\Facades\Route;
 
 // ─── Health Check ─────────────────────────────────────────────────────────────
@@ -115,6 +117,20 @@ Route::get('/api/cron/video-reconciliation', VideoReconciliationController::clas
 Route::get('/cron/video-reconciliation', VideoReconciliationController::class)
     ->middleware(['throttle:10,1', 'cron.secret']);
 
+// Daily top-up of auto-scheduled live sessions (14-day horizon). Replaces
+// the former write-on-read generation in student/teacher GET controllers.
+Route::get('/api/cron/auto-schedule-sessions', AutoScheduleCronController::class)
+    ->name('cron.auto-schedule-sessions')
+    ->middleware(['throttle:10,1', 'cron.secret']);
+Route::get('/cron/auto-schedule-sessions', AutoScheduleCronController::class)
+    ->middleware(['throttle:10,1', 'cron.secret']);
+
+Route::get('/api/cron/prune', PruneCronController::class)
+    ->name('cron.prune')
+    ->middleware(['throttle:10,1', 'cron.secret']);
+Route::get('/cron/prune', PruneCronController::class)
+    ->middleware(['throttle:10,1', 'cron.secret']);
+
 Route::post('/webhooks/cloudflare-stream', [VideoWebhookController::class, 'cloudflare'])
     ->name('webhooks.cloudflare-stream')
     ->middleware('throttle:120,1');
@@ -130,8 +146,8 @@ Route::get('/free-recordings/{materialId}/stream', [FreeRecordingController::cla
     ->name('public.free-recordings.stream')
     ->middleware('signed');
 
-Route::get('/api/search-autocomplete', [SearchController::class, 'autocomplete'])->name('search.autocomplete');
-Route::get('/search-autocomplete', [SearchController::class, 'autocomplete']);
+Route::get('/api/search-autocomplete', [SearchController::class, 'autocomplete'])->name('search.autocomplete')->middleware('throttle:60,1');
+Route::get('/search-autocomplete', [SearchController::class, 'autocomplete'])->middleware('throttle:60,1');
 
 Route::get('/about', [HomeController::class, 'about'])->name('about');
 Route::get('/contact', [HomeController::class, 'contact'])->name('contact');
@@ -142,7 +158,7 @@ Route::get('/our-apps', [HomeController::class, 'ourApps'])->name('our_apps');
 Route::get('/students-results', [HomeController::class, 'studentsResults'])->name('students_results');
 
 // ─── Authenticated Routes ──────────────────────────────────────────────────────
-Route::middleware(['auth', 'active', 'verified'])->group(function () {
+Route::middleware(['auth', 'active'])->group(function () {
 
     // Profile
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -175,7 +191,7 @@ Route::middleware(['auth', 'active', 'verified'])->group(function () {
 
     // ─── Material Q&A Forum ───────────────────────────────────────────────────
     Route::get('/materials/{materialId}/questions', [LessonQuestionController::class, 'index'])->name('materials.questions.index');
-    Route::post('/materials/{materialId}/questions', [LessonQuestionController::class, 'store'])->name('materials.questions.store');
+    Route::post('/materials/{materialId}/questions', [LessonQuestionController::class, 'store'])->name('materials.questions.store')->middleware('throttle:30,1');
 
     // ─── Notifications ────────────────────────────────────────────────────────
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
@@ -215,7 +231,7 @@ Route::middleware(['auth', 'active'])->group(function () {
 });
 
 // ─── Student Routes ────────────────────────────────────────────────────────────
-Route::middleware(['auth', 'active', 'verified', 'role:student'])->group(function () {
+Route::middleware(['auth', 'active', 'role:student'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::post('/parent-links/{linkId}/approve', [ParentStudentLinkController::class, 'approve'])
         ->name('student.parent-links.approve')
@@ -267,7 +283,7 @@ Route::middleware(['auth', 'active', 'verified', 'role:student'])->group(functio
     Route::get('/certificate/{groupId}', [CertificateController::class, 'show'])->name('student.certificate');
 
     // Teacher reviews
-    Route::post('/teachers/{teacherId}/reviews', [ReviewController::class, 'store'])->name('student.review.store');
+    Route::post('/teachers/{teacherId}/reviews', [ReviewController::class, 'store'])->name('student.review.store')->middleware('throttle:30,1');
     Route::delete('/teachers/{teacherId}/reviews', [ReviewController::class, 'destroy'])->name('student.review.destroy');
 
     // Signed video URL (never expose raw video_url to the client)
@@ -294,7 +310,7 @@ Route::get('/youtube-stream/{materialId}', [YoutubeProxyController::class, 'stre
     ->middleware(['auth', 'active', 'signed']);
 
 // ─── Checkout Routes ──────────────────────────────────────────────────────────
-Route::middleware(['auth', 'active', 'verified'])->group(function () {
+Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/checkout/coupon/check', [CheckoutController::class, 'checkCoupon'])
         ->name('checkout.coupon.check')
         ->middleware('throttle:15,1');
@@ -490,6 +506,7 @@ Route::middleware(['auth', 'active', 'role:admin', 'admin.sensitive'])->prefix('
     Route::post('/users/{id}/intro-video', [UserController::class, 'updateIntroVideo'])->name('users.intro-video');
     Route::delete('/users/{id}/intro-video', [UserController::class, 'deleteIntroVideo'])->name('users.intro-video.delete');
     Route::get('/users/{id}/audit-logs', [UserController::class, 'auditLogs'])->name('users.audit-logs');
+    Route::delete('/users/{id}', [UserController::class, 'destroy'])->name('users.destroy');
 
     // Subscriptions replace the old course catalogue
     Route::get('/subscriptions', [App\Http\Controllers\Admin\SubscriptionController::class, 'index'])->name('subscriptions');
@@ -570,7 +587,9 @@ Route::middleware(['auth', 'active', 'role:admin', 'admin.sensitive'])->prefix('
 // ─── Parent Routes ────────────────────────────────────────────────────────────
 Route::middleware(['auth', 'active', 'role:parent'])->prefix('parent')->name('parent.')->group(function () {
     Route::get('/dashboard', [ParentDashboardController::class, 'index'])->name('dashboard');
-    Route::post('/link-student', [ParentDashboardController::class, 'linkStudent'])->name('link-student');
+    Route::post('/link-student', [ParentDashboardController::class, 'linkStudent'])->name('link-student')->middleware('throttle:10,1');
+    Route::post('/link-requests/{linkId}/approve', [ParentDashboardController::class, 'approveLinkRequest'])->name('link-requests.approve')->whereNumber('linkId')->middleware('throttle:10,1');
+    Route::post('/link-requests/{linkId}/reject', [ParentDashboardController::class, 'rejectLinkRequest'])->name('link-requests.reject')->whereNumber('linkId')->middleware('throttle:10,1');
     Route::delete('/unlink-student/{id}', [ParentDashboardController::class, 'unlinkStudent'])->name('unlink-student');
     Route::post('/purchase-requests/{id}/pay', [ParentDashboardController::class, 'payForRequest'])->name('purchase-requests.pay');
     Route::post('/purchase-requests/{id}/reject', [ParentPurchaseRequestController::class, 'reject'])->name('purchase-requests.reject');

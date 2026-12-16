@@ -213,12 +213,18 @@ const otherTeachersUrl = computed(() => (
 </script>
 
 <template>
-    <Head :title="teacher.name" />
+    <Head :title="teacher.name">
+        <meta name="description" :content="teacher.bio || `تعرّف على ${teacher.name} واحجز حصصك في بوابة المجد التعليمية.`" />
+        <meta property="og:title" :content="`${teacher.name} — بوابة المجد التعليمية`" />
+        <meta property="og:description" :content="teacher.bio || `تعرّف على ${teacher.name} واحجز حصصك في بوابة المجد التعليمية.`" />
+        <meta property="og:type" content="profile" />
+        <meta v-if="teacher.avatar" property="og:image" :content="teacher.avatar" />
+    </Head>
 
     <AppLayout>
         <!-- ── Hero: who they are + intro video ─────────────────────── -->
         <section class="relative isolate overflow-hidden text-white py-14">
-            <img
+            <img loading="eager" fetchpriority="high" decoding="async"
                 :src="teacher.profile_cover || '/images/home-hero-bg.png'"
                 alt=""
                 aria-hidden="true"
@@ -247,7 +253,7 @@ const otherTeachersUrl = computed(() => (
                     <div>
                         <div class="flex items-center gap-4 mb-5">
                             <div class="avatar-xl bg-white/10 border-2 border-white/20">
-                                <img v-if="teacher.avatar" :src="teacher.avatar" :alt="teacher.name" class="w-full h-full object-cover" />
+                                <img loading="eager" decoding="async" v-if="teacher.avatar" :src="teacher.avatar" :alt="teacher.name" class="w-full h-full object-cover" />
                                 <span v-else class="text-white font-black">{{ teacher.name?.charAt(0) }}</span>
                             </div>
 
@@ -291,7 +297,7 @@ const otherTeachersUrl = computed(() => (
                             autoplay
                             class="w-full h-full object-contain"
                         ></video>
-                        <iframe
+                        <iframe title="الفيديو التعريفي للمعلم"
                             v-else-if="playingVideo && embedUrl"
                             :src="`${embedUrl}${embedUrl.includes('?') ? '&' : '?'}autoplay=1`"
                             class="w-full h-full"
@@ -302,7 +308,7 @@ const otherTeachersUrl = computed(() => (
                         ></iframe>
 
                         <template v-else>
-                            <img
+                            <img loading="lazy" decoding="async"
                                 v-if="teacher.intro_video_thumbnail"
                                 :src="teacher.intro_video_thumbnail"
                                 :alt="teacher.name"
@@ -800,16 +806,20 @@ const otherTeachersUrl = computed(() => (
                                 <!-- Summary Details Box (7 Cols) -->
                                 <div class="md:col-span-7 space-y-4">
                                     <div class="card p-5 border border-surface-200 dark:border-surface-800 space-y-4">
-                                        <h4 class="text-xs font-bold text-surface-400 uppercase tracking-wider">
+                                        <h4 class="text-xs font-bold text-surface-400">
                                             بيانات الحجز والاشتراك
                                         </h4>
 
                                         <div class="flex items-center gap-3">
                                             <img
-                                                :src="teacher.avatar || '/images/default-avatar.png'"
+                                                v-if="teacher.avatar"
+                                                :src="teacher.avatar"
+                                                loading="lazy"
+                                                decoding="async"
                                                 class="w-12 h-12 rounded-2xl object-cover border border-surface-200 dark:border-surface-700"
                                                 :alt="teacher.name"
                                             />
+                                            <span v-else aria-hidden="true" class="w-12 h-12 rounded-2xl border border-surface-200 dark:border-surface-700 bg-primary-100 dark:bg-primary-900 text-primary-700 dark:text-primary-300 font-black flex items-center justify-center shrink-0">{{ teacher.name?.charAt(0) }}</span>
                                             <div>
                                                 <div class="font-black text-surface-900 dark:text-white text-base">{{ teacher.name }}</div>
                                                 <div class="text-xs text-primary-600 dark:text-primary-400 font-bold">
@@ -865,7 +875,7 @@ const otherTeachersUrl = computed(() => (
                                 <!-- Price Reveal & Action Card (5 Cols) -->
                                 <div class="md:col-span-5">
                                     <div class="card p-6 border-2 border-primary-500/40 bg-gradient-to-br from-primary-500/10 via-accent-500/5 to-surface-50 dark:to-surface-900 shadow-xl rounded-3xl">
-                                        <span class="text-[11px] font-bold text-primary-700 dark:text-primary-300 uppercase tracking-wider block mb-1">
+                                        <span class="text-[11px] font-bold text-primary-700 dark:text-primary-300 block mb-1">
                                             قيمة الاشتراك المعتمد
                                         </span>
 
@@ -952,7 +962,7 @@ const otherTeachersUrl = computed(() => (
                     <article v-for="review in reviews" :key="review.id" class="card p-5">
                         <div class="flex items-center gap-3 mb-3">
                             <div class="avatar-sm">
-                                <img v-if="review.author?.avatar" :src="review.author.avatar" :alt="review.author.name" class="w-full h-full object-cover" />
+                                <img loading="lazy" decoding="async" v-if="review.author?.avatar" :src="review.author.avatar" :alt="review.author.name" class="w-full h-full object-cover" />
                                 <span v-else class="text-primary-700 dark:text-primary-300 font-bold text-xs">
                                     {{ review.author?.name?.charAt(0) }}
                                 </span>

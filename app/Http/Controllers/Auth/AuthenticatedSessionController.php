@@ -20,7 +20,7 @@ class AuthenticatedSessionController extends Controller
     {
         return Inertia::render('Auth/Login', [
             'canResetPassword' => Route::has('password.request'),
-            'otpAvailable' => true,
+            'otpAvailable' => OtpAuthController::deliveryConfigured(),
             'status' => session('status'),
         ]);
     }
@@ -39,9 +39,9 @@ class AuthenticatedSessionController extends Controller
 
         $intendedUrl = redirect()->getIntendedUrl();
 
-        // Prevent admin/teacher from being redirected back to the student dashboard 
-        // if they hit it before logging in.
-        if ($intendedUrl === url('/dashboard') && ! $user->isStudent()) {
+        // QA-M10: never send a user back to another role's area (403 page);
+        // fall through to their own dashboard instead.
+        if ($intendedUrl && ! $this->intendedAllowedFor($user, $intendedUrl)) {
             $request->session()->forget('url.intended');
         }
 
@@ -65,12 +65,39 @@ class AuthenticatedSessionController extends Controller
      */
     public function destroy(Request $request): RedirectResponse
     {
-        Auth::guard('web')->logout();
+        $user = $request->user();
+        $guard = Auth::guard('web');
+
+        // QA-C1: a remember-me cookie must not resurrect the session after
+        // logout. Rotate the token, drop DB sessions, and explicitly expire
+        // both the session and recaller cookies on the response.
+        $recaller = method_exists($guard, 'getRecallerName') ? $guard->getRecallerName() : null;
+        $guard->logout();
+        if ($user) {
+            \App\Support\SessionRevoker::revokeAll($user);
+        }
 
         $request->session()->invalidate();
-
         $request->session()->regenerateToken();
 
-        return redirect('/');
+        $response = redirect('/');
+        // Session cookie itself is replaced by the invalidated session;
+        // explicitly expire only the remember-me recaller.
+        if ($recaller) {
+            $response->headers->clearCookie($recaller, (string) config('session.path', '/'), config('session.domain'));
+        }
+
+        return $response;
+    }
+
+    private function intendedAllowedFor(\App\Domain\User\Models\User $user, string $url): bool
+    {
+        $path = '/' . trim((string) parse_url($url, PHP_URL_PATH), '/');
+        foreach (['/admin' => 'isAdmin', '/teacher' => 'isTeacher', '/parent' => 'isParent'] as $prefix => $method) {
+            if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
+                return $user->{$method}();
+            }
+        }
+        return $path !== '/dashboard' || $user->isStudent();
     }
 }

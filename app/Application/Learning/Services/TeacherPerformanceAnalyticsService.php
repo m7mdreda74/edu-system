@@ -19,6 +19,7 @@ use App\Domain\User\Models\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 class TeacherPerformanceAnalyticsService
 {
@@ -44,6 +45,24 @@ class TeacherPerformanceAnalyticsService
         int $days = self::DEFAULT_DAYS,
     ): array {
         $days = in_array($days, self::ALLOWED_DAYS, true) ? $days : self::DEFAULT_DAYS;
+
+        // Heavy roster aggregation; cache 5 minutes per teacher + filters.
+        // (404 aborts inside compute() are not cached.)
+        return Cache::remember(
+            'teacher_analytics:'.$teacher->id.':'.($assignmentId ?? 0).':'.($groupId ?? 0).':'.($studentId ?? 0).':'.$days.':'.now()->toDateString(),
+            now()->addMinutes(5),
+            fn (): array => $this->compute($teacher, $assignmentId, $groupId, $studentId, $days),
+        );
+    }
+
+    /** @return array<string, mixed> */
+    private function compute(
+        User $teacher,
+        ?int $assignmentId,
+        ?int $groupId,
+        ?int $studentId,
+        int $days,
+    ): array {
         $end = CarbonImmutable::now()->endOfDay();
         $start = $end->subDays($days - 1)->startOfDay();
 
