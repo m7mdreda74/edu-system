@@ -188,7 +188,7 @@ function close() {
                         <button
                             type="button"
                             class="text-red-500 hover:text-red-700 font-black text-sm"
-                            title="حذف هذا الموعد"
+                            title="حذف هذا الموعد" aria-label="حذف هذا الموعد"
                             @click="deleteSchedule(s.id)"
                         >
                             ×
