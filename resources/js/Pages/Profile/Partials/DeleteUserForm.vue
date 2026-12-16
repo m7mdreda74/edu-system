@@ -71,7 +71,7 @@ const closeModal = () => {
                         class="sr-only"
                     />
 
-                    <TextInput
+                    <TextInput :error="form.errors.password"
                         id="password"
                         ref="passwordInput"
                         v-model="form.password"
@@ -83,7 +83,7 @@ const closeModal = () => {
                         @keyup.enter="deleteUser"
                     />
 
-                    <InputError :message="form.errors.password" class="mt-2" />
+                    <InputError for="password" :message="form.errors.password" class="mt-2" />
                 </div>
 
                 <div class="mt-6 flex justify-end gap-3">
