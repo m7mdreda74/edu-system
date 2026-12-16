@@ -17,4 +17,27 @@ export default defineConfig({
             },
         }),
     ],
+    build: {
+        rollupOptions: {
+            output: {
+                // Split stable vendor code from page code so a page change
+                // does not bust the cache for Vue/Inertia, and the heavy
+                // video player only loads with the pages that import it.
+                manualChunks(id) {
+                    if (!id.includes('node_modules')) return undefined;
+                    if (id.includes('/plyr/')) return 'vendor-plyr';
+                    if (
+                        id.includes('/vue/') ||
+                        id.includes('/@vue/') ||
+                        id.includes('/@inertiajs/') ||
+                        id.includes('/pinia/') ||
+                        id.includes('/ziggy-js/')
+                    ) {
+                        return 'vendor-vue';
+                    }
+                    return 'vendor';
+                },
+            },
+        },
+    },
 });
