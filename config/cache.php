@@ -15,6 +15,9 @@ return [
     |
     */
 
+    // Database cache is the safe shared default on serverless. Move to
+    // CACHE_STORE=redis once Redis/Upstash credentials are provisioned in
+    // the deployment env -- do not pin redis before that (boot would fail).
     'default' => env('CACHE_STORE', 'database'),
 
     /*
