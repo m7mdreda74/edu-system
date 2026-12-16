@@ -24,8 +24,9 @@ class SessionApologyController extends Controller
         ]);
         $status = $filters['status'] ?? '';
 
+        // Pure read: overdue cancellation is handled by the
+        // missed-live-sessions cron, not by this admin page load.
         $missedService = app(MissedLiveSessionService::class);
-        $missedService->cancelOverdueSessions();
 
         $apologies = LiveSessionApology::with([
             'teacher:id,name,email,avatar',
