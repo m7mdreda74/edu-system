@@ -62,7 +62,7 @@ class QuestionBankController extends Controller
     public function uploadImage(Request $request): \Illuminate\Http\JsonResponse
     {
         $request->validate([
-            'image' => ['required', 'file', 'image', 'max:8192'],
+            'image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:8192'],
         ], [
             'image.required' => 'يرجى اختيار ملف الصورة.',
             'image.image' => 'الملف يجب أن يكون صورة صالحة.',
@@ -79,7 +79,7 @@ class QuestionBankController extends Controller
             return response()->json(['url' => $url]);
         } catch (\Throwable $e) {
             return response()->json([
-                'error' => 'تعذر معالجة الصورة: ' . $e->getMessage(),
+                'error' => 'تعذر معالجة الصورة. حاول مرة أخرى.',
             ], 422);
         }
     }
