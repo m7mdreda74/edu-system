@@ -67,20 +67,24 @@ class AddSecurityHeaders
     {
         $jitsiOrigin = $this->jitsiOrigin();
 
+        // L2: vercel.live tooling origins only outside production.
+        // 'unsafe-eval' retained: the Vue/Inertia runtime still evaluates
+        // compiled templates in places; removing it needs a frontend audit.
+        $vercelLive = app()->environment('production') ? '' : ' https://vercel.live https://*.vercel.live';
         $directives = [
             "default-src 'self'",
             "base-uri 'self'",
             "object-src 'none'",
             "frame-ancestors 'none'",
             "form-action 'self'",
-            "script-src 'self' 'unsafe-eval' 'nonce-{$nonce}' {$jitsiOrigin} https://challenges.cloudflare.com https://vercel.live https://*.vercel.live",
-            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://vercel.live https://*.vercel.live",
-            "font-src 'self' data: https://fonts.gstatic.com https://vercel.live https://*.vercel.live",
+            "script-src 'self' 'unsafe-eval' 'nonce-{$nonce}' {$jitsiOrigin} https://challenges.cloudflare.com{$vercelLive}",
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com{$vercelLive}",
+            "font-src 'self' data: https://fonts.gstatic.com{$vercelLive}",
             "img-src 'self' data: blob: https:",
             "media-src 'self' blob: https:",
-            "connect-src 'self' {$jitsiOrigin} wss://{$this->jitsiHost()} https://challenges.cloudflare.com https://vercel.com https://*.vercel.com https://vercel.live https://*.vercel.live https://*.vercel-storage.com wss://*.pusher.com https://*.pusher.com",
-            "frame-src 'self' {$jitsiOrigin} https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com https://vercel.live https://*.vercel.live",
-            "child-src 'self' {$jitsiOrigin} https://www.youtube-nocookie.com https://player.vimeo.com https://vercel.live",
+            "connect-src 'self' {$jitsiOrigin} wss://{$this->jitsiHost()} https://challenges.cloudflare.com https://vercel.com https://*.vercel.com{$vercelLive} https://*.vercel-storage.com wss://*.pusher.com https://*.pusher.com",
+            "frame-src 'self' {$jitsiOrigin} https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com{$vercelLive}",
+            "child-src 'self' {$jitsiOrigin} https://www.youtube-nocookie.com https://player.vimeo.com{$vercelLive}",
             "worker-src 'self' blob:",
             "manifest-src 'self'",
         ];
