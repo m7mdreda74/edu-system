@@ -1,9 +1,11 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
+import { paginationLabel } from '@/lib/arabic';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
 import RichTextEditor from '@/Components/RichTextEditor.vue';
+import SafeHtml from '@/Components/SafeHtml.vue';
 import { useConfirm } from '@/composables/useConfirm';
 
 const props = defineProps({
@@ -606,7 +608,7 @@ async function deleteQuestion(question) {
             </section>
 
             <form class="card grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-6" @submit.prevent="applyFilters">
-                <input v-model="search" type="search" class="input lg:col-span-2" placeholder="ابحث في نص السؤال أو الموضوع" />
+                <input aria-label="ابحث في نص السؤال أو الموضوع" v-model="search" type="search" class="input lg:col-span-2" placeholder="ابحث في نص السؤال أو الموضوع" />
                 <select v-model="gradeFilter" class="input">
                     <option value="">كل الصفوف</option>
                     <option v-for="grd in grades" :key="grd.id" :value="grd.id">{{ grd.name }}</option>
@@ -663,7 +665,7 @@ async function deleteQuestion(question) {
                                     📎 يقبل حل ورقي
                                 </span>
                             </div>
-                            <div class="prose prose-sm dark:prose-invert line-clamp-3 font-bold text-surface-900 dark:text-white" v-html="question.question_text"></div>
+                            <SafeHtml class="prose prose-sm dark:prose-invert line-clamp-3 font-bold text-surface-900 dark:text-white" :html="question.question_text || ''" />
                         </div>
                         <Icon name="courses" class="h-5 w-5 shrink-0 text-primary-500" />
                     </div>
@@ -704,9 +706,7 @@ async function deleteQuestion(question) {
                     :href="link.url || '#'"
                     class="rounded-lg px-3 py-2 text-xs"
                     :class="link.active ? 'bg-primary-600 text-white' : 'bg-surface-100 text-surface-500 dark:bg-surface-800 dark:text-surface-300'"
-                    :aria-disabled="! link.url"
-                    v-html="link.label"
-                />
+                    :aria-disabled="! link.url">{{ paginationLabel(link.label) }}</Link>
             </nav>
         </div>
     </DashboardLayout>
