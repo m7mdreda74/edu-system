@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use Database\Seeders\Concerns\GuardsProductionSeeding;
+
 use App\Domain\User\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Cache;
@@ -14,6 +16,8 @@ use Spatie\Permission\Models\Role;
 
 class AlMajdFreshSeeder extends Seeder
 {
+    use GuardsProductionSeeding;
+
     public const PASSWORD = 'password';
 
     private const WIPED_TABLES = [
@@ -33,6 +37,7 @@ class AlMajdFreshSeeder extends Seeder
 
     public function run(): void
     {
+        $this->guardProductionSeeding(true);
         // 1. Wipe all transactional & user tables
         Schema::disableForeignKeyConstraints();
         foreach (self::WIPED_TABLES as $table) {
