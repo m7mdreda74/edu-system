@@ -17,6 +17,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Notification;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -48,11 +49,13 @@ class ChatController extends Controller
                     ->orWhere('teacher_id', $user->id);
             })
             ->orderByDesc('last_message_at')
+            ->limit(50)
             ->get()
             ->each(fn (Conversation $conversation) => $this->decorateConversation($conversation, $user));
 
         $activeConversation = null;
         $messages           = [];
+        $hasMoreMessages    = false;
 
         if ($request->has('conversation')) {
             $activeConversation = Conversation::with([
@@ -69,10 +72,15 @@ class ChatController extends Controller
                 ->firstOrFail();
             $this->decorateConversation($activeConversation, $user);
 
+            // Latest 50 messages (ascending for display); older history is
+            // available via fetchMessages?before_id=<oldest loaded id>.
             $messages = ChatMessage::with('sender:id,name,avatar')
                 ->where('conversation_id', $activeConversation->id)
-                ->orderBy('created_at')
+                ->orderByDesc('id')
+                ->limit(51)
                 ->get();
+            $hasMoreMessages = $messages->count() > 50;
+            $messages = $messages->take(50)->sortBy('id')->values();
             $this->decorateMessages($messages);
 
             ChatMessage::where('conversation_id', $activeConversation->id)
@@ -85,6 +93,7 @@ class ChatController extends Controller
             'conversations'      => $conversations,
             'activeConversation' => $activeConversation,
             'messages'           => $messages,
+            'hasMoreMessages'    => $hasMoreMessages,
             'contacts'           => $this->contactsFor($user),
         ]);
     }
@@ -288,12 +297,13 @@ class ChatController extends Controller
             $this->attachParticipant($conversation, $user, $role);
         }
 
-        $conversation->participants()
-            ->where('users.id', '!=', $user->id)
-            ->get()
-            ->each(fn (User $recipient) => $recipient->notify(
-                new NewChatMessageNotification($message, $user->name),
-            ));
+        // sendNow: notifications are ShouldQueue but there is no queue
+        // worker on serverless, so queued delivery would never arrive.
+        // Database-channel inserts are cheap and must be immediate here.
+        Notification::sendNow(
+            $conversation->participants()->where('users.id', '!=', $user->id)->get(),
+            new NewChatMessageNotification($message, $user->name),
+        );
 
         return back();
     }
@@ -303,6 +313,8 @@ class ChatController extends Controller
         $validated = $request->validate([
             'conversation_id' => ['required', 'integer', 'min:1', 'exists:conversations,id'],
             'last_message_id' => ['nullable', 'integer', 'min:1'],
+            // Cursor for loading older history (messages before this id).
+            'before_id'       => ['nullable', 'integer', 'min:1'],
         ]);
 
         $user         = Auth::user();
@@ -315,22 +327,40 @@ class ChatController extends Controller
         $query = ChatMessage::with('sender:id,name,avatar')
             ->where('conversation_id', $conversation->id);
 
-        if ($validated['last_message_id'] ?? null) {
-            $query->where('id', '>', $validated['last_message_id']);
+        $hasMore = false;
+        if ($validated['before_id'] ?? null) {
+            // Older-history page: 50 messages before the cursor, ascending.
+            $messages = $query->where('id', '<', $validated['before_id'])
+                ->orderByDesc('id')
+                ->limit(51)
+                ->get();
+            $hasMore = $messages->count() > 50;
+            $messages = $messages->take(50)->sortBy('id')->values();
+        } elseif ($validated['last_message_id'] ?? null) {
+            // Incremental poll: only messages newer than the client's cursor.
+            $messages = $query->where('id', '>', $validated['last_message_id'])
+                ->orderBy('id')
+                ->limit(100)
+                ->get();
+        } else {
+            // No cursor: latest 50, ascending for display.
+            $messages = $query->orderByDesc('id')->limit(51)->get();
+            $hasMore = $messages->count() > 50;
+            $messages = $messages->take(50)->sortBy('id')->values();
         }
-
-        $messages = $query->orderBy('created_at')->limit(200)->get();
         $this->decorateMessages($messages);
 
-        if ($messages->isNotEmpty()) {
-            ChatMessage::where('conversation_id', $conversation->id)
-                ->where('sender_id', '!=', $user->id)
-                ->where('is_read', false)
-                ->whereIn('id', $messages->pluck('id'))
-                ->update(['is_read' => true]);
+        // Read-only poll when nothing new arrived (or only own messages):
+        // skip the mark-read UPDATE entirely.
+        $unreadIds = $messages
+            ->where('sender_id', '!=', $user->id)
+            ->where('is_read', false)
+            ->pluck('id');
+        if ($unreadIds->isNotEmpty()) {
+            ChatMessage::whereIn('id', $unreadIds)->update(['is_read' => true]);
         }
 
-        return response()->json(['messages' => $messages]);
+        return response()->json(['messages' => $messages, 'has_more' => $hasMore]);
     }
 
     // ─── Internals ────────────────────────────────────────────────
@@ -351,6 +381,7 @@ class ChatController extends Controller
             return Subscription::active()
                 ->whereIn('student_id', $studentIds)
                 ->with(['student:id,name', 'assignment.subject:id,name', 'assignment.teacher:id,name,avatar'])
+                ->limit(200)
                 ->get()
                 ->map(fn (Subscription $subscription) => [
                     'id' => $subscription->assignment?->teacher?->id,
@@ -379,6 +410,7 @@ class ChatController extends Controller
                 fn ($q) => $q->whereIn('teaching_assignment_id', TeachingAssignment::where('teacher_id', $user->id)->select('id')),
                 fn ($q) => $q->where('student_id', $user->id),
             )
+            ->limit(200)
             ->get();
 
         return $subscriptions
