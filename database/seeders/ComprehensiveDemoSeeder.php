@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use Database\Seeders\Concerns\GuardsProductionSeeding;
+
 use App\Domain\Academic\Models\AcademicTerm;
 use App\Domain\Academic\Models\CurriculumUnit;
 use App\Domain\Academic\Models\GradeLevel;
@@ -40,10 +42,13 @@ use Spatie\Permission\Models\Role;
 
 class ComprehensiveDemoSeeder extends Seeder
 {
+    use GuardsProductionSeeding;
+
     public const PASSWORD = 'password';
 
     public function run(): void
     {
+        $this->guardProductionSeeding(true);
         $this->command?->info('🚀 بدء إنشاء وتجهيز البيانات الشاملة للمنصة...');
 
         // 1. Roles
