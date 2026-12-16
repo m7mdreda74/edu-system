@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue';
+import { countLabel } from '@/lib/arabic';
 import { Head, Link, router } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
@@ -231,7 +232,7 @@ const activeCategoryTitle = computed(() => {
                         type="button"
                         class="btn-primary flex items-center gap-2 bg-primary-600 hover:bg-primary-700 shadow-sm font-bold"
                         @click="openPdfExport()"
-                        title="فتح وطباعة تقرير PDF منسق ومعتمد A4 بالعرض"
+                        title="فتح وطباعة تقرير PDF منسق ومعتمد A4 بالعرض" aria-label="فتح وطباعة تقرير PDF منسق ومعتمد A4 بالعرض"
                     >
                         <Icon name="file" class="h-4 w-4" />
                         <span>تصدير PDF منسق (A4)</span>
@@ -269,7 +270,7 @@ const activeCategoryTitle = computed(() => {
 
             <!-- ── Dynamic Filter Toolbar ────────────────────────── -->
             <form class="card p-5 mb-6 print-hidden" @submit.prevent="applyFilters">
-                <div class="text-xs font-bold text-surface-500 dark:text-surface-400 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+                <div class="text-xs font-bold text-surface-500 dark:text-surface-400 mb-3 flex items-center gap-1.5">
                     <span>🔍</span>
                     <span>فلاتر البحث والاستخراج: {{ activeCategoryTitle }}</span>
                 </div>
@@ -440,8 +441,8 @@ const activeCategoryTitle = computed(() => {
                                     </span>
                                 </td>
                                 <td class="font-bold text-center">{{ teacher.groups_count || 0 }}</td>
-                                <td class="font-bold text-primary-700 dark:text-primary-300 text-center">{{ teacher.students_count || 0 }} طالب</td>
-                                <td class="font-bold text-center">{{ teacher.sessions_count || 0 }} حصة</td>
+                                <td class="font-bold text-primary-700 dark:text-primary-300 text-center">{{ countLabel(teacher.students_count || 0, 'طالب') }}</td>
+                                <td class="font-bold text-center">{{ countLabel(teacher.sessions_count || 0, 'حصة') }}</td>
                                 <td class="font-mono text-xs text-center">
                                     {{ teacher.commission_percent ? `${teacher.commission_percent}%` : 'الافتراضية' }}
                                 </td>
@@ -482,7 +483,7 @@ const activeCategoryTitle = computed(() => {
                         </div>
                     </div>
                     <div class="flex items-center gap-2">
-                        <span class="badge-green text-xs">{{ students.length }} طالب</span>
+                        <span class="badge-green text-xs">{{ countLabel(students.length, 'طالب') }}</span>
                     </div>
                 </div>
 
@@ -704,7 +705,7 @@ const activeCategoryTitle = computed(() => {
                             <p class="text-xs text-surface-400 mt-0.5">متابعة سعة المجموعات ونسب إشغال الطلاب والحصص المنعقدة لكل مجموعة</p>
                         </div>
                     </div>
-                    <span class="badge-accent text-xs">{{ groups.length }} مجموعة دراسية</span>
+                    <span class="badge-accent text-xs">{{ countLabel(groups.length, 'مجموعة') }} دراسية</span>
                 </div>
 
                 <div class="table-wrap">
@@ -731,7 +732,7 @@ const activeCategoryTitle = computed(() => {
                                     <div class="text-xs text-surface-400">{{ group.assignment?.grade_level?.name || '' }}</div>
                                 </td>
                                 <td>{{ group.term?.name || '—' }}</td>
-                                <td class="font-bold text-primary-700 dark:text-primary-300">{{ group.active_bookings_count || 0 }} طالب</td>
+                                <td class="font-bold text-primary-700 dark:text-primary-300">{{ countLabel(group.active_bookings_count || 0, 'طالب') }}</td>
                                 <td>{{ group.capacity }}</td>
                                 <td>
                                     <div class="flex items-center gap-2">
