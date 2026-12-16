@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue';
-import { Link, router } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 
 function goBack() {
     if (window.history.length > 1) {
@@ -38,6 +38,9 @@ const config = computed(() => ({
 </script>
 
 <template>
+    <Head :title="config.title">
+        <meta name="robots" content="noindex, nofollow" />
+    </Head>
     <div class="min-h-screen hero-gradient flex items-center justify-center px-4" dir="rtl" lang="ar">
         <!-- Background decoration -->
         <div class="absolute inset-0 overflow-hidden pointer-events-none">
@@ -95,6 +98,11 @@ const config = computed(() => ({
                     ← رجوع
                 </button>
             </div>
+            <nav aria-label="روابط مساعدة" class="flex flex-wrap gap-x-5 gap-y-2 justify-center mt-8 text-sm font-bold">
+                <Link :href="route('teachers.index')" class="text-accent-300 hover:text-accent-200 hover:underline">المعلمون</Link>
+                <Link :href="route('login')" class="text-accent-300 hover:text-accent-200 hover:underline">تسجيل الدخول</Link>
+                <Link :href="route('contact')" class="text-accent-300 hover:text-accent-200 hover:underline">تواصل معنا</Link>
+            </nav>
         </div>
     </div>
 </template>
