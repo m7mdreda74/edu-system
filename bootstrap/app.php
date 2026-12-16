@@ -54,11 +54,8 @@ return Application::configure(basePath: dirname(__DIR__))
             // Single proxy hop in front of the function.
             $middleware->trustProxies(at: ['127.0.0.1', '::1']);
         }
-        $appUrl = $_SERVER['APP_URL'] ?? $_ENV['APP_URL'] ?? getenv('APP_URL');
-        if ($isProduction && $appUrl) {
-            \Illuminate\Support\Facades\URL::forceRootUrl((string) $appUrl);
-            \Illuminate\Support\Facades\URL::forceScheme('https');
-        }
+        // URL forcing lives in AppServiceProvider::boot() — facades have
+        // no root yet while this closure runs (breaks artisan package:discover).
         $middleware->web(append: [
             \App\Http\Middleware\AddSecurityHeaders::class,
             \App\Http\Middleware\HandleInertiaRequests::class,
