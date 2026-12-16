@@ -3,6 +3,8 @@ import { computed } from 'vue';
 import { Head, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import Icon from '@/Components/Icon.vue';
+import { Link } from '@inertiajs/vue3';
+import { safeUrl } from '@/lib/sanitizeHtml';
 
 const page = usePage();
 const settings = computed(() => page.props.settings || {});
@@ -11,16 +13,22 @@ const badge = computed(() => settings.value.app_badge || 'تطبيقات بوا�
 const title = computed(() => settings.value.app_title || 'حمّل تطبيقات المنصة');
 const desc = computed(() => settings.value.app_desc || 'لضمان تجربة تعليمية سلسة وخالية من الانقطاع وبث فيديوهات فائق السرعة، حمّل تطبيقات بوابة المجد التعليمية المخصصة لأجهزة الكمبيوتر والهواتف الذكية.');
 
-const winUrl = computed(() => settings.value.app_win_url || null);
-const macUrl = computed(() => settings.value.app_mac_url || null);
-const iosUrl = computed(() => settings.value.app_ios_url || null);
-const androidUrl = computed(() => settings.value.app_android_url || null);
-const huaweiUrl = computed(() => settings.value.app_huawei_url || null);
+const winUrl = computed(() => safeUrl(settings.value.app_win_url));
+const macUrl = computed(() => safeUrl(settings.value.app_mac_url));
+const iosUrl = computed(() => safeUrl(settings.value.app_ios_url));
+const androidUrl = computed(() => safeUrl(settings.value.app_android_url));
+const huaweiUrl = computed(() => safeUrl(settings.value.app_huawei_url));
+const hasAnyAppUrl = computed(() => Boolean(winUrl.value || macUrl.value || iosUrl.value || androidUrl.value || huaweiUrl.value));
 </script>
 
 <template>
     <AppLayout>
-        <Head title="تطبيقاتنا" />
+        <Head title="تطبيقاتنا">
+            <meta name="description" :content="desc" />
+            <meta property="og:title" :content="`${title} — بوابة المجد التعليمية`" />
+            <meta property="og:description" :content="desc" />
+            <meta property="og:type" content="website" />
+        </Head>
 
         <div class="bg-transparent py-16" dir="rtl">
             <div class="container-app px-4 max-w-4xl text-center">
@@ -33,8 +41,8 @@ const huaweiUrl = computed(() => settings.value.app_huawei_url || null);
                     </p>
                 </div>
 
-                <!-- Apps Grid -->
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12 text-start">
+                <!-- Apps Grid (hidden until real store links exist in settings) -->
+                <div v-if="hasAnyAppUrl" class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12 text-start">
                     
                     <!-- Desktop Apps Card -->
                     <div class="card p-8 border border-surface-200 dark:border-surface-800 flex flex-col justify-between">
@@ -48,11 +56,11 @@ const huaweiUrl = computed(() => settings.value.app_huawei_url || null);
                             </p>
                         </div>
                         <div class="space-y-3">
-                            <a v-if="winUrl" :href="winUrl" class="btn-primary w-full py-2.5 flex items-center justify-center gap-2 transition-transform duration-200 hover:scale-[1.02]">
+                            <a v-if="winUrl" :href="winUrl" target="_blank" rel="noopener noreferrer" class="btn-primary w-full py-2.5 flex items-center justify-center gap-2 transition-transform duration-200 hover:scale-[1.02]">
                                 <Icon name="globe" class="w-4 h-4 text-white" />
                                 <span>تنزيل لنظام ويندوز (Windows App)</span>
                             </a>
-                            <a v-if="macUrl" :href="macUrl" class="btn-outline w-full py-2.5 flex items-center justify-center gap-2 transition-transform duration-200 hover:scale-[1.02]">
+                            <a v-if="macUrl" :href="macUrl" target="_blank" rel="noopener noreferrer" class="btn-outline w-full py-2.5 flex items-center justify-center gap-2 transition-transform duration-200 hover:scale-[1.02]">
                                 <Icon name="globe" class="w-4 h-4" />
                                 <span>تنزيل لنظام ماك (macOS App)</span>
                             </a>
@@ -72,15 +80,15 @@ const huaweiUrl = computed(() => settings.value.app_huawei_url || null);
                             </p>
                         </div>
                         <div class="grid grid-cols-1 gap-2.5">
-                            <a v-if="iosUrl" :href="iosUrl" class="btn-outline w-full py-2 flex items-center justify-center gap-2 text-xs">
+                            <a v-if="iosUrl" :href="iosUrl" target="_blank" rel="noopener noreferrer" class="btn-outline w-full py-2 flex items-center justify-center gap-2 text-xs">
                                 <Icon name="globe" class="w-4 h-4" />
                                 <span>متوفر على Apple App Store</span>
                             </a>
-                            <a v-if="androidUrl" :href="androidUrl" class="btn-outline w-full py-2 flex items-center justify-center gap-2 text-xs">
+                            <a v-if="androidUrl" :href="androidUrl" target="_blank" rel="noopener noreferrer" class="btn-outline w-full py-2 flex items-center justify-center gap-2 text-xs">
                                 <Icon name="globe" class="w-4 h-4" />
                                 <span>متوفر على Google Play Store</span>
                             </a>
-                            <a v-if="huaweiUrl" :href="huaweiUrl" class="btn-outline w-full py-2 flex items-center justify-center gap-2 text-xs">
+                            <a v-if="huaweiUrl" :href="huaweiUrl" target="_blank" rel="noopener noreferrer" class="btn-outline w-full py-2 flex items-center justify-center gap-2 text-xs">
                                 <Icon name="globe" class="w-4 h-4" />
                                 <span>متوفر على Huawei AppGallery</span>
                             </a>
@@ -90,8 +98,14 @@ const huaweiUrl = computed(() => settings.value.app_huawei_url || null);
 
                 </div>
 
+                <div v-else class="card p-8 border border-surface-200 dark:border-surface-800 max-w-2xl mx-auto mb-12">
+                    <h3 class="font-bold text-surface-900 dark:text-white text-base mb-2">التطبيقات قيد التجهيز</h3>
+                    <p class="text-xs text-surface-500 dark:text-surface-400 leading-relaxed mb-5">روابط التحميل ستظهر هنا فور اعتماد التطبيقات على المتاجر. حتى ذلك الحين يمكنك استخدام المنصة كاملة من المتصفح على أي جهاز.</p>
+                    <Link :href="route('home')" class="btn-primary btn-sm inline-flex">العودة إلى الرئيسية</Link>
+                </div>
+
                 <!-- Access Guide -->
-                <div class="card p-8 border border-surface-200 dark:border-surface-800 text-start max-w-2xl mx-auto">
+                <div v-if="hasAnyAppUrl" class="card p-8 border border-surface-200 dark:border-surface-800 text-start max-w-2xl mx-auto">
                     <h3 class="font-bold text-surface-900 dark:text-white text-base mb-4 text-center">خطوات تسجيل الدخول في التطبيق</h3>
                     <div class="space-y-4 text-xs text-surface-550 leading-relaxed">
                         <div class="flex gap-3 items-start">
