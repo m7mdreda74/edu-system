@@ -604,7 +604,7 @@ async function fetchRoster(page = 1) {
                 </div>
 
                 <div class="flex items-center gap-2">
-                    <input
+                    <input aria-label="ابحث بالاسم أو البريد الإلكتروني"
                         v-model="studentSearchQuery"
                         type="text"
                         class="input text-xs flex-1"
@@ -630,7 +630,7 @@ async function fetchRoster(page = 1) {
                             <div class="flex items-center gap-3 min-w-0">
                                 <span class="text-xs font-mono text-surface-400 w-5">{{ sIdx + 1 }}.</span>
                                 <div class="w-10 h-10 rounded-full bg-primary-500/10 text-primary-600 flex items-center justify-center font-bold text-sm overflow-hidden shrink-0">
-                                    <img v-if="student.avatar" :src="student.avatar" :alt="student.name" class="w-full h-full object-cover" />
+                                    <img loading="lazy" decoding="async" v-if="student.avatar" :src="student.avatar" :alt="student.name" class="w-full h-full object-cover" />
                                     <span v-else>{{ student.name?.charAt(0) }}</span>
                                 </div>
                                 <div class="min-w-0">
