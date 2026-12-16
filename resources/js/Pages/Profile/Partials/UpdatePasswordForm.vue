@@ -5,6 +5,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import { useForm } from '@inertiajs/vue3';
 import { ref } from 'vue';
+import { useClearErrorsOnInput } from '@/composables/useClearErrorsOnInput';
 
 const passwordInput = ref(null);
 const currentPasswordInput = ref(null);
@@ -14,6 +15,8 @@ const form = useForm({
     password: '',
     password_confirmation: '',
 });
+
+useClearErrorsOnInput(form);
 
 const updatePassword = () => {
     form.put(route('password.update'), {
@@ -49,7 +52,7 @@ const updatePassword = () => {
             <div>
                 <InputLabel for="current_password" value="كلمة المرور الحالية" />
 
-                <TextInput
+                <TextInput :error="form.errors.current_password"
                     id="current_password"
                     ref="currentPasswordInput"
                     v-model="form.current_password"
@@ -60,7 +63,7 @@ const updatePassword = () => {
                     required
                 />
 
-                <InputError
+                <InputError for="current_password"
                     :message="form.errors.current_password"
                     class="mt-2"
                 />
@@ -69,7 +72,7 @@ const updatePassword = () => {
             <div>
                 <InputLabel for="password" value="كلمة المرور الجديدة" />
 
-                <TextInput
+                <TextInput :error="form.errors.password"
                     id="password"
                     ref="passwordInput"
                     v-model="form.password"
@@ -81,7 +84,7 @@ const updatePassword = () => {
                     required
                 />
 
-                <InputError :message="form.errors.password" class="mt-2" />
+                <InputError for="password" :message="form.errors.password" class="mt-2" />
             </div>
 
             <div>
@@ -90,7 +93,7 @@ const updatePassword = () => {
                     value="تأكيد كلمة المرور"
                 />
 
-                <TextInput
+                <TextInput :error="form.errors.password_confirmation"
                     id="password_confirmation"
                     v-model="form.password_confirmation"
                     type="password"
@@ -101,7 +104,7 @@ const updatePassword = () => {
                     required
                 />
 
-                <InputError
+                <InputError for="password_confirmation"
                     :message="form.errors.password_confirmation"
                     class="mt-2"
                 />
