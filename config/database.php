@@ -17,6 +17,9 @@ return [
     |
     */
 
+    // SQLite is only a local/testing fallback. Production MUST set
+    // DB_CONNECTION=mysql (plus DB_* credentials) in the deployment env;
+    // there is deliberately no silent production database default here.
     'default' => env('DB_CONNECTION', 'sqlite'),
 
     /*
