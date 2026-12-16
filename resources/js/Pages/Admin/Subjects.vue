@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
+import { countLabel } from '@/lib/arabic';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
@@ -178,7 +179,7 @@ async function destroy(id) {
 
                 <div class="flex flex-col sm:flex-row items-start gap-4 rounded-xl border border-surface-200 dark:border-surface-700 p-4">
                     <div class="w-28 h-20 rounded-xl overflow-hidden bg-primary-50 dark:bg-primary-950 flex items-center justify-center text-primary-600 shrink-0">
-                        <img v-if="imagePreview" :src="imagePreview" :alt="form.name || 'صورة المادة'" class="w-full h-full object-cover" />
+                        <img loading="lazy" decoding="async" v-if="imagePreview" :src="imagePreview" :alt="form.name || 'صورة المادة'" class="w-full h-full object-cover" />
                         <Icon v-else :name="form.icon || 'book'" class="w-8 h-8" />
                     </div>
 
@@ -245,7 +246,7 @@ async function destroy(id) {
             <div v-if="subjects.length" class="card divide-y divide-surface-100 dark:divide-surface-800">
                 <div v-for="subject in subjects" :key="subject.id" class="p-4 flex items-start gap-4">
                     <div class="w-10 h-10 rounded-xl overflow-hidden bg-primary-50 dark:bg-primary-950 flex items-center justify-center text-primary-600 shrink-0">
-                        <img v-if="subject.image" :src="subject.image" :alt="subject.name" class="w-full h-full object-cover" />
+                        <img loading="lazy" decoding="async" v-if="subject.image" :src="subject.image" :alt="subject.name" class="w-full h-full object-cover" />
                         <Icon v-else :name="subject.icon || 'book'" class="w-5 h-5" />
                     </div>
 
@@ -253,7 +254,7 @@ async function destroy(id) {
                         <div class="flex items-center gap-2 flex-wrap">
                             <h3 class="font-bold text-sm text-surface-900 dark:text-white">{{ subject.name }}</h3>
                             <span v-if="!subject.is_active" class="badge-gray text-[10px]">معطّلة</span>
-                            <span class="badge-primary text-[10px]">{{ subject.teaching_assignments_count }} معلم</span>
+                            <span class="badge-primary text-[10px]">{{ countLabel(subject.teaching_assignments_count, 'معلم') }}</span>
                         </div>
 
                         <p v-if="subject.name_en" class="text-[11px] text-surface-400 font-latin">{{ subject.name_en }}</p>
