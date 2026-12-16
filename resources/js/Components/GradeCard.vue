@@ -1,5 +1,6 @@
 <script setup>
 import { Link } from '@inertiajs/vue3';
+import { countLabel } from '@/lib/arabic';
 import Icon from '@/Components/Icon.vue';
 
 defineProps({
@@ -31,9 +32,9 @@ defineProps({
         </div>
 
         <div class="h-5 flex items-center justify-center gap-1.5 mt-1">
-            <span class="badge-gray text-[10px] whitespace-nowrap">{{ grade.subjects_count }} مادة</span>
+            <span class="badge-gray text-[10px] whitespace-nowrap">{{ countLabel(grade.subjects_count, 'مادة') }}</span>
             <span v-if="grade.teachers_count" class="badge-green text-[10px] whitespace-nowrap">
-                {{ grade.teachers_count }} معلم
+                {{ countLabel(grade.teachers_count, 'معلم') }}
             </span>
         </div>
     </Link>
