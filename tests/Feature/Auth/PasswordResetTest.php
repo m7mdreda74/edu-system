@@ -72,18 +72,22 @@ class PasswordResetTest extends TestCase
         });
     }
 
-    public function test_teachers_are_directed_to_administration_for_password_reset(): void
+    public function test_teachers_cannot_self_reset_and_response_does_not_reveal_it(): void
     {
         Notification::fake();
         Role::findOrCreate('teacher', 'web');
         $teacher = User::factory()->create();
         $teacher->assignRole('teacher');
 
+        // Uniform response: identical to an unknown/registered email, so it
+        // reveals neither the account's existence nor the teacher role.
         $this->from('/forgot-password')
             ->post('/forgot-password', ['email' => $teacher->email])
-            ->assertSessionHasErrors('email')
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'إذا كان البريد مسجلاً لدينا فستصلك رسالة لإعادة تعيين كلمة المرور.')
             ->assertRedirect('/forgot-password');
 
+        // Teachers still cannot self-reset: no reset mail is sent.
         Notification::assertNotSentTo($teacher, ResetPassword::class);
     }
 }
