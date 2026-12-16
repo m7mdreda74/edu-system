@@ -68,4 +68,6 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])
         ->name('logout');
+    // QA-C1: existing layout links issue GET /logout; handle it instead of 405.
+    Route::get('logout', [AuthenticatedSessionController::class, 'destroy']);
 });
