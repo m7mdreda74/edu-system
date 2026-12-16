@@ -14,7 +14,9 @@ use App\Domain\User\Models\User;
 use App\Notifications\SubscriptionActivatedNotification;
 use App\Domain\Communication\Notifications\PaymentReceivedNotification;
 use App\Domain\Communication\Notifications\StudentSubscribedNotification;
+use App\Support\Notifications\AdminRecipients;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 
 /**
  * PaymentService — Application Layer
@@ -79,7 +81,12 @@ class PaymentService
             }
 
             if ($payment->coupon_id) {
-                Coupon::where('id', $payment->coupon_id)->increment('used_count');
+                // H4: re-validate the limit under lock at approval time.
+                $coupon = Coupon::query()->lockForUpdate()->find($payment->coupon_id);
+                if ($coupon && $coupon->usage_limit !== null && $coupon->used_count >= $coupon->usage_limit) {
+                    throw new \LogicException('تم استنفاد حد استخدام كود الخصم لهذه العملية.');
+                }
+                $coupon?->increment('used_count');
             }
 
             if ($payment->purchase_request_id) {
@@ -115,11 +122,12 @@ class PaymentService
         $subscription->loadMissing(['student', 'assignment.teacher']);
         $student = $subscription->student;
 
-        $student?->notify(new SubscriptionActivatedNotification($subscription));
+        $student?->notifyNow(new SubscriptionActivatedNotification($subscription));
 
-        foreach (User::role('admin')->get() as $admin) {
-            $admin->notify(new PaymentReceivedNotification($subscription, $student, $payment->amount));
-        }
+        Notification::sendNow(
+            AdminRecipients::get(),
+            new PaymentReceivedNotification($subscription, $student, $payment->amount),
+        );
     }
 
     private function generateInvoiceNumber(int $paymentId): string
