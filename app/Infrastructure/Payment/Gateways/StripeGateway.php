@@ -97,8 +97,9 @@ class StripeGateway implements PaymentGatewayInterface
     public function verifyWebhookSignature(string $payload, string $signature): bool
     {
         if (empty($this->webhookSecret)) {
-            Log::warning('Stripe webhook secret not configured — allowing only in local env');
-            return app()->isLocal();
+            // L5: fail closed in every environment when secret is missing.
+            Log::warning('Stripe webhook secret not configured — rejecting webhook.');
+            return false;
         }
 
         try {
