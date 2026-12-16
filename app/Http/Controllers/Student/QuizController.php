@@ -107,6 +107,9 @@ class QuizController extends Controller
         $validated = $request->validate([
             'attempt_id' => ['required', 'integer', 'min:1'],
             'answers'    => ['required', 'array', 'max:200'],
+            'answers.*.text' => ['nullable', 'string', 'max:20000'],
+            'answers.*.file_path' => ['nullable', 'string', 'max:500'],
+            'answers.*.file_name' => ['nullable', 'string', 'max:255'],
         ]);
 
         $attempt = \App\Domain\Quiz\Models\QuizAttempt::where('id', $validated['attempt_id'])
@@ -114,8 +117,14 @@ class QuizController extends Controller
             ->where('quiz_id', $quiz->id)
             ->firstOrFail();
 
+        // validated() drops `answers` entries that are plain option-id lists
+        // (only answers.*.text/file_* subkeys have rules), so read the raw
+        // array — it was still validated above for shape/size.
+        $answers = $request->input('answers');
+        $answers = is_array($answers) ? $answers : [];
+
         try {
-            $result = $this->quizService->submitAttempt($attempt, $validated['answers']);
+            $result = $this->quizService->submitAttempt($attempt, $answers);
 
             if ($result->needsGrading()) {
                 $this->parentStudentLinks->notifyLinkedParents(
@@ -205,19 +214,16 @@ class QuizController extends Controller
         $questionAnswer = $answers[$questionId] ?? null;
         $storedPath = is_array($questionAnswer) ? ($questionAnswer['file_path'] ?? null) : null;
 
-        abort_unless(filled($storedPath), 404, 'الملف غير موجود.');
+        abort_unless(is_string($storedPath) && filled($storedPath), 404, 'الملف غير موجود.');
 
-        $relativePath = str_starts_with((string) $storedPath, 'private://')
-            ? substr((string) $storedPath, strlen('private://'))
-            : (string) $storedPath;
+        // H3: the stored path must belong to this attempt+question, and is
+        // served through the containment-checked responder.
+        $expectedPrefix = "private://quiz_essays/{$attempt->id}/q{$questionId}/";
+        abort_unless(str_starts_with($storedPath, $expectedPrefix), 404, 'الملف غير موجود.');
+        $relativePath = substr($storedPath, strlen('private://'));
+        abort_if(str_contains(substr($relativePath, strlen("quiz_essays/{$attempt->id}/q{$questionId}/")), '/'), 404, 'الملف غير موجود.');
 
-        $disk = \Illuminate\Support\Facades\Storage::disk('local');
-        abort_unless($disk->exists($relativePath), 404, 'الملف غير موجود في التخزين.');
-
-        $fullPath = $disk->path($relativePath);
-        $filename = basename($relativePath);
-
-        return response()->download($fullPath, $filename);
+        return app(\App\Services\SecureStoredFileResponse::class)->fromLocal($relativePath);
     }
 
     public function recordViolation(Request $request, int $quizId): JsonResponse
