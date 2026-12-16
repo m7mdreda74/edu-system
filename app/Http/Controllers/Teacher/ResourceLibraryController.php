@@ -84,7 +84,7 @@ class ResourceLibraryController extends Controller
             $resource->delete();
 
             throw ValidationException::withMessages([
-                'attachment' => 'تعذر تجهيز الرفع: '.$exception->getMessage(),
+                'attachment' => 'تعذر تجهيز الرفع. حاول مرة أخرى.',
             ]);
         }
 
