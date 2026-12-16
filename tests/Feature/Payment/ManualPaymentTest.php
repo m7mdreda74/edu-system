@@ -18,6 +18,7 @@ use App\Notifications\PaymentRejectedNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -137,7 +138,9 @@ it('stores one Vodafone Cash receipt and keeps the subscription pending until ad
     $payment = Payment::firstOrFail();
 
     expect($payment->gateway)->toBe(Payment::GATEWAY_VODAFONE_CASH)
-        ->and($payment->gateway_ref)->toBe('Vodafone Cash: 01001234567')
+        // Manual payments have no gateway reference (the shared recipient
+        // number collided with the unique (gateway, gateway_ref) index).
+        ->and($payment->gateway_ref)->toBeNull()
         ->and($payment->sender_phone)->toBe('01009876543')
         ->and($payment->status)->toBe(Payment::STATUS_PENDING_VERIFICATION)
         ->and($payment->receipt_path)->not->toBeNull()
@@ -257,9 +260,12 @@ it('stores a Blob receipt and gives the admin a protected inline viewer URL', fu
     ]);
     Notification::fake();
 
+    // H5: receipt bytes are fetched and hashed server-side.
+    $receiptBytes = base64_decode('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAAQABADAREAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAUAQEAAAAAAAAAAAAAAAAAAAAA/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AvwH/2Q==');
+    Http::fake(['*' => Http::response($receiptBytes, 200, ['Content-Type' => 'image/jpeg'])]);
     $pathname = "payments/receipts/{$this->student->id}/{$this->subscription->id}/receipt.jpg";
     $receiptUrl = "https://1sxstfwepd7zn41q.private.blob.vercel-storage.com/{$pathname}";
-    $receiptHash = str_repeat('b', 64);
+    $receiptHash = hash('sha256', $receiptBytes);
 
     $this->actingAs($this->student)
         ->withHeaders([
@@ -366,7 +372,10 @@ it('notifies the student and verified parents and allows a new receipt after rej
         'verified_at' => now(),
     ]);
 
-    $receiptHash = str_repeat('c', 64);
+    // H5: receipt bytes are fetched and hashed server-side.
+    $receiptBytes = base64_decode('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAAQABADAREAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAUAQEAAAAAAAAAAAAAAAAAAAAA/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AvwH/2Q==');
+    Http::fake(['*' => Http::response($receiptBytes, 200, ['Content-Type' => 'image/jpeg'])]);
+    $receiptHash = hash('sha256', $receiptBytes);
     $submitReceipt = function (string $filename, string $idempotencyKey) use ($receiptHash): void {
         $pathname = "payments/receipts/{$this->student->id}/{$this->subscription->id}/{$filename}";
         $receiptUrl = "https://1sxstfwepd7zn41q.private.blob.vercel-storage.com/{$pathname}";
