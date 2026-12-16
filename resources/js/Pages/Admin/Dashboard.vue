@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { countLabel } from '@/lib/arabic';
 import { Head, Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
@@ -60,7 +61,7 @@ function onVisible() {
 const syncedAgo = computed(() => {
     const seconds = Math.round((Date.now() - lastSync.value.getTime()) / 1000);
     if (seconds < 60) return 'محدّث الآن';
-    return `آخر تحديث منذ ${Math.round(seconds / 60)} دقيقة`;
+    return `آخر تحديث منذ ${countLabel(Math.round(seconds / 60), 'دقيقة')}`;
 });
 
 // ── Action queue ───────────────────────────────────────────────
@@ -89,7 +90,7 @@ function relative(iso) {
     if (minutes < 60) return `منذ ${minutes} د`;
     const hours = Math.round(minutes / 60);
     if (hours < 24) return `منذ ${hours} س`;
-    return `منذ ${Math.round(hours / 24)} يوم`;
+    return `منذ ${countLabel(Math.round(hours / 24), 'يوم')}`;
 }
 
 const BADGES = {
@@ -229,7 +230,7 @@ const BADGE_LABELS = {
                                 ></div>
 
                                 <div class="absolute -top-1 start-1/2 -translate-x-1/2 bg-surface-900 text-white text-[10px] rounded-lg px-2 py-1 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-10">
-                                    {{ formatQAR(bar.amount) }} · {{ bar.payments }} عملية
+                                    {{ formatQAR(bar.amount) }} · {{ countLabel(bar.payments, 'عملية') }}
                                 </div>
                             </div>
                             <div class="text-[10px] text-surface-400 text-center leading-tight">{{ bar.label }}</div>
@@ -279,7 +280,7 @@ const BADGE_LABELS = {
                 <div v-if="recentPayments.length" class="divide-y divide-surface-100 dark:divide-surface-800">
                     <div v-for="payment in recentPayments" :key="payment.id" class="flex items-center gap-3 px-5 py-3">
                         <div class="avatar-sm">
-                            <img v-if="payment.student?.avatar" :src="payment.student.avatar" :alt="payment.student.name" class="w-full h-full object-cover" />
+                            <img loading="lazy" decoding="async" v-if="payment.student?.avatar" :src="payment.student.avatar" :alt="payment.student.name" class="w-full h-full object-cover" />
                             <span v-else class="text-primary-700 dark:text-primary-300 font-bold text-xs">
                                 {{ payment.student?.name?.charAt(0) }}
                             </span>
