@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Student;
 
 use App\Application\Learning\Services\MissedLiveSessionService;
-use App\Application\Scheduling\Services\AutoScheduleLiveSessions;
 use App\Domain\Learning\Models\LiveSession;
 use App\Domain\Scheduling\Models\SessionBooking;
 use App\Domain\Scheduling\Models\TeachingGroup;
@@ -19,58 +18,87 @@ class ScheduleController extends Controller
 {
     public function index(): Response
     {
-        app(MissedLiveSessionService::class)->cancelOverdueSessions();
-
+        // Pure read: overdue cancellation runs on the missed-live-sessions
+        // cron and auto-scheduling on the auto-schedule cron / at group and
+        // schedule creation time. This page is polled, so it must not write.
         $student = Auth::user();
         $studentId = (int) $student->id;
 
-        // Ensure fixed-schedule group sessions exist automatically for this student
-        app(AutoScheduleLiveSessions::class)->ensureForStudent($studentId);
         $bufferHours = (int) config(
             'learning.live_session_overdue_buffer_hours',
             MissedLiveSessionService::DEFAULT_BUFFER_HOURS,
         );
         $upcomingThreshold = now()->subHours($bufferHours);
 
-        $allSessions = LiveSession::query()
+        $with = [
+            'teacher:id,name,avatar',
+            'teachingGroup:id,name,teaching_assignment_id,day_of_week,start_time,end_time,timezone,is_private,capacity',
+            'teachingGroup.schedules:id,teaching_group_id,day_of_week,start_time,end_time,duration_minutes',
+            'teachingGroup.assignment:id,subject_id,teacher_id',
+            'teachingGroup.assignment.subject:id,name,icon',
+            'teachingGroup.assignment.teacher:id,name,avatar',
+            'privateSessionSlot:id,teaching_assignment_id,timezone',
+            'privateSessionSlot.assignment:id,subject_id,teacher_id',
+            'privateSessionSlot.assignment.subject:id,name,icon',
+            'privateSessionSlot.assignment.teacher:id,name,avatar',
+            'attendees' => fn ($query) => $query
+                ->where('user_id', $studentId)
+                ->whereNotNull('joined_at'),
+            'apology:id,live_session_id,status,makeup_session_id,makeup_scheduled_at',
+            'apology.makeupSession:id,title,scheduled_at,status',
+        ];
+
+        // Upcoming/live only, bounded to the auto-schedule horizon window
+        // plus a small lookahead for manually scheduled sessions.
+        $upcomingModels = LiveSession::query()
             ->forStudent($studentId)
-            ->with([
-                'teacher:id,name,avatar',
-                'teachingGroup:id,name,teaching_assignment_id,day_of_week,start_time,end_time,timezone,is_private,capacity',
-                'teachingGroup.schedules:id,teaching_group_id,day_of_week,start_time,end_time,duration_minutes',
-                'teachingGroup.assignment:id,subject_id,teacher_id',
-                'teachingGroup.assignment.subject:id,name,icon',
-                'teachingGroup.assignment.teacher:id,name,avatar',
-                'privateSessionSlot:id,teaching_assignment_id,timezone',
-                'privateSessionSlot.assignment:id,subject_id,teacher_id',
-                'privateSessionSlot.assignment.subject:id,name,icon',
-                'privateSessionSlot.assignment.teacher:id,name,avatar',
-                'attendees' => fn ($query) => $query
-                    ->where('user_id', $studentId)
-                    ->whereNotNull('joined_at'),
-                'apology:id,live_session_id,status,makeup_session_id,makeup_scheduled_at',
-                'apology.makeupSession:id,title,scheduled_at,status',
-            ])
+            ->with($with)
+            ->where(function ($query) use ($upcomingThreshold): void {
+                $query->where(function ($live): void {
+                    $live->where('status', LiveSession::STATUS_LIVE)
+                        ->whereNotNull('started_at')
+                        ->where('started_at', '>=', now()->subHours(12) /* LiveSession::isLive() window */);
+                })->orWhere(function ($scheduled) use ($upcomingThreshold): void {
+                    $scheduled->where('status', LiveSession::STATUS_SCHEDULED)
+                        ->where('scheduled_at', '>=', $upcomingThreshold)
+                        ->where('scheduled_at', '<=', now()->addDays(60));
+                });
+            })
+            ->orderBy('scheduled_at')
+            ->limit(100)
             ->get();
 
-        [$upcomingModels, $pastModels] = $allSessions->partition(
-            fn (LiveSession $session): bool => $session->isLive()
-                || (
-                    $session->status === LiveSession::STATUS_SCHEDULED
-                    && $session->scheduled_at !== null
-                    && $session->scheduled_at->greaterThanOrEqualTo($upcomingThreshold)
-                ),
-        );
+        // Past sessions: latest 50 within the last 90 days instead of the
+        // student's entire history on every (polled) load.
+        $pastModels = LiveSession::query()
+            ->forStudent($studentId)
+            ->with($with)
+            ->where('scheduled_at', '>=', now()->subDays(90))
+            ->where(function ($query) use ($upcomingThreshold): void {
+                $query->whereIn('status', [LiveSession::STATUS_ENDED, LiveSession::STATUS_CANCELLED])
+                    ->orWhere(function ($overdue) use ($upcomingThreshold): void {
+                        $overdue->where('status', LiveSession::STATUS_SCHEDULED)
+                            ->where('scheduled_at', '<', $upcomingThreshold);
+                    })
+                    ->orWhere(function ($staleLive): void {
+                        $staleLive->where('status', LiveSession::STATUS_LIVE)
+                            ->where(function ($q): void {
+                                $q->whereNull('started_at')
+                                    ->orWhere('started_at', '<', now()->subHours(12) /* LiveSession::isLive() window */);
+                            });
+                    });
+            })
+            ->orderByDesc('scheduled_at')
+            ->limit(50)
+            ->get();
 
         $sessions = $upcomingModels
-            ->sortBy(fn (LiveSession $session): int => $session->scheduled_at?->getTimestamp() ?? 0)
-            ->values()
             ->map(fn (LiveSession $session): array => $this->presentSession($session));
 
         $pastSessions = $pastModels
-            ->sortByDesc(fn (LiveSession $session): int => $session->scheduled_at?->getTimestamp() ?? 0)
-            ->values()
             ->map(fn (LiveSession $session): array => $this->presentSession($session));
+
+        $allSessions = $upcomingModels->concat($pastModels);
 
         [$subjects, $groups] = $this->collectSubjectsAndGroups($studentId, $allSessions);
 
