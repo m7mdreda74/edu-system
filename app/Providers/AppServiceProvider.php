@@ -24,6 +24,7 @@ use App\Policies\LearningResourcePolicy;
 use App\Policies\MaterialPolicy;
 use App\Services\AuditLogger;
 use Illuminate\Auth\Events\Failed;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Notifications\Events\NotificationSending;
@@ -44,14 +45,19 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(PaymentService::class);
 
         $this->app->singleton(PaymentGatewayInterface::class, function () {
-            $gateway = config('services.payment.gateway', 'skipcash');
+            $gateway = config('services.payment.gateway', 'manual');
 
+            // Fail closed: manual (Vodafone Cash review) is the only live
+            // payment path and has no gateway object. Never silently fall
+            // back to a real gateway for an unknown/manual configuration.
             return match ($gateway) {
                 'skipcash' => new SkipCashGateway,
                 'fatora' => new FatoraGateway,
                 'stripe' => new StripeGateway,
                 'tap' => new TapGateway,
-                default => new SkipCashGateway,
+                default => throw new \InvalidArgumentException(
+                    "No payment gateway for '{$gateway}'; manual payments do not use a gateway."
+                ),
             };
         });
 
@@ -60,6 +66,9 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Surface N+1 regressions in local/testing instead of production.
+        Model::preventLazyLoading(! $this->app->isProduction());
+
         Vite::prefetch(concurrency: 3);
         Gate::policy(GroupMaterial::class, MaterialPolicy::class);
         Gate::policy(LearningResource::class, LearningResourcePolicy::class);
@@ -78,16 +87,18 @@ class AppServiceProvider extends ServiceProvider
             ]);
         });
 
+        // No memoization here: the listener lives for the whole process
+        // (queue workers included), so a cached preference would ignore
+        // changes the user makes after the first notification.
         Event::listen(NotificationSending::class, function (NotificationSending $event): ?bool {
             if (! $event->notifiable instanceof User) {
                 return null;
             }
 
             $type = NotificationPreference::typeFor($event->notification, $event->notifiable);
+            $enabled = NotificationPreference::enabledFor($event->notifiable, $type, $event->channel);
 
-            return NotificationPreference::enabledFor($event->notifiable, $type, $event->channel)
-                ? null
-                : false;
+            return $enabled ? null : false;
         });
     }
 }
