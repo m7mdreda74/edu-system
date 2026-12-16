@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
 import { Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { useDebounceFn } from '@vueuse/core';
 import axios from 'axios';
@@ -24,6 +24,8 @@ const role   = ref(props.filters.role ?? '');
 
 const debouncedSearch = useDebounceFn(() => applyFilters(), 300);
 const togglingUserIds = ref(new Set());
+const deletingUserIds = ref(new Set());
+const currentUserId = page.props.auth?.user?.id;
 
 function applyFilters() {
     router.get(route('admin.users'), {
@@ -44,6 +46,29 @@ function toggleActive(userId) {
             const next = new Set(togglingUserIds.value);
             next.delete(userId);
             togglingUserIds.value = next;
+        },
+    });
+}
+
+async function deleteUser(user) {
+    const ok = await confirm({
+        title: 'حذف حساب المستخدم',
+        message: `سيتم حذف حساب «${user.name}» وتعطيله وإنهاء جلساته. هل أنت متأكد؟`,
+        confirmLabel: 'حذف الحساب',
+        variant: 'danger',
+    });
+    if (!ok) return;
+
+    deletingUserIds.value = new Set(deletingUserIds.value).add(user.id);
+    router.delete(route('admin.users.destroy', { id: user.id }), {
+        // Same as toggleActive: re-fetch the paginated collection so the
+        // deleted row disappears instead of lingering in stale page state.
+        preserveState: false,
+        preserveScroll: true,
+        onFinish: () => {
+            const next = new Set(deletingUserIds.value);
+            next.delete(user.id);
+            deletingUserIds.value = next;
         },
     });
 }
@@ -96,7 +121,55 @@ watch(() => createForm.role, (newRole) => {
     }
 });
 
+const CREATE_DRAFT_KEY = 'admin-create-user-draft';
+
+function saveCreateDraft() {
+    try {
+        const { password, ...draft } = createForm.data();
+        sessionStorage.setItem(CREATE_DRAFT_KEY, JSON.stringify({
+            draft,
+            emailPrefix: emailPrefix.value,
+            selectedStage: selectedStage.value,
+        }));
+    } catch (e) { /* storage unavailable: draft is best-effort */ }
+}
+
+function clearCreateDraft() {
+    try { sessionStorage.removeItem(CREATE_DRAFT_KEY); } catch (e) {}
+}
+
+function closeCreateModal() {
+    clearCreateDraft();
+    createUserModalOpen.value = false;
+}
+
+// Keep the draft current while the modal is open so a confirm-password
+// redirect (which unmounts this page) does not lose the entered data.
+watch(
+    () => [createUserModalOpen.value, emailPrefix.value, selectedStage.value, JSON.stringify(createForm.data())],
+    () => { if (createUserModalOpen.value) saveCreateDraft(); },
+);
+
+onMounted(() => {
+    try {
+        const saved = sessionStorage.getItem(CREATE_DRAFT_KEY);
+        if (!saved) return;
+        const { draft, emailPrefix: savedPrefix, selectedStage: savedStage } = JSON.parse(saved);
+        if (!draft || (!draft.name && !savedPrefix && !draft.phone)) {
+            clearCreateDraft();
+            return;
+        }
+        Object.assign(createForm, draft);
+        emailPrefix.value = savedPrefix ?? '';
+        selectedStage.value = savedStage ?? 'secondary';
+        createUserModalOpen.value = true;
+    } catch (e) {
+        clearCreateDraft();
+    }
+});
+
 function openCreateModal() {
+    clearCreateDraft();
     createForm.reset();
     emailPrefix.value = '';
     selectedStage.value = 'secondary';
@@ -108,6 +181,7 @@ function submitCreateUser() {
     createForm.email = platformEmail(emailPrefix.value);
     createForm.post(route('admin.users.store'), {
         onSuccess: () => {
+            clearCreateDraft();
             createUserModalOpen.value = false;
             createForm.reset();
         },
@@ -617,7 +691,7 @@ function formatAuditDate(dateString) {
 
             <!-- Filters -->
             <div class="card p-4 flex flex-wrap gap-3">
-                <input
+                <input aria-label="بحث بالاسم أو الإيميل"
                     v-model="search"
                     @input="debouncedSearch"
                     type="text"
@@ -630,6 +704,7 @@ function formatAuditDate(dateString) {
                     <option value="">كل الأدوار</option>
                     <option value="student">طلاب</option>
                     <option value="teacher">مدرسين</option>
+                    <option value="parent">ولي أمر</option>
                     <option value="admin">مديرين</option>
                 </select>
             </div>
@@ -656,7 +731,7 @@ function formatAuditDate(dateString) {
                                         <!-- Teacher photos are public-facing, so they are set here -->
                                         <div class="relative group flex-shrink-0">
                                             <div class="avatar-md bg-primary-100 dark:bg-primary-900">
-                                                <img v-if="user.avatar" :src="user.avatar" :alt="user.name"
+                                                <img loading="lazy" decoding="async" v-if="user.avatar" :src="user.avatar" :alt="user.name"
                                                      class="w-full h-full object-cover rounded-full" />
                                                 <span v-else class="text-primary-700 font-bold text-sm">
                                                     {{ user.name?.charAt(0) }}
@@ -705,7 +780,7 @@ function formatAuditDate(dateString) {
                                                         ? 'bg-primary-50 text-primary-700 dark:bg-primary-950/60 dark:text-primary-300 border border-primary-200 dark:border-primary-800'
                                                         : 'bg-surface-100 text-surface-600 hover:bg-surface-200 dark:bg-surface-800 dark:text-surface-300'"
                                                     @click="openIntroVideoModal(user)"
-                                                    :title="user.intro_video_url ? 'فيديو تعريفي مضاف — انقر للمشاهدة والتعديل' : 'إضافة فيديو تعريفي للمعلم'"
+                                                    :title="user.intro_video_url ? 'فيديو تعريفي مضاف — انقر للمشاهدة والتعديل' : 'إضافة فيديو تعريفي للمعلم'" aria-label="user.intro_video_url ? 'فيديو تعريفي مضاف — انقر للمشاهدة والتعديل' : 'إضافة فيديو تعريفي للمعلم'"
                                                 >
                                                     <span>🎬</span>
                                                     <span>{{ user.intro_video_url ? 'الفيديو التعريفي' : '+ فيديو تعريفي' }}</span>
@@ -774,7 +849,7 @@ function formatAuditDate(dateString) {
                                         type="button"
                                         @click="openTeacherGradesModal(user)"
                                         class="text-xs px-3 py-1.5 rounded-lg font-bold transition-colors flex items-center gap-1.5 shadow-sm bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950/50 dark:text-blue-300 border border-blue-200 dark:border-blue-800"
-                                        title="تعديل وإضافة الصفوف الدراسية والمادة للمعلم"
+                                        title="تعديل وإضافة الصفوف الدراسية والمادة للمعلم" aria-label="تعديل وإضافة الصفوف الدراسية والمادة للمعلم"
                                     >
                                         <span>📚</span>
                                         <span>الصفوف والمادة</span>
@@ -788,7 +863,7 @@ function formatAuditDate(dateString) {
                                         :class="user.intro_video_url
                                             ? 'bg-amber-100 text-amber-800 hover:bg-amber-200 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
                                             : 'bg-primary-50 text-primary-700 hover:bg-primary-100 dark:bg-primary-950/40 dark:text-primary-300'"
-                                        title="رفع أو تعديل الفيديو التعريفي للمعلم"
+                                        title="رفع أو تعديل الفيديو التعريفي للمعلم" aria-label="رفع أو تعديل الفيديو التعريفي للمعلم"
                                     >
                                         <span>🎬</span>
                                         <span>{{ user.intro_video_url ? 'الفيديو التعريفي' : 'رفع فيديو تعريفي' }}</span>
@@ -822,10 +897,20 @@ function formatAuditDate(dateString) {
                                     <button type="button"
                                         @click="openAuditModal(user)"
                                         class="text-xs px-3 py-1.5 rounded-lg font-medium bg-purple-50 text-purple-700 hover:bg-purple-100 dark:bg-purple-950/40 dark:text-purple-300 dark:hover:bg-purple-900/50 transition-colors flex items-center gap-1"
-                                        title="عرض سجل الإجراءات الإدارية لهذا المستخدم"
+                                        title="عرض سجل الإجراءات الإدارية لهذا المستخدم" aria-label="عرض سجل الإجراءات الإدارية لهذا المستخدم"
                                     >
                                         <span>📜</span>
                                         <span>سجل الإجراءات</span>
+                                    </button>
+
+                                    <button type="button"
+                                        v-if="Number(user.id) !== Number(currentUserId)"
+                                        @click="deleteUser(user)"
+                                        :disabled="deletingUserIds.has(user.id)"
+                                        class="text-xs px-3 py-1.5 rounded-lg font-medium bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 transition-colors"
+                                        :id="`delete-user-${user.id}`"
+                                    >
+                                        {{ deletingUserIds.has(user.id) ? 'جارٍ الحذف...' : 'حذف' }}
                                     </button>
                                     </div>
                                 </td>
@@ -960,7 +1045,7 @@ function formatAuditDate(dateString) {
 
         <!-- Create User Modal -->
         <div v-if="createUserModalOpen" class="modal-overlay z-50" role="dialog" aria-modal="true" aria-label="إضافة مستخدم جديد">
-            <div class="absolute inset-0 bg-black/50 backdrop-blur-sm" @click="createUserModalOpen = false"></div>
+            <div class="absolute inset-0 bg-black/50 backdrop-blur-sm" @click="closeCreateModal"></div>
             <div class="relative modal-panel-compact bg-white dark:bg-surface-900 rounded-2xl shadow-xl w-full max-w-md animate-fade-up">
                 <form @submit.prevent="submitCreateUser">
                     <div class="p-6 space-y-4">
@@ -1100,7 +1185,7 @@ function formatAuditDate(dateString) {
                         </div>
                     </div>
                     <div class="p-4 bg-surface-50 dark:bg-surface-950 flex justify-end gap-2 border-t border-surface-200 dark:border-surface-800">
-                        <button type="button" @click="createUserModalOpen = false" class="btn-ghost text-sm">إلغاء</button>
+                        <button type="button" @click="closeCreateModal" class="btn-ghost text-sm">إلغاء</button>
                         <button type="submit" :disabled="createForm.processing" class="btn-primary text-sm">
                             <span v-if="createForm.processing" class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
                             <span>إضافة المستخدم</span>
@@ -1132,7 +1217,7 @@ function formatAuditDate(dateString) {
                                     : 'w-20 h-20 rounded-full mx-auto'"
                                 class="overflow-hidden bg-primary-100 dark:bg-primary-900 flex items-center justify-center border"
                             >
-                                <img
+                                <img loading="lazy" decoding="async"
                                     v-if="mediaPreview || existingMedia"
                                     :src="mediaPreview ?? existingMedia"
                                     :alt="mediaUser?.name || 'صورة المعلم'"
@@ -1219,7 +1304,7 @@ function formatAuditDate(dateString) {
                                     controls
                                     class="w-full h-full object-contain"
                                 ></video>
-                                <iframe
+                                <iframe title="معاينة الفيديو التعريفي للمعلم"
                                     v-else-if="introVideoForm.intro_video_url"
                                     :src="getEmbedVideoUrl(introVideoForm.intro_video_url)"
                                     class="w-full h-full border-0"
@@ -1363,7 +1448,7 @@ function formatAuditDate(dateString) {
                                     </div>
 
                                     <div v-if="selectedThumbnailPreviewUrl || introVideoForm.intro_video_thumbnail" class="w-20 h-14 rounded-lg overflow-hidden border border-surface-200 dark:border-surface-700 shrink-0 bg-surface-100">
-                                        <img :src="selectedThumbnailPreviewUrl || introVideoForm.intro_video_thumbnail" alt="Thumbnail Preview" class="w-full h-full object-cover" />
+                                        <img loading="lazy" decoding="async" :src="selectedThumbnailPreviewUrl || introVideoForm.intro_video_thumbnail" alt="Thumbnail Preview" class="w-full h-full object-cover" />
                                     </div>
                                 </div>
 
