@@ -61,10 +61,6 @@ class TapGateway implements PaymentGatewayInterface
             'accept'        => 'application/json',
         ]);
 
-        if (app()->isLocal()) {
-            $http = $http->withoutVerifying();
-        }
-
         $response = $http->post($this->baseUrl . '/charges', [
             'amount'   => $amount,
             'currency' => strtoupper($currency),
@@ -124,10 +120,6 @@ class TapGateway implements PaymentGatewayInterface
             'Authorization' => 'Bearer ' . $this->secretKey,
             'accept'        => 'application/json',
         ]);
-
-        if (app()->isLocal()) {
-            $http = $http->withoutVerifying();
-        }
 
         $response = $http->get($this->baseUrl . '/charges/' . $transactionId);
 
