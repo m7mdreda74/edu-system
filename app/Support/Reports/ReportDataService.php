@@ -13,8 +13,10 @@ use App\Domain\Subscription\Models\Subscription;
 use App\Domain\User\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Collection;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class ReportDataService
@@ -27,6 +29,32 @@ class ReportDataService
      * @return array<string, mixed>
      */
     public function getReportData(Request $request, bool $isExport = false): array
+    {
+        // Default (unfiltered) report is identical for every admin: cache
+        // 5 minutes. Any filter/export/print bypasses the cache. Pagination
+        // params are part of the key.
+        $isDefault = ! $isExport
+            && ! $request->boolean('print')
+            && in_array($request->input('report_type'), [null, '', 'all'], true)
+            && collect(['start_date', 'end_date', 'teacher_id', 'student_id', 'session_type', 'group_id', 'status'])
+                ->every(fn (string $key): bool => $request->input($key) === null || $request->input($key) === '');
+
+        if ($isDefault) {
+            $page = max(1, (int) $request->input('page', 1));
+            $attendancePage = max(1, (int) $request->input('attendance_page', 1));
+
+            return Cache::remember(
+                "admin.report.default.{$page}.{$attendancePage}",
+                now()->addMinutes(5),
+                fn (): array => $this->computeReportData($request, false),
+            );
+        }
+
+        return $this->computeReportData($request, $isExport);
+    }
+
+    /** @return array<string, mixed> */
+    private function computeReportData(Request $request, bool $isExport = false): array
     {
         $filters = $request->validate([
             'report_type'  => ['nullable', 'string', 'in:all,teachers,students,attendance,sessions,groups'],
@@ -51,6 +79,15 @@ class ReportDataService
         $startAt = $start ? CarbonImmutable::parse($start)->startOfDay() : null;
         $endAt = $end ? CarbonImmutable::parse($end)->endOfDay() : null;
 
+        // Only build the datasets the requested report type actually shows
+        // (Vue sections and export sheets are already conditional on type).
+        // Summary counts below are always computed with cheap SQL counts.
+        $needsTeachers = in_array($reportType, ['all', 'teachers'], true);
+        $needsStudents = in_array($reportType, ['all', 'students'], true);
+        $needsSessions = in_array($reportType, ['all', 'sessions'], true);
+        $needsAttendance = in_array($reportType, ['all', 'attendance'], true);
+        $needsGroups = in_array($reportType, ['all', 'groups', 'teachers'], true);
+
         if ($startAt && $endAt && $startAt->diffInDays($endAt) > 366) {
             throw ValidationException::withMessages([
                 'end_date' => 'نطاق التقرير لا يمكن أن يتجاوز 366 يوماً.',
@@ -60,8 +97,17 @@ class ReportDataService
         // 1. Grade Levels lookup for student and teacher display
         $gradeLevels = GradeLevel::pluck('name', 'key');
 
-        // 2. Groups Query
-        $groups = TeachingGroup::query()
+        // 2. Groups Query (full rows only when the report shows them;
+        // otherwise just ids for the summary counts)
+        $groups = ! $needsGroups
+            ? TeachingGroup::query()
+                ->when($teacherId, fn (Builder $query) => $query->whereHas(
+                    'assignment',
+                    fn (Builder $assignment) => $assignment->where('teacher_id', $teacherId),
+                ))
+                ->when($groupId, fn (Builder $query) => $query->where('id', $groupId))
+                ->get(['id'])
+            : TeachingGroup::query()
             ->with([
                 'assignment:id,teacher_id,subject_id,grade_level_id',
                 'assignment.teacher:id,name',
@@ -94,17 +140,20 @@ class ReportDataService
             ->when($endAt, fn (Builder $query) => $query->where('created_at', '<=', $endAt))
             ->orderBy('name');
 
-        $teachers = $teachersQuery->get();
+        $teachers = $needsTeachers ? $teachersQuery->get() : collect();
+        $teachersTotal = $needsTeachers ? $teachers->count() : (clone $teachersQuery)->count();
 
-        $studentCounts = SessionBooking::query()
+        $studentCounts = ! $needsTeachers ? collect() : SessionBooking::query()
             ->selectRaw('teaching_group_id, COUNT(DISTINCT student_id) AS students_count')
             ->where('status', 'confirmed')
             ->whereIn('teaching_group_id', $groupIds)
             ->groupBy('teaching_group_id')
             ->pluck('students_count', 'teaching_group_id');
 
-        $teacherGroups = $groups->groupBy(fn (TeachingGroup $group) => $group->assignment?->teacher_id);
-        $teacherSessions = LiveSession::query()
+        $teacherGroups = $needsTeachers
+            ? $groups->groupBy(fn (TeachingGroup $group) => $group->assignment?->teacher_id)
+            : collect();
+        $teacherSessions = ! $needsTeachers ? collect() : LiveSession::query()
             ->selectRaw('teacher_id, COUNT(*) AS sessions_count')
             ->when($teacherId, fn (Builder $query) => $query->where('teacher_id', $teacherId))
             ->when($startAt, fn (Builder $query) => $query->where('scheduled_at', '>=', $startAt))
@@ -148,7 +197,13 @@ class ReportDataService
         $liveCount = (clone $sessionQuery)->where('status', LiveSession::STATUS_LIVE)->count();
         $endedCount = (clone $sessionQuery)->where('status', LiveSession::STATUS_ENDED)->count();
 
-        if ($print) {
+        if (! $needsSessions) {
+            $sessions = [
+                'data' => collect(),
+                'links' => [],
+                'meta' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 10, 'total' => $sessionCount],
+            ];
+        } elseif ($print) {
             $sessionRows = $sessionQuery->latest('scheduled_at')->limit(self::MAX_PRINT_ROWS)->get();
             $sessions = [
                 'data' => $sessionRows,
@@ -199,7 +254,14 @@ class ReportDataService
 
         $attendanceTotal = (clone $attendanceQuery)->count();
 
-        if ($print) {
+        if (! $needsAttendance) {
+            $attendance = [
+                'data' => collect(),
+                'links' => [],
+                'meta' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 20, 'total' => $attendanceTotal],
+            ];
+            $attendanceItems = collect();
+        } elseif ($print) {
             $attendanceRows = $attendanceQuery->latest('joined_at')->limit(self::MAX_PRINT_ROWS)->get();
             $attendance = [
                 'data' => $attendanceRows,
@@ -238,13 +300,36 @@ class ReportDataService
         });
 
         // 6. Comprehensive Students Query & Detailed Metrics
-        // Attendance mapping for all students
-        $attendeeRecords = LiveSessionAttendee::query()
-            ->select(['id', 'user_id', 'joined_at', 'left_at', 'last_heartbeat_at'])
+        // Attendance aggregated in SQL (count + duration seconds per student)
+        // instead of loading every attendee record into PHP. Duration mirrors
+        // LiveSessionAttendee::durationSeconds(): joined_at to
+        // left_at/last_heartbeat_at/now, floored at 0, 0 when never joined.
+        $durationExpr = DB::connection()->getDriverName() === 'sqlite'
+            ? "CASE WHEN joined_at IS NULL THEN 0 ELSE MAX(0, CAST(strftime('%s', COALESCE(left_at, last_heartbeat_at, ?)) AS INTEGER) - CAST(strftime('%s', joined_at) AS INTEGER)) END"
+            : "CASE WHEN joined_at IS NULL THEN 0 ELSE GREATEST(0, TIMESTAMPDIFF(SECOND, joined_at, COALESCE(left_at, last_heartbeat_at, ?))) END";
+
+        $attendanceAggregate = LiveSessionAttendee::query()
             ->when($startAt, fn ($q) => $q->where('joined_at', '>=', $startAt))
-            ->when($endAt, fn ($q) => $q->where('joined_at', '<=', $endAt))
-            ->get()
-            ->groupBy('user_id');
+            ->when($endAt, fn ($q) => $q->where('joined_at', '<=', $endAt));
+
+        if ($needsStudents) {
+            $attendanceByStudent = (clone $attendanceAggregate)
+                ->select('user_id')
+                ->selectRaw('COUNT(*) AS sessions_count')
+                ->selectRaw("SUM({$durationExpr}) AS duration_seconds", [now()->toDateTimeString()])
+                ->groupBy('user_id')
+                ->get()
+                ->keyBy('user_id');
+            $totalDurationSecondsAll = (int) $attendanceByStudent->sum('duration_seconds');
+        } else {
+            // Summary only needs the platform total: one aggregate row.
+            $attendanceByStudent = collect();
+            $totalDurationSecondsAll = (int) (clone $attendanceAggregate)
+                ->selectRaw("COALESCE(SUM({$durationExpr}), 0) AS duration_seconds", [now()->toDateTimeString()])
+                ->value('duration_seconds');
+        }
+
+        $allPlatformMinutes = (int) round($totalDurationSecondsAll / 60);
 
         $studentsQuery = User::role('student')
             ->with([
@@ -272,12 +357,12 @@ class ReportDataService
             ->when($endAt, fn (Builder $query) => $query->where('created_at', '<=', $endAt))
             ->orderBy('name');
 
-        $students = $studentsQuery->get();
+        $students = $needsStudents ? $studentsQuery->get() : collect();
 
-        $students->each(function (User $student) use ($gradeLevels, $attendeeRecords): void {
-            $studentAttendees = $attendeeRecords->get($student->id, collect());
-            $sessionsAttendedCount = $studentAttendees->count();
-            $totalDurationSeconds = $studentAttendees->sum(fn (LiveSessionAttendee $att) => $att->durationSeconds());
+        $students->each(function (User $student) use ($gradeLevels, $attendanceByStudent): void {
+            $attendanceRow = $attendanceByStudent->get($student->id);
+            $sessionsAttendedCount = (int) ($attendanceRow->sessions_count ?? 0);
+            $totalDurationSeconds = (int) ($attendanceRow->duration_seconds ?? 0);
             $totalMinutes = (int) round($totalDurationSeconds / 60);
             $totalHours = round($totalMinutes / 60, 1);
 
@@ -323,14 +408,25 @@ class ReportDataService
 
         $totalActiveSubscriptions = Subscription::active()->count();
         $totalRegisteredStudents = User::role('student')->count();
-        $allPlatformMinutes = (int) round($attendeeRecords->flatten()->sum(fn (LiveSessionAttendee $att) => $att->durationSeconds()) / 60);
+
+        // Filter-summary names: datasets may be skipped for this report
+        // type, so fall back to single-row lookups for the filtered ids.
+        $teachersForSummary = $teachers->isNotEmpty() || ! $teacherId
+            ? $teachers
+            : User::whereKey($teacherId)->get(['id', 'name']);
+        $studentsForSummary = $students->isNotEmpty() || ! $studentId
+            ? $students
+            : User::whereKey($studentId)->get(['id', 'name']);
+        $groupsForSummary = ($groups->first()?->name ?? null) !== null || ! $groupId
+            ? $groups
+            : TeachingGroup::whereKey($groupId)->get(['id', 'name']);
 
         $filterSummary = $this->buildFilterSummary(
             $reportType,
             $filters,
-            $teachers,
-            $students,
-            $groups,
+            $teachersForSummary,
+            $studentsForSummary,
+            $groupsForSummary,
         );
 
         return [
@@ -350,11 +446,11 @@ class ReportDataService
             'filterSummary' => $filterSummary,
             'teachers'      => $teachers,
             'students'      => $students,
-            'groups'        => $groups,
+            'groups'        => $needsGroups ? $groups : collect(),
             'sessions'      => $sessions,
             'attendance'    => $attendance,
             'summary'       => [
-                'teachers'               => $teachers->count(),
+                'teachers'               => $teachersTotal,
                 'groups'                 => $groups->count(),
                 'students'               => $confirmedGroupStudents + $privateStudents,
                 'students_registered'    => $totalRegisteredStudents,
