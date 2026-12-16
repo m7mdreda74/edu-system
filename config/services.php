@@ -58,7 +58,11 @@ return [
     ],
 
     'payment' => [
-        'gateway' => env('PAYMENT_GATEWAY', 'skipcash'), // skipcash | fatora | stripe | tap
+        // Manual receipt review is the live payment path; a gateway must be
+        // opted into explicitly via PAYMENT_GATEWAY (skipcash|fatora|stripe|tap).
+        // Gateway secrets are read from env only -- never store them in the
+        // platform_settings table (see FINAL_REPORT section 3, H2).
+        'gateway' => env('PAYMENT_GATEWAY', 'manual'),
     ],
 
     'vercel_blob' => [
@@ -108,17 +112,24 @@ return [
     ],
 
     'jitsi' => [
-        // Use a self-hosted Jitsi domain in production. `meet.jit.si` is a
-        // convenient fallback for local development.
-        'domain' => env('JITSI_DOMAIN', 'meet.jit.si'),
+        // Use a self-hosted/private Jitsi domain in production. There is no
+        // public-deployment fallback in production: an unset JITSI_DOMAIN
+        // leaves this empty and the room controller fails closed.
+        // `meet.jit.si` remains the local/testing convenience default only.
+        // `?:` so an empty JITSI_DOMAIN= in .env counts as unset (env()
+        // would otherwise return '' and defeat the local/testing default).
+        'domain' => env('JITSI_DOMAIN') ?: (env('APP_ENV') === 'production' ? '' : 'meet.jit.si'),
         // Leave these blank for an anonymous deployment. Configure both when
         // the Jitsi server uses JWT/token authentication.
         'app_id' => env('JITSI_APP_ID'),
         'app_secret' => env('JITSI_APP_SECRET'),
-        // Keep this false for a public/anonymous Jitsi deployment. Set it
-        // true together with JITSI_APP_ID and JITSI_APP_SECRET for a private
-        // token-authenticated deployment.
-        'require_auth' => filter_var(env('JITSI_REQUIRE_AUTH', false), FILTER_VALIDATE_BOOLEAN),
+        // Fail closed in production: JWT auth is required unless an operator
+        // explicitly sets JITSI_REQUIRE_AUTH=false (local anonymous testing
+        // only). Configure JITSI_APP_ID/JITSI_APP_SECRET with the private host.
+        'require_auth' => filter_var(
+            env('JITSI_REQUIRE_AUTH', env('APP_ENV') === 'production'),
+            FILTER_VALIDATE_BOOLEAN
+        ),
         'token_ttl' => (int) env('JITSI_TOKEN_TTL', 21600),
         'whiteboard' => [
             'enabled' => filter_var(env('JITSI_WHITEBOARD_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
