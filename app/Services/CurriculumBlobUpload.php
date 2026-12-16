@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Throwable;
 use InvalidArgumentException;
 use RuntimeException;
 
@@ -204,7 +206,85 @@ final class CurriculumBlobUpload
             }
         }
 
+        // H5: the object must actually exist with an allowed type/size.
+        $this->verifyObjectExists($url, $this->maxBytesFor($kind), $this->allowedContentTypesFor($kind));
+
         return $url;
+    }
+
+    /**
+     * H5: fetch a completed receipt server-side and return the SHA-256 of
+     * the real bytes. The client-supplied hash is never trusted.
+     */
+    public function verifyCompletedReceipt(string $url, string $pathname, int $studentId, int $subscriptionId): string
+    {
+        $this->validateCompletedReceipt($url, $pathname, $studentId, $subscriptionId);
+
+        $extension = strtolower((string) pathinfo($pathname, PATHINFO_EXTENSION));
+        $expectedMime = [
+            'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png',
+            'webp' => 'image/webp', 'pdf' => 'application/pdf',
+        ][$extension];
+
+        try {
+            $response = $this->blobHttp()->get($url);
+        } catch (Throwable $e) {
+            throw new RuntimeException('Could not fetch the uploaded receipt for verification.', previous: $e);
+        }
+
+        $body = $response->body();
+        $contentType = strtolower(trim(explode(';', (string) $response->header('Content-Type'))[0]));
+
+        if (! $response->successful()
+            || $body === ''
+            || strlen($body) > self::MAX_RECEIPT_BYTES
+            || ($contentType !== '' && $contentType !== $expectedMime)) {
+            throw new InvalidArgumentException('The uploaded receipt could not be verified.');
+        }
+
+        // Sniff the real bytes too; a renamed non-image must not pass.
+        $sniffed = (new \finfo(FILEINFO_MIME_TYPE))->buffer($body);
+        if ($sniffed !== $expectedMime) {
+            throw new InvalidArgumentException('The uploaded receipt type does not match its contents.');
+        }
+
+        return hash('sha256', $body);
+    }
+
+    /** @param list<string> $allowedContentTypes */
+    private function verifyObjectExists(string $url, int $maxBytes, array $allowedContentTypes): void
+    {
+        // Unit tests use synthetic URLs; real verification runs in deployed
+        // environments (or when explicitly enabled).
+        if (app()->environment('testing')
+            && ! filter_var(config('services.vercel_blob.verify_objects', false), FILTER_VALIDATE_BOOLEAN)) {
+            return;
+        }
+
+        try {
+            $response = $this->blobHttp()->head($url);
+        } catch (Throwable $e) {
+            throw new RuntimeException('Could not verify the uploaded Blob object.', previous: $e);
+        }
+
+        $size = (int) $response->header('Content-Length');
+        $contentType = strtolower(trim(explode(';', (string) $response->header('Content-Type'))[0]));
+
+        if (! $response->successful()
+            || ($size > 0 && $size > $maxBytes)
+            || ($contentType !== '' && ! in_array($contentType, $allowedContentTypes, true))) {
+            throw new InvalidArgumentException('The uploaded Blob object could not be verified.');
+        }
+    }
+
+    private function blobHttp(): \Illuminate\Http\Client\PendingRequest
+    {
+        $http = Http::timeout(15)->connectTimeout(5);
+        $token = trim((string) config('services.vercel_blob.token', ''));
+        if ($token !== '') {
+            $http = $http->withToken($token);
+        }
+        return $http;
     }
 
     /**
