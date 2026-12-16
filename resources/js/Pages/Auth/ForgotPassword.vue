@@ -41,7 +41,7 @@ const submit = () => {
             <div>
                 <InputLabel for="email" value="البريد الإلكتروني" />
 
-                <TextInput
+                <TextInput :error="form.errors.email"
                     id="email"
                     type="email"
                     class="mt-1 block w-full"
@@ -52,7 +52,7 @@ const submit = () => {
                     autocomplete="username"
                 />
 
-                <InputError class="mt-2" :message="form.errors.email" />
+                <InputError for="email" class="mt-2" :message="form.errors.email" />
             </div>
 
             <div class="mt-4 flex items-center justify-end">
