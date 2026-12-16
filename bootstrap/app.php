@@ -40,8 +40,25 @@ return Application::configure(basePath: dirname(__DIR__))
             },
         );
 
-        // Trust Vercel's proxy so Laravel generates HTTPS URLs
-        $middleware->trustProxies(at: '*');
+        // H1: trust only the platform proxy hop, never arbitrary clients.
+        // Vercel terminates TLS and forwards from its edge; trusting '*'
+        // lets clients spoof X-Forwarded-For/Host (throttle bypass, reset
+        // link poisoning). TRUSTED_PROXIES may pin explicit ranges.
+        // NOTE: this closure runs before the container 'env' binding exists,
+        // so read $_SERVER/$_ENV directly instead of app()/env()/config().
+        $isProduction = (($_SERVER['APP_ENV'] ?? $_ENV['APP_ENV'] ?? getenv('APP_ENV')) === 'production');
+        $trustedProxies = array_filter(array_map('trim', explode(',', (string) ($_SERVER['TRUSTED_PROXIES'] ?? $_ENV['TRUSTED_PROXIES'] ?? getenv('TRUSTED_PROXIES') ?: ''))));
+        if ($trustedProxies !== []) {
+            $middleware->trustProxies(at: $trustedProxies);
+        } elseif ($isProduction) {
+            // Single proxy hop in front of the function.
+            $middleware->trustProxies(at: ['127.0.0.1', '::1']);
+        }
+        $appUrl = $_SERVER['APP_URL'] ?? $_ENV['APP_URL'] ?? getenv('APP_URL');
+        if ($isProduction && $appUrl) {
+            \Illuminate\Support\Facades\URL::forceRootUrl((string) $appUrl);
+            \Illuminate\Support\Facades\URL::forceScheme('https');
+        }
         $middleware->web(append: [
             \App\Http\Middleware\AddSecurityHeaders::class,
             \App\Http\Middleware\HandleInertiaRequests::class,
