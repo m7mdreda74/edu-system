@@ -432,7 +432,7 @@ function formatDate(value) {
                                                 @click="startAndEnterSession(session)"
                                                 :disabled="startingSessionId === session.id"
                                                 class="btn-sm bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1.5 shadow-sm shadow-emerald-500/20"
-                                                title="بدء الحصة الآن ونقل الطلاب والغرفة إلى الحالة المباشرة"
+                                                title="بدء الحصة الآن ونقل الطلاب والغرفة إلى الحالة المباشرة" aria-label="بدء الحصة الآن ونقل الطلاب والغرفة إلى الحالة المباشرة"
                                             >
                                                 <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
                                                 <span>{{ startingSessionId === session.id ? 'جاري التحويل...' : 'بدء الحصة ودخول الغرفة 🔴' }}</span>
@@ -442,7 +442,7 @@ function formatDate(value) {
                                                 type="button"
                                                 disabled
                                                 class="btn-sm bg-surface-100 dark:bg-surface-800 text-surface-400 dark:text-surface-500 cursor-not-allowed flex items-center gap-1.5 border border-surface-200 dark:border-surface-700"
-                                                :title="'يُفتح زر بدء الحصة في موعدها (' + formatDate(session.scheduled_at) + ')'"
+                                                :title="'يُفتح زر بدء الحصة في موعدها (' + formatDate(session.scheduled_at) + ')'" aria-label="'يُفتح زر بدء الحصة في موعدها (' + formatDate(session.scheduled_at) + ')'"
                                             >
                                                 <Icon name="clock" class="w-3.5 h-3.5 text-surface-400" />
                                                 <span>يُفتح في موعد الحصة</span>
