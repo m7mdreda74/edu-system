@@ -69,7 +69,7 @@ const filteredTeachers = computed(() => {
                     </div>
 
                     <div class="relative w-full sm:w-80" dir="rtl">
-                        <input
+                        <input aria-label="ابحث باسم المعلم أو المادة أو الصف"
                             v-model="search"
                             type="search"
                             maxlength="100"
