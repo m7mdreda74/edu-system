@@ -1,2 +1,17 @@
 User-agent: *
-Disallow:
+Disallow: /admin/
+Disallow: /teacher/
+Disallow: /student/
+Disallow: /parent/
+Disallow: /dashboard
+Disallow: /login
+Disallow: /register
+Disallow: /checkout/
+Disallow: /chat/
+Disallow: /profile/
+Disallow: /live-sessions/
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /confirm-password
+Disallow: /verify-email
+Disallow: /api/
