@@ -7,6 +7,7 @@ import TeacherCard from '@/Components/TeacherCard.vue';
 import Icon from '@/Components/Icon.vue';
 import WelcomePopup from '@/Components/WelcomePopup.vue';
 import { isExampleResult, isExampleFaq } from '@/lib/homeContent';
+import { safeUrl } from '@/lib/sanitizeHtml';
 
 // Props from HomeController — validated server-side
 const props = defineProps({
@@ -158,7 +159,9 @@ const youtubeVideos = computed(() => {
         const videos = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : [];
 
         return Array.isArray(videos)
-            ? videos.filter((video) => typeof video?.url === 'string' && video.url.trim() !== '')
+            ? videos
+                .map((video) => ({ ...video, url: safeUrl(video?.url), thumbnail: safeUrl(video?.thumbnail) }))
+                .filter((video) => video.url)
             : [];
     } catch (e) {
         console.warn('Failed to parse home_youtube_videos settings JSON:', e);
@@ -261,7 +264,12 @@ refreshAllStagePreview();
 
 <template>
     <AppLayout>
-        <Head title="الرئيسية" />
+        <Head title="الرئيسية">
+            <meta name="description" :content="heroContent.description" />
+            <meta property="og:title" :content="heroContent.title" />
+            <meta property="og:description" :content="heroContent.description" />
+            <meta property="og:type" content="website" />
+        </Head>
         <WelcomePopup />
 
         <!-- ── Hero Section ─────────────────────────────────────── -->
@@ -345,8 +353,11 @@ refreshAllStagePreview();
                             <!-- Showcase Glass Card -->
                             <div class="relative rounded-3xl bg-surface-900/80 border border-accent-400/25 p-3 sm:p-5 shadow-2xl backdrop-blur-xl overflow-hidden group">
                                 <img
-                                    src="/images/hero-showcase.png"
-                                    alt="بوابة المجد التعليمية"
+                                    src="/images/home-hero-bg.png"
+                                    alt=""
+                                    width="1200"
+                                    height="896"
+                                    fetchpriority="high"
                                     class="w-full h-auto max-h-[320px] sm:max-h-[380px] lg:max-h-[420px] object-contain rounded-2xl transform transition-transform duration-700 group-hover:scale-[1.02]"
                                     loading="eager"
                                 />
@@ -610,7 +621,7 @@ refreshAllStagePreview();
                        class="card-hover group flex flex-col justify-between"
                     >
                         <div class="relative aspect-video overflow-hidden bg-surface-100 flex-shrink-0">
-                            <img :src="video.thumbnail" :alt="video.title || 'فيديو تعليمي'" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
+                            <img v-if="video.thumbnail" :src="video.thumbnail" :alt="video.title || 'فيديو تعليمي'" loading="lazy" decoding="async" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
                             <!-- Overlay Play Button -->
                             <div class="absolute inset-0 bg-black/35 flex items-center justify-center group-hover:bg-black/50 transition-colors">
                                 <div class="w-12 h-12 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg transform group-hover:scale-110 transition-transform duration-200">
