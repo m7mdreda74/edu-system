@@ -28,7 +28,7 @@ const submit = () => {
         <form @submit.prevent="submit">
             <div>
                 <InputLabel for="password" value="كلمة المرور" />
-                <TextInput
+                <TextInput :error="form.errors.password"
                     id="password"
                     type="password"
                     class="mt-1 block w-full"
@@ -38,7 +38,7 @@ const submit = () => {
                     autocomplete="current-password"
                     autofocus
                 />
-                <InputError class="mt-2" :message="form.errors.password" />
+                <InputError for="password" class="mt-2" :message="form.errors.password" />
             </div>
 
             <div class="mt-4 flex justify-end">
