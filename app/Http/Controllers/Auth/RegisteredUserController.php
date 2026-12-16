@@ -77,7 +77,7 @@ class RegisteredUserController extends Controller
             $user->assignRole($validated['role']);
 
             if ($validated['role'] === 'student') {
-                $this->parentStudentLinks->linkExistingParent($user, $validated['parent_phone']);
+                $this->parentStudentLinks->linkExistingParent($user, $validated['parent_phone'], requireParentConsent: true);
             }
 
             return $user;
