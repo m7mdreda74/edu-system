@@ -30,6 +30,9 @@ class PasswordController extends Controller
         $request->user()->update([
             'password' => Hash::make($validated['password']),
         ]);
+        // H7: kill other sessions + remember-me; keep this session alive.
+        \App\Support\SessionRevoker::revokeAll($request->user(), $request->session()->getId());
+        $request->session()->regenerate();
 
         return back();
     }
