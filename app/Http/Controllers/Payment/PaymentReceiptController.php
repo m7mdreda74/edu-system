@@ -37,6 +37,9 @@ class PaymentReceiptController extends Controller
 
         abort_unless($user->isAdmin() || $isOwnerStudent || $isLinkedParent, 403, 'غير مصرح لك باستعراض هذا الإيصال.');
 
+        // M9: no official invoice for unpaid/failed payments.
+        abort_unless($payment->isPaid(), 422, 'لا تتوفر فاتورة إلا بعد اعتماد الدفع.');
+
         $payment->loadMissing([
             'user:id,name,email,phone,grade_level',
             'subscription.assignment.subject:id,name,icon',
@@ -55,7 +58,7 @@ class PaymentReceiptController extends Controller
             $invoice = Invoice::create([
                 'payment_id'     => $payment->id,
                 'invoice_number' => "INV-{$year}-{$seq}",
-                'issued_at'      => $payment->paid_at ?? now(),
+                'issued_at'      => $payment->paid_at ?? now(), // paid only, checked above
             ]);
         }
 
