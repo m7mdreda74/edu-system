@@ -52,7 +52,7 @@ class UserController extends Controller
                 ->orderBy('grade_level_id'),
         ])
             ->when(! empty($filters['search']), function ($q) use ($filters): void {
-                $search = '%' . $filters['search'] . '%';
+                $search = '%' . addcslashes((string) $filters['search'], '%_\\') . '%';
 
                 $q->where(function ($searchQuery) use ($search): void {
                     $searchQuery
@@ -68,15 +68,22 @@ class UserController extends Controller
             ->paginate(10)
             ->withQueryString();
 
-        return Inertia::render('Admin/Users', [
-            'users'   => $users,
-            'filters' => $filters,
-            'subjects' => Subject::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+        // Reference data changes rarely but was re-queried on every page
+        // load and search keystroke; cache 1 hour.
+        $reference = Cache::remember('admin.users_reference_data', now()->addHour(), fn (): array => [
+            'subjects' => Subject::where('is_active', true)->orderBy('name')->get(['id', 'name'])->toArray(),
             'allGradeLevels' => GradeLevel::where('is_active', true)
                 ->where('key', '!=', 'all')
                 ->orderBy('id')
-                ->get(['id', 'key', 'name', 'stage', 'track']),
+                ->get(['id', 'key', 'name', 'stage', 'track'])
+                ->toArray(),
             'defaultCommission' => (int) (\App\Domain\Settings\Models\PlatformSetting::where('key', 'commission_percent')->value('value') ?? 20),
+        ]);
+
+        return Inertia::render('Admin/Users', [
+            'users'   => $users,
+            'filters' => $filters,
+            ...$reference,
         ]);
     }
 
@@ -217,7 +224,12 @@ class UserController extends Controller
 
         $user = User::findOrFail($id);
         $user->update(['password' => Hash::make($validated['password'])]);
-        AuditLogger::record('admin.user.password_reset', $user);
+        // H7/L8: revoke sessions/remember-me; audit admin-on-admin resets.
+        \App\Support\SessionRevoker::revokeAll($user);
+        AuditLogger::record('admin.user.password_reset', $user, [
+            'target_is_admin' => $user->hasRole('admin'),
+            'actor_id' => Auth::id(),
+        ]);
 
         return back()->with('success', "تم تعيين كلمة مرور جديدة للمستخدم {$user->name}. لا يتم عرض كلمات المرور الحالية.");
     }
@@ -228,6 +240,10 @@ class UserController extends Controller
 
         // Prevent admin from deactivating themselves
         abort_if($user->id === Auth::id(), 403, 'لا يمكنك تعطيل حسابك الخاص.');
+        // L8: never deactivate the last active admin.
+        if ($user->is_active && $user->hasRole('admin')) {
+            abort_if($this->activeAdminCount() <= 1, 422, 'لا يمكن تعطيل آخر مدير نشط في المنصة.');
+        }
 
         $user->update(['is_active' => ! $user->is_active]);
         AuditLogger::record('admin.user.status_changed', $user, [
@@ -249,6 +265,10 @@ class UserController extends Controller
 
         // Prevent admin from changing their own role
         abort_if($user->id === Auth::id(), 403, 'لا يمكنك تغيير دورك الخاص.');
+        // L8: never demote the last active admin.
+        if ($validated['role'] !== 'admin' && $user->is_active && $user->hasRole('admin')) {
+            abort_if($this->activeAdminCount() <= 1, 422, 'لا يمكن تغيير دور آخر مدير نشط في المنصة.');
+        }
 
         $oldRole = $user->getRoleNames()->first();
         $user->syncRoles([$validated['role']]);
@@ -521,9 +541,9 @@ class UserController extends Controller
     {
         $request->validate([
             'intro_video_file' => ['nullable', 'file', 'mimetypes:video/mp4,video/webm,video/ogg,video/quicktime', 'max:102400'],
-            'intro_video_url' => ['nullable', 'string', 'max:2048'],
+            'intro_video_url' => ['nullable', 'string', 'max:2048', 'regex:#^(https?://|/storage/)#i'],
             'intro_video_thumbnail_file' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
-            'intro_video_thumbnail' => ['nullable', 'string', 'max:2048'],
+            'intro_video_thumbnail' => ['nullable', 'string', 'max:2048', 'regex:#^(https?://|/storage/)#i'],
             'delete_video' => ['nullable', 'boolean'],
             'delete_thumbnail' => ['nullable', 'boolean'],
         ], [
@@ -541,8 +561,14 @@ class UserController extends Controller
         // 1. Direct video file upload
         if ($request->hasFile('intro_video_file')) {
             $file = $request->file('intro_video_file');
-            $extension = strtolower($file->getClientOriginalExtension() ?: 'mp4');
-            $filename = uniqid('intro_video_') . '.' . $extension;
+            // M3: extension from validated MIME allowlist, never client name.
+            $extension = [
+                'video/mp4' => 'mp4',
+                'video/webm' => 'webm',
+                'video/ogg' => 'ogv',
+                'video/quicktime' => 'mov',
+            ][$file->getMimeType()] ?? abort(422, 'صيغة الفيديو غير مسموحة.');
+            $filename = 'intro_video_' . \Illuminate\Support\Str::random(32) . '.' . $extension;
             $storedPath = Storage::disk('public')->putFileAs('teacher-intro-videos', $file, $filename);
 
             // Clean previous stored video if locally uploaded
@@ -627,6 +653,29 @@ class UserController extends Controller
     private function forgetTeacherCaches(): void
     {
         Cache::forget('home.featured_teachers');
+    }
+
+    /** QA-M13: soft-delete a user (recoverable; related records retained). */
+    public function destroy(int $id): RedirectResponse
+    {
+        $user = User::findOrFail($id);
+        abort_if($user->id === Auth::id(), 403, 'لا يمكنك حذف حسابك الخاص.');
+        if ($user->is_active && $user->hasRole('admin')) {
+            abort_if($this->activeAdminCount() <= 1, 422, 'لا يمكن حذف آخر مدير نشط في المنصة.');
+        }
+
+        \App\Support\SessionRevoker::revokeAll($user);
+        $user->update(['is_active' => false]);
+        $user->delete();
+        AuditLogger::record('admin.user.deleted', $user, ['actor_id' => Auth::id()]);
+        $this->forgetTeacherCaches();
+
+        return back()->with('success', "تم حذف حساب {$user->name}.");
+    }
+
+    private function activeAdminCount(): int
+    {
+        return User::role('admin')->where('is_active', true)->count();
     }
 
     public function auditLogs(int $id): JsonResponse
