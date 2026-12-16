@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue';
+import { arabicNoun } from '@/lib/arabic';
 import { Link } from '@inertiajs/vue3';
 
 const props = defineProps({
@@ -50,13 +51,7 @@ function goTo(page) {
         aria-label="التنقل بين صفحات الجدول"
     >
         <p class="text-xs text-surface-500 dark:text-surface-400">
-            عرض
-            <b class="text-surface-800 dark:text-surface-200">{{ paginator.from ?? 1 }}</b>
-            إلى
-            <b class="text-surface-800 dark:text-surface-200">{{ paginator.to ?? total }}</b>
-            من
-            <b class="text-surface-800 dark:text-surface-200">{{ total }}</b>
-            {{ itemLabel }}
+            عرض <b class="text-surface-800 dark:text-surface-200">{{ paginator.from ?? 1 }}</b> إلى <b class="text-surface-800 dark:text-surface-200">{{ paginator.to ?? total }}</b> من <b class="text-surface-800 dark:text-surface-200">{{ total }}</b> {{ arabicNoun(total, itemLabel) }}
         </p>
 
         <div v-if="lastPage > 1" class="flex flex-wrap items-center gap-1.5" dir="rtl">
