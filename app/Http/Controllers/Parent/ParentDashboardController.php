@@ -61,6 +61,9 @@ class ParentDashboardController extends Controller
                 'relationship' => $link->relationship,
                 'student' => $link->student?->only(['id', 'name']),
                 'expires_at' => $link->expires_at?->toIso8601String(),
+                'requested_by_user_id' => $link->requested_by_user_id,
+                'awaiting_parent_consent' => $link->requested_by_user_id !== null
+                    && (int) $link->requested_by_user_id !== (int) $parent->id,
             ])->values();
 
         $filters = $request->validate([
@@ -109,7 +112,7 @@ class ParentDashboardController extends Controller
                         ->orWhereIn('private_session_slot_id', $privateSlotIds);
                 })
                 ->latest('scheduled_at')
-                ->limit(100)
+                ->limit(20)
                 ->get();
 
             $attendance = $attendanceSessions->map(function (LiveSession $session): array {
@@ -134,13 +137,31 @@ class ParentDashboardController extends Controller
                 ];
             })->values();
 
+            // Attendance summary over the student's full ended-session set
+            // (the list above is capped at the latest 20 for display).
+            $attendanceBase = LiveSession::query()
+                ->where('status', LiveSession::STATUS_ENDED)
+                ->where(function ($query) use ($groupIds, $privateSlotIds): void {
+                    $query->whereIn('teaching_group_id', $groupIds)
+                        ->orWhereIn('private_session_slot_id', $privateSlotIds);
+                });
+            $attendanceTotalCount = (clone $attendanceBase)->count();
+            $attendancePresentCount = (clone $attendanceBase)
+                ->whereHas('attendees', fn ($query) => $query
+                    ->where('user_id', $selectedStudentId)
+                    ->whereNotNull('joined_at')
+                    ->where(function ($q): void {
+                        $q->whereNotNull('left_at')->orWhereNotNull('last_heartbeat_at');
+                    }))
+                ->count();
+
             $submissions = WorksheetSubmission::where('student_id', $selectedStudentId)
                 ->with([
                     'worksheet:id,curriculum_unit_id,title,type,max_score',
                     'worksheet.unit.assignment.subject:id,name',
                 ])
                 ->latest('submitted_at')
-                ->limit(100)
+                ->limit(20)
                 ->get()
                 ->map(fn (WorksheetSubmission $submission): array => [
                     'id' => $submission->id,
@@ -157,7 +178,7 @@ class ParentDashboardController extends Controller
             $quizAttempts = QuizAttempt::where('user_id', $selectedStudentId)
                 ->with(['quiz:id,title,passing_score,curriculum_unit_id', 'quiz.unit.assignment.subject:id,name'])
                 ->latest()
-                ->limit(100)
+                ->limit(20)
                 ->get()
                 ->map(fn (QuizAttempt $attempt): array => [
                     'id' => $attempt->id,
@@ -184,10 +205,17 @@ class ParentDashboardController extends Controller
                     ->where('is_active', true)
                     ->whereHas('teacher', fn ($teacherQuery) => $teacherQuery->where('is_active', true))
                     ->whereHas('gradeLevel', fn ($gradeQuery) => $gradeQuery->where('key', $student->grade_level)))
+                // Capacity check in SQL instead of loading every group and
+                // filtering in PHP; groups already subscribed stay visible.
+                ->where(function ($query) use ($subscriptions): void {
+                    $query->whereRaw(
+                        '(SELECT COUNT(*) FROM session_bookings WHERE session_bookings.teaching_group_id = teaching_groups.id AND session_bookings.status = ?) < teaching_groups.capacity',
+                        ['confirmed'],
+                    )->orWhereIn('id', $subscriptions->pluck('teaching_group_id')->filter()->values());
+                })
                 ->latest()
+                ->limit(50)
                 ->get()
-                ->filter(fn (TeachingGroup $group) => $group->active_bookings_count < $group->capacity
-                    || $subscriptions->contains('teaching_group_id', $group->id))
                 ->map(fn (TeachingGroup $group): array => [
                     'id' => $group->id,
                     'name' => $group->name,
@@ -219,7 +247,7 @@ class ParentDashboardController extends Controller
                     ->whereHas('teacher', fn ($teacherQuery) => $teacherQuery->where('is_active', true))
                     ->whereHas('gradeLevel', fn ($gradeQuery) => $gradeQuery->where('key', $student->grade_level)))
                 ->orderBy('starts_at')
-                ->limit(50)
+                ->limit(20)
                 ->get()
                 ->map(fn (PrivateSessionSlot $slot): array => [
                     'id' => $slot->id,
@@ -263,6 +291,7 @@ class ParentDashboardController extends Controller
                 ->where('private_monthly_price', '>', 0)
                 ->whereHas('teacher', fn ($query) => $query->where('is_active', true))
                 ->whereHas('gradeLevel', fn ($query) => $query->where('key', $student->grade_level))
+                ->limit(50)
                 ->get()
                 ->map(function (TeachingAssignment $assignment) use ($privateSlotsByAssignment, $subscriptions, $pendingPrivateAssignmentIds): array {
                     $privateSubscription = $subscriptions
@@ -321,7 +350,7 @@ class ParentDashboardController extends Controller
                 'payments' => Payment::where('user_id', $selectedStudentId)
                     ->with('subscription.assignment.subject:id,name')
                     ->latest()
-                    ->limit(100)
+                    ->limit(20)
                     ->get(),
                 'quizAttempts' => $quizAttempts,
                 'assignments' => $assignmentCenter['items'],
@@ -330,10 +359,10 @@ class ParentDashboardController extends Controller
                 'learningOutcomes' => $outcomeProgress->summaryForStudent($student),
                 'attendance' => $attendance,
                 'attendanceSummary' => [
-                    'total' => $attendance->count(),
-                    'present' => $attendance->where('attended', true)->count(),
-                    'rate' => $attendance->count()
-                        ? (int) round($attendance->where('attended', true)->count() / $attendance->count() * 100)
+                    'total' => $attendanceTotalCount,
+                    'present' => $attendancePresentCount,
+                    'rate' => $attendanceTotalCount
+                        ? (int) round($attendancePresentCount / $attendanceTotalCount * 100)
                         : 0,
                 ],
                 'submissions' => $submissions,
@@ -352,7 +381,7 @@ class ParentDashboardController extends Controller
                 'group.assignment.teacher:id,name',
             ])
             ->latest()
-            ->limit(100)
+            ->limit(20)
             ->get();
 
         return Inertia::render('Parent/Dashboard', [
@@ -387,13 +416,28 @@ class ParentDashboardController extends Controller
             $validated['relationship'],
         );
 
-        return back()->with('success', 'تم إرسال طلب الربط. سيظهر للطالب للموافقة، دون منح صلاحية قبل الموافقة.');
+        // Uniform response whether or not the phone belongs to an active
+        // student (no account enumeration), worded conditionally so it does
+        // not claim success for a number with no student account.
+        return back()->with('success', 'إذا كان الرقم مسجلاً لحساب طالب نشط فسيصله طلب الربط للموافقة، دون منح صلاحية قبل الموافقة.');
     }
 
     /**
      * A parent paying for their child: open the subscription in the child's
      * name, then hand off to checkout.
      */
+    public function approveLinkRequest(int $linkId, ParentStudentLinkService $links): RedirectResponse
+    {
+        $links->approveByParent(Auth::user(), $linkId);
+        return back()->with('success', 'تمت الموافقة على ربط الحساب.');
+    }
+
+    public function rejectLinkRequest(int $linkId, ParentStudentLinkService $links): RedirectResponse
+    {
+        $links->rejectByParent(Auth::user(), $linkId);
+        return back()->with('success', 'تم رفض طلب الربط.');
+    }
+
     public function payForRequest(int $requestId, SubscriptionService $subscriptions): RedirectResponse
     {
         $purchaseRequest = PurchaseRequest::with('group')->findOrFail($requestId);
