@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
+import { paginationLabel } from '@/lib/arabic';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
@@ -173,7 +174,7 @@ const statusLabels = {
 
                 <div class="flex flex-col sm:flex-row gap-3">
                     <div class="relative flex-1">
-                        <input
+                        <input aria-label="ابحث بالعنوان، اسم المعلم، التصنيف"
                             v-model="search"
                             type="text"
                             class="input w-full ps-10"
@@ -287,7 +288,7 @@ const statusLabels = {
                             <a
                                 v-if="resource.file_url"
                                 :href="resource.file_url"
-                                target="_blank"
+                                target="_blank" rel="noopener noreferrer"
                                 class="btn-outline btn-sm flex items-center gap-1.5"
                             >
                                 <Icon name="attachment" class="w-4 h-4" />
@@ -367,9 +368,7 @@ const statusLabels = {
                     v-for="link in resources.links"
                     :key="link.label"
                     :href="link.url ?? '#'"
-                    :class="['btn-ghost btn-sm', link.active ? 'bg-primary-500/10 text-primary-600 font-bold' : '']"
-                    v-html="link.label"
-                />
+                    :class="['btn-ghost btn-sm', link.active ? 'bg-primary-500/10 text-primary-600 font-bold' : '']">{{ paginationLabel(link.label) }}</Link>
             </div>
         </div>
 
