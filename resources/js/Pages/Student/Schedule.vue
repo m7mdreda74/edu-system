@@ -21,15 +21,24 @@ const selectedGroupKey = ref('all');
 // Time view: 'all' (upcoming + past together) | 'upcoming' | 'past'
 const timeFilter = ref('all');
 
+function refreshSessions() {
+    if (document.hidden) return;
+    router.reload({
+        only: ['sessions', 'pastSessions'],
+        preserveState: true,
+        preserveScroll: true,
+    });
+}
+
+function onScheduleVisibilityChange() {
+    if (!document.hidden) refreshSessions();
+}
+
 onMounted(() => {
-    // Poll every 15 seconds to auto-unlock the entry button once teacher starts the class
-    pollTimer = window.setInterval(() => {
-        router.reload({
-            only: ['sessions', 'pastSessions'],
-            preserveState: true,
-            preserveScroll: true,
-        });
-    }, 15000);
+    // Poll every 60s (paused while the tab is hidden) to auto-unlock the
+    // entry button once the teacher starts the class.
+    pollTimer = window.setInterval(refreshSessions, 60_000);
+    document.addEventListener('visibilitychange', onScheduleVisibilityChange);
 });
 
 onBeforeUnmount(() => {
@@ -37,6 +46,7 @@ onBeforeUnmount(() => {
         window.clearInterval(pollTimer);
         pollTimer = null;
     }
+    document.removeEventListener('visibilitychange', onScheduleVisibilityChange);
 });
 
 const allCombinedSessions = computed(() => [...props.sessions, ...props.pastSessions]);
@@ -503,7 +513,7 @@ function formatDateShort(isoString, timezone) {
                                         type="button"
                                         disabled
                                         class="btn-sm bg-surface-100 dark:bg-surface-800 text-surface-400 dark:text-surface-500 cursor-not-allowed flex items-center gap-1.5 border border-surface-200 dark:border-surface-700"
-                                        title="يتفعل زر الدخول فور بدء المعلم للحصة"
+                                        title="يتفعل زر الدخول فور بدء المعلم للحصة" aria-label="يتفعل زر الدخول فور بدء المعلم للحصة"
                                     >
                                         <Icon name="clock" class="w-3.5 h-3.5 text-surface-400" />
                                         <span>بانتظار بدء المعلم</span>
