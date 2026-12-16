@@ -13,6 +13,10 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // C2: destructive/demo seeding must never run outside local/testing.
+        if (! app()->environment(['local', 'testing'])) {
+            return;
+        }
         $seeder = app(AlMajdFreshSeeder::class);
         $seeder->run();
     }
