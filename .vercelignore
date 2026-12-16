@@ -7,3 +7,13 @@
 /storage/framework/views/*.php
 .env
 .env.*
+# Not needed in the serverless function bundle (cold-start weight):
+/tests
+/docs
+/qa-playwright
+/.github
+/*.md
+/QA_*.txt
+# NOTE: /public/storage is deliberately NOT ignored yet -- committed
+# avatars/thumbnails are still served from it via vercel.json routes.
+# Ignore it only after uploads live in Blob/object storage (report C4).
