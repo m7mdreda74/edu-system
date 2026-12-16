@@ -11,7 +11,9 @@ use App\Domain\Learning\Models\LiveSessionApology;
 use App\Domain\Scheduling\Models\SessionBooking;
 use App\Domain\User\Models\User;
 use Illuminate\Support\Carbon;
+use App\Support\Notifications\AdminRecipients;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 
 class MissedLiveSessionService
 {
@@ -123,10 +125,9 @@ class MissedLiveSessionService
 
         $result->load(['teacher:id,name', 'session']);
 
-        // Notify Admins
-        foreach (User::role('admin')->get() as $admin) {
-            $admin->notify(new SessionApologySubmittedNotification($result));
-        }
+        // Notify admins (cached recipient list, batched sendNow — queued
+        // notifications never deliver without a worker on serverless).
+        Notification::sendNow(AdminRecipients::get(), new SessionApologySubmittedNotification($result));
 
         // Notify Students
         if ($result->session) {
@@ -141,13 +142,15 @@ class MissedLiveSessionService
 
     private function notifyStudents(LiveSession $session, SessionScheduleChangedNotification $notification): void
     {
+        if (! $session->teaching_group_id && ! $session->private_session_slot_id) {
+            return; // Unattached session — nobody to notify.
+        }
+
         $studentIds = SessionBooking::where('status', 'confirmed')
             ->when($session->teaching_group_id, fn ($query) => $query->where('teaching_group_id', $session->teaching_group_id))
             ->when($session->private_session_slot_id, fn ($query) => $query->where('private_session_slot_id', $session->private_session_slot_id))
             ->pluck('student_id');
 
-        foreach (User::whereIn('id', $studentIds)->get() as $student) {
-            $student->notify($notification);
-        }
+        Notification::sendNow(User::whereIn('id', $studentIds)->get(), $notification);
     }
 }
