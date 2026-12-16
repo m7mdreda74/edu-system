@@ -3,6 +3,7 @@
 .DS_Store
 .env
 .env.*
+!.env.example
 .env.backup
 .env.production
 /.env.vercel
@@ -31,6 +32,12 @@ Homestead.yaml
 Thumbs.db
 
 .vercel
-.env*
 
 WhatsApp Image*.pdf
+
+# Key material and user uploads (L4)
+*.pem
+*.key
+*.p12
+/public/storage/*
+!/public/storage/.htaccess
