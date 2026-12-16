@@ -24,27 +24,52 @@ router.on('prefetched', (event) => {
     }
 });
 
-// Preload and prefetch internal links on hover so page transitions feel instantaneous
+// NOTE: no global hover-prefetch. It fired full Inertia requests for every
+// link the mouse crossed (exports, receipts, admin records…) and served
+// 30s-stale data after mutations. Explicit `prefetch` on nav links remains.
+
+// Global Escape-to-close for the hand-rolled .modal-overlay dialogs, which
+// have no key handling of their own. Clicks the dialog's own close/cancel
+// affordance (close-labelled button, backdrop, or the overlay itself when
+// it carries a @click.self handler) so each page's existing close logic —
+// and only that logic — runs. Dialogs that already handle Escape
+// (ConfirmDialog, WelcomePopup, Modal) keep working: their handler runs
+// first and this becomes a no-op once the overlay is gone.
 if (typeof window !== 'undefined') {
-    document.addEventListener('mouseover', (e) => {
-        const link = e.target.closest('a');
-        if (!link || !link.href || link.target === '_blank') return;
-        if (link.origin === window.location.origin) {
-            const path = link.pathname;
-            if (
-                !path.startsWith('/api') &&
-                !path.startsWith('/storage') &&
-                !path.includes('/logout') &&
-                !link.hasAttribute('download')
-            ) {
-                router.prefetch(link.href, { method: 'get' }, { cacheFor: '30s' });
-            }
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+
+        const overlays = [...document.querySelectorAll('.modal-overlay')]
+            .filter((el) => el.offsetParent !== null || el.getClientRects().length > 0);
+        const overlay = overlays[overlays.length - 1];
+        if (!overlay) return;
+
+        const closeButton = overlay.querySelector(
+            'button[aria-label*="إغلاق"], button[title*="إغلاق"], [data-modal-close]',
+        );
+        if (closeButton) {
+            closeButton.click();
+            return;
         }
-    }, { passive: true });
+
+        const backdrop = overlay.querySelector(':scope > .absolute.inset-0');
+        if (backdrop) {
+            backdrop.click();
+            return;
+        }
+
+        overlay.click();
+    });
 }
 
 createInertiaApp({
-    title: (title) => `${title} — ${appName}`,
+    // Avoid "— بوابة المجد التعليمية" on pages with no title and the doubled
+    // suffix on pages whose title already contains the app name.
+    title: (title) => {
+        const clean = (title || '').trim();
+        if (!clean) return appName;
+        return clean.includes(appName) ? clean : `${clean} — ${appName}`;
+    },
 
     resolve: (name) =>
         resolvePageComponent(
