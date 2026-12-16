@@ -1,8 +1,10 @@
 <script setup>
 import { ref, computed, onUnmounted } from 'vue';
-import { Link } from '@inertiajs/vue3';
+import { countLabel } from '@/lib/arabic';
+import { Head, Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import SafeHtml from '@/Components/SafeHtml.vue';
 
 const props = defineProps({
     quiz:               { type: Object, required: true },
@@ -146,12 +148,30 @@ const isTimeRunningOut = computed(() =>
     timeLeft.value !== null && timeLeft.value <= 60
 );
 
+// Announced at thresholds only, not every second.
+const timerAnnouncement = computed(() => {
+    if (timeLeft.value === 300) return 'تبقى خمس دقائق على انتهاء الاختبار';
+    if (timeLeft.value === 60) return 'تبقى دقيقة واحدة على انتهاء الاختبار';
+    return '';
+});
+
 // ── Anti-Cheat ──────────────────────────────────────────────────
+// Rules unchanged (client scenario); only the warning delivery changes:
+// an in-page banner instead of a blocking alert() that queues modals on
+// hidden tabs and breaks screen-reader flow.
 const violationsCount = ref(0);
+const antiCheatWarning = ref('');
+let antiCheatWarningTimer = null;
+
+function showAntiCheatWarning(message) {
+    antiCheatWarning.value = message;
+    clearTimeout(antiCheatWarningTimer);
+    antiCheatWarningTimer = setTimeout(() => { antiCheatWarning.value = ''; }, 8000);
+}
 
 function blockEvent(e) {
     e.preventDefault();
-    alert('تنبيه: النسخ واللصق والنقر بزر الماوس الأيمن غير مسموح به أثناء الاختبار للحفاظ على النزاهة 🚫');
+    showAntiCheatWarning('تنبيه: النسخ واللصق والنقر بزر الماوس الأيمن غير مسموح به أثناء الاختبار للحفاظ على النزاهة 🚫');
 }
 
 async function handleVisibilityChange() {
@@ -166,10 +186,10 @@ async function handleVisibilityChange() {
             console.warn('Failed to log violation:', e);
         }
 
-        alert(`تحذير هام ⚠️: لقد غادرت صفحة الاختبار! تم تسجيل مخالفة (${violationsCount.value}/3). سيتم تسليم الاختبار تلقائياً إذا تكرر ذلك 3 مرات.`);
-        
+        showAntiCheatWarning(`تحذير هام ⚠️: لقد غادرت صفحة الاختبار! تم تسجيل مخالفة (${violationsCount.value}/3). سيتم تسليم الاختبار تلقائياً إذا تكرر ذلك 3 مرات.`);
+
         if (violationsCount.value >= 3) {
-            alert('تم إنهاء الاختبار وتسليمه تلقائياً لتجاوزك الحد المسموح به من المخالفات.');
+            showAntiCheatWarning('تم إنهاء الاختبار وتسليمه تلقائياً لتجاوزك الحد المسموح به من المخالفات.');
             submitQuiz();
         }
     }
@@ -281,6 +301,7 @@ async function submitQuiz() {
 
 onUnmounted(() => {
     clearInterval(timerInterval);
+    clearTimeout(antiCheatWarningTimer);
     restoreCheatingEvents();
 });
 </script>
@@ -362,6 +383,10 @@ onUnmounted(() => {
 
             <!-- ── Taking Phase ─────────────────────────────── -->
             <div v-if="phase === 'taking'">
+                <div v-if="antiCheatWarning" role="alert" class="alert-warn mb-4 flex items-start gap-2">
+                    <span class="flex-1">{{ antiCheatWarning }}</span>
+                    <button type="button" @click="antiCheatWarning = ''" aria-label="إغلاق التنبيه" class="shrink-0 font-black px-1">✕</button>
+                </div>
 
                 <!-- Top Header: Progress Counter & Timer & Flag & Quick Finish -->
                 <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -384,6 +409,8 @@ onUnmounted(() => {
                     <div class="flex items-center gap-3">
                         <!-- Timer -->
                         <div v-if="timeLeftFormatted"
+                             role="timer"
+                             :aria-label="`الوقت المتبقي ${timeLeftFormatted}`"
                              class="font-mono font-bold px-3 py-1.5 rounded-lg text-sm flex items-center gap-1.5"
                              :class="isTimeRunningOut
                                 ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-400 animate-pulse'
@@ -404,6 +431,8 @@ onUnmounted(() => {
                         </button>
                     </div>
                 </div>
+
+                <p class="sr-only" aria-live="polite">{{ timerAnnouncement }}</p>
 
                 <!-- Progress bar -->
                 <div class="progress-bar mb-4">
@@ -440,7 +469,7 @@ onUnmounted(() => {
                                         ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm'
                                         : 'bg-white dark:bg-surface-800 text-surface-700 dark:text-surface-300 border-surface-200 dark:border-surface-700 hover:border-primary-400')
                             ]"
-                            :title="`سؤال ${idx + 1} (${isAnswered(q.id) ? 'مجاب' : 'غير مجاب'}${isFlagged(q.id) ? ' - معلَم للمراجعة' : ''})`"
+                            :title="`سؤال ${idx + 1} (${isAnswered(q.id) ? 'مجاب' : 'غير مجاب'}${isFlagged(q.id) ? ' - معلَم للمراجعة' : ''})`" aria-label="`سؤال ${idx + 1} (${isAnswered(q.id) ? 'مجاب' : 'غير مجاب'}${isFlagged(q.id) ? ' - معلَم للمراجعة' : ''})`"
                         >
                             {{ idx + 1 }}
                             <span v-if="isFlagged(q.id) && isAnswered(q.id)" class="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-amber-400 ring-1 ring-white"></span>
@@ -463,8 +492,8 @@ onUnmounted(() => {
                     </div>
 
                     <!-- Teacher formatted Rich HTML question text -->
-                    <div class="prose prose-base dark:prose-invert max-w-none text-surface-900 dark:text-white leading-relaxed mb-6 font-semibold"
-                         v-html="currentQuestion?.text"></div>
+                    <SafeHtml class="prose prose-base dark:prose-invert max-w-none text-surface-900 dark:text-white leading-relaxed mb-6 font-semibold"
+                         :html="currentQuestion?.text || ''" />
 
                     <!-- Essay Answer Section -->
                     <div v-if="currentQuestion?.type === 'essay'" class="space-y-4">
@@ -628,13 +657,13 @@ onUnmounted(() => {
                     <div v-if="unansweredCount > 0" class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs mb-4 flex items-start gap-2">
                         <span class="text-base">⚠️</span>
                         <div>
-                            <strong>انتباه:</strong> لديك {{ unansweredCount }} سؤال لم تقم بالإجابة عليه بعد. الأسئلة المتروكة ستحتسب درجاتها صفراً.
+                            <strong>انتباه:</strong> لديك {{ countLabel(unansweredCount, 'سؤال') }} لم تقم بالإجابة عليه بعد. الأسئلة المتروكة ستحتسب درجاتها صفراً.
                         </div>
                     </div>
 
                     <div v-if="flaggedCount > 0" class="p-2.5 rounded-xl bg-surface-100 dark:bg-surface-800 text-xs text-surface-600 dark:text-surface-300 mb-4 flex items-center gap-2">
                         <span>🚩</span>
-                        <span>لديك {{ flaggedCount }} سؤال معلَم للمراجعة.</span>
+                        <span>لديك {{ countLabel(flaggedCount, 'سؤال') }} معلَم للمراجعة.</span>
                     </div>
 
                     <!-- Actions -->
