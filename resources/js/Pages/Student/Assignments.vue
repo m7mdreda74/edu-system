@@ -112,7 +112,7 @@ function formatDate(value) {
                         </div>
 
                         <div class="flex shrink-0 flex-wrap items-center gap-2">
-                            <a v-if="assignment.worksheet_file" :href="assignment.worksheet_file" class="btn-outline btn-sm" target="_blank" rel="noopener">
+                            <a v-if="assignment.worksheet_file" :href="assignment.worksheet_file" class="btn-outline btn-sm" target="_blank" rel="noopener noreferrer">
                                 ورقة الأسئلة
                             </a>
                             <Link
@@ -152,7 +152,7 @@ function formatDate(value) {
                         <p v-if="assignment.submission.teacher_feedback" class="mt-2 text-surface-700 dark:text-surface-200">
                             {{ assignment.submission.teacher_feedback }}
                         </p>
-                        <a v-if="assignment.submission.file" :href="assignment.submission.file" class="mt-2 inline-block font-bold text-primary-600 underline" target="_blank" rel="noopener">
+                        <a v-if="assignment.submission.file" :href="assignment.submission.file" class="mt-2 inline-block font-bold text-primary-600 underline" target="_blank" rel="noopener noreferrer">
                             عرض التسليم
                         </a>
                     </div>
