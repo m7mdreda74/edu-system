@@ -1,6 +1,7 @@
 <script setup>
 import { ref, watch, onMounted, computed } from 'vue';
 import axios from 'axios';
+import { sanitizeHtml, safeUrl } from '@/lib/sanitizeHtml';
 
 const props = defineProps({
     modelValue:  { type: String,  default: '' },
@@ -34,39 +35,45 @@ const savedRange = ref(null);
 
 // Keep internal and external models in sync
 watch(() => props.modelValue, (newVal) => {
-    if (editorRef.value && editorRef.value.innerHTML !== newVal) {
-        editorRef.value.innerHTML = newVal || '';
+    const clean = sanitizeHtml(newVal || '');
+    if (editorRef.value && editorRef.value.innerHTML !== clean) {
+        editorRef.value.innerHTML = clean;
     }
-    rawHtml.value = newVal || '';
+    rawHtml.value = clean;
 });
 
 onMounted(() => {
     if (editorRef.value) {
-        editorRef.value.innerHTML = props.modelValue || '';
+        editorRef.value.innerHTML = sanitizeHtml(props.modelValue || '');
     }
 });
 
 function onInput() {
     if (!editorRef.value) return;
     const html = editorRef.value.innerHTML;
-    // Don't emit if only empty break
-    const sanitized = html === '<br>' || html === '<div><br></div>' ? '' : html;
+    // Don't emit if only empty break; always emit allowlist-sanitized HTML
+    // so stored content can never carry script/handlers to other users.
+    const sanitized = html === '<br>' || html === '<div><br></div>' ? '' : sanitizeHtml(html);
     rawHtml.value = sanitized;
     emit('update:modelValue', sanitized);
 }
 
 function onSourceInput(e) {
     rawHtml.value = e.target.value;
+    const clean = sanitizeHtml(e.target.value);
     if (editorRef.value) {
-        editorRef.value.innerHTML = e.target.value;
+        editorRef.value.innerHTML = clean;
     }
-    emit('update:modelValue', e.target.value);
+    emit('update:modelValue', clean);
 }
 
 function toggleSourceMode() {
     isSourceMode.value = !isSourceMode.value;
     if (!isSourceMode.value && editorRef.value) {
-        editorRef.value.innerHTML = rawHtml.value;
+        const clean = sanitizeHtml(rawHtml.value);
+        editorRef.value.innerHTML = clean;
+        rawHtml.value = clean;
+        emit('update:modelValue', clean);
     }
 }
 
@@ -97,7 +104,12 @@ function setHighlightColor(color) {
 function insertLink() {
     const url = prompt('أدخل رابط الموقع (URL):', 'https://');
     if (url && url !== 'https://') {
-        exec('createLink', url);
+        const safe = safeUrl(url.trim());
+        if (!safe) {
+            alert('الرابط غير مسموح به. استخدم رابطًا يبدأ بـ https:// أو mailto: أو tel:');
+            return;
+        }
+        exec('createLink', safe);
     }
 }
 
@@ -270,11 +282,12 @@ function insertImageAtCursor({ src, alt = '', caption = '', width = '100%', alig
     }
 
     const widthStyle = width === 'auto' ? 'max-width: 100%;' : `max-width: ${width}; width: ${width};`;
+    const safeSrc = String(src).replace(/"/g, '&quot;');
     const safeAlt = (alt || 'صورة توضيحية').replace(/"/g, '&quot;');
     const safeCaption = caption.replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
     const html = `<figure class="quiz-figure my-3" style="text-align: ${align}; margin: 14px 0;">` +
-        `<img src="${src}" alt="${safeAlt}" style="${widthStyle} ${alignStyle}" class="quiz-image rounded-xl border border-surface-200 dark:border-surface-700 shadow-sm max-w-full inline-block" />` +
+        `<img loading="lazy" decoding="async" src="${safeSrc}" alt="${safeAlt}" style="${widthStyle} ${alignStyle}" class="quiz-image rounded-xl border border-surface-200 dark:border-surface-700 shadow-sm max-w-full inline-block" />` +
         (safeCaption ? `<figcaption class="text-xs text-surface-500 dark:text-surface-400 mt-1.5 font-normal italic text-center">${safeCaption}</figcaption>` : '') +
         `</figure><p><br></p>`;
 
@@ -282,7 +295,12 @@ function insertImageAtCursor({ src, alt = '', caption = '', width = '100%', alig
 }
 
 function commitInsertImage() {
-    const src = imageTab.value === 'upload' ? previewDataUrl.value : imageUrlInput.value.trim();
+    const rawSrc = imageTab.value === 'upload' ? previewDataUrl.value : imageUrlInput.value.trim();
+    const src = imageTab.value === 'upload' ? rawSrc : safeUrl(rawSrc);
+    if (rawSrc && !src) {
+        imageError.value = 'رابط الصورة غير مسموح به. استخدم رابطًا يبدأ بـ https://';
+        return;
+    }
     if (!src) {
         imageError.value = imageTab.value === 'upload'
             ? 'الرجاء اختيار صورة من جهازك أولاً.'
@@ -355,13 +373,13 @@ async function handleEditorDrop(e) {
 // Word & Character count
 const textLength = computed(() => {
     const tmp = document.createElement('div');
-    tmp.innerHTML = rawHtml.value;
+    tmp.innerHTML = sanitizeHtml(rawHtml.value);
     return tmp.textContent?.length || 0;
 });
 
 const wordCount = computed(() => {
     const tmp = document.createElement('div');
-    tmp.innerHTML = rawHtml.value;
+    tmp.innerHTML = sanitizeHtml(rawHtml.value);
     const txt = tmp.textContent?.trim() || '';
     return txt ? txt.split(/\s+/).length : 0;
 });
@@ -381,16 +399,16 @@ const wordCount = computed(() => {
 
             <!-- Formatting: Bold, Italic, Underline, Strikethrough -->
             <div class="flex items-center bg-white dark:bg-surface-800 rounded-lg p-0.5 border border-surface-200 dark:border-surface-700 shadow-2xs">
-                <button type="button" @click="exec('bold')" title="غامق (Ctrl+B)" class="toolbar-btn font-bold">
+                <button type="button" @click="exec('bold')" title="غامق (Ctrl+B)" aria-label="غامق (Ctrl+B)" class="toolbar-btn font-bold">
                     B
                 </button>
-                <button type="button" @click="exec('italic')" title="مائل (Ctrl+I)" class="toolbar-btn italic font-serif">
+                <button type="button" @click="exec('italic')" title="مائل (Ctrl+I)" aria-label="مائل (Ctrl+I)" class="toolbar-btn italic font-serif">
                     I
                 </button>
-                <button type="button" @click="exec('underline')" title="تسطير (Ctrl+U)" class="toolbar-btn underline">
+                <button type="button" @click="exec('underline')" title="تسطير (Ctrl+U)" aria-label="تسطير (Ctrl+U)" class="toolbar-btn underline">
                     U
                 </button>
-                <button type="button" @click="exec('strikeThrough')" title="يتوسطه خط" class="toolbar-btn line-through">
+                <button type="button" @click="exec('strikeThrough')" title="يتوسطه خط" aria-label="يتوسطه خط" class="toolbar-btn line-through">
                     S
                 </button>
             </div>
@@ -423,40 +441,40 @@ const wordCount = computed(() => {
 
             <!-- Colors Palette Dropdown -->
             <div class="flex items-center gap-1 bg-white dark:bg-surface-800 rounded-lg p-0.5 border border-surface-200 dark:border-surface-700 shadow-2xs">
-                <button type="button" @click="setTextColor('#1e293b')" class="w-4 h-4 rounded-full bg-slate-800 border border-slate-400" title="أسود / غامق"></button>
-                <button type="button" @click="setTextColor('#2563eb')" class="w-4 h-4 rounded-full bg-blue-600 border border-blue-400" title="أزرق"></button>
-                <button type="button" @click="setTextColor('#16a34a')" class="w-4 h-4 rounded-full bg-green-600 border border-green-400" title="أخضر"></button>
-                <button type="button" @click="setTextColor('#dc2626')" class="w-4 h-4 rounded-full bg-red-600 border border-red-400" title="أحمر"></button>
-                <button type="button" @click="setTextColor('#d97706')" class="w-4 h-4 rounded-full bg-amber-500 border border-amber-300" title="برتقالي / ذهبي"></button>
+                <button type="button" @click="setTextColor('#1e293b')" class="w-4 h-4 rounded-full bg-slate-800 border border-slate-400" title="أسود / غامق" aria-label="أسود / غامق"></button>
+                <button type="button" @click="setTextColor('#2563eb')" class="w-4 h-4 rounded-full bg-blue-600 border border-blue-400" title="أزرق" aria-label="أزرق"></button>
+                <button type="button" @click="setTextColor('#16a34a')" class="w-4 h-4 rounded-full bg-green-600 border border-green-400" title="أخضر" aria-label="أخضر"></button>
+                <button type="button" @click="setTextColor('#dc2626')" class="w-4 h-4 rounded-full bg-red-600 border border-red-400" title="أحمر" aria-label="أحمر"></button>
+                <button type="button" @click="setTextColor('#d97706')" class="w-4 h-4 rounded-full bg-amber-500 border border-amber-300" title="برتقالي / ذهبي" aria-label="برتقالي / ذهبي"></button>
                 <span class="w-px h-3.5 bg-surface-200 dark:bg-surface-700 mx-0.5"></span>
                 <!-- Highlight colors -->
-                <button type="button" @click="setHighlightColor('#fef08a')" class="w-4 h-4 rounded bg-yellow-200 border border-yellow-400 text-[10px] font-bold text-yellow-900" title="تظليل أصفر">A</button>
-                <button type="button" @click="setHighlightColor('#bbf7d0')" class="w-4 h-4 rounded bg-green-200 border border-green-400 text-[10px] font-bold text-green-900" title="تظليل أخضر">A</button>
-                <button type="button" @click="setHighlightColor('transparent')" class="w-4 h-4 rounded bg-white border border-surface-300 text-[9px] text-surface-500" title="إزالة التظليل">✕</button>
+                <button type="button" @click="setHighlightColor('#fef08a')" class="w-4 h-4 rounded bg-yellow-200 border border-yellow-400 text-[10px] font-bold text-yellow-900" title="تظليل أصفر" aria-label="تظليل أصفر">A</button>
+                <button type="button" @click="setHighlightColor('#bbf7d0')" class="w-4 h-4 rounded bg-green-200 border border-green-400 text-[10px] font-bold text-green-900" title="تظليل أخضر" aria-label="تظليل أخضر">A</button>
+                <button type="button" @click="setHighlightColor('transparent')" class="w-4 h-4 rounded bg-white border border-surface-300 text-[9px] text-surface-500" title="إزالة التظليل" aria-label="إزالة التظليل">✕</button>
             </div>
 
             <!-- Alignment -->
             <div class="flex items-center bg-white dark:bg-surface-800 rounded-lg p-0.5 border border-surface-200 dark:border-surface-700 shadow-2xs">
-                <button type="button" @click="exec('justifyRight')" title="محاذاة لليمين" class="toolbar-btn">
+                <button type="button" @click="exec('justifyRight')" title="محاذاة لليمين" aria-label="محاذاة لليمين" class="toolbar-btn">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 6H3M21 12H9M21 18H5"/></svg>
                 </button>
-                <button type="button" @click="exec('justifyCenter')" title="توسيط" class="toolbar-btn">
+                <button type="button" @click="exec('justifyCenter')" title="توسيط" aria-label="توسيط" class="toolbar-btn">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6H6M21 12H3M18 18H6"/></svg>
                 </button>
-                <button type="button" @click="exec('justifyLeft')" title="محاذاة لليسار" class="toolbar-btn">
+                <button type="button" @click="exec('justifyLeft')" title="محاذاة لليسار" aria-label="محاذاة لليسار" class="toolbar-btn">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 6H3M15 12H3M19 18H3"/></svg>
                 </button>
-                <button type="button" @click="exec('justifyFull')" title="ضبط متساوي" class="toolbar-btn">
+                <button type="button" @click="exec('justifyFull')" title="ضبط متساوي" aria-label="ضبط متساوي" class="toolbar-btn">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 6H3M21 12H3M21 18H3"/></svg>
                 </button>
             </div>
 
             <!-- Lists -->
             <div class="flex items-center bg-white dark:bg-surface-800 rounded-lg p-0.5 border border-surface-200 dark:border-surface-700 shadow-2xs">
-                <button type="button" @click="exec('insertUnorderedList')" title="قائمة نقطية" class="toolbar-btn">
+                <button type="button" @click="exec('insertUnorderedList')" title="قائمة نقطية" aria-label="قائمة نقطية" class="toolbar-btn">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
                 </button>
-                <button type="button" @click="exec('insertOrderedList')" title="قائمة مرقمة" class="toolbar-btn">
+                <button type="button" @click="exec('insertOrderedList')" title="قائمة مرقمة" aria-label="قائمة مرقمة" class="toolbar-btn">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 6h11M10 12h11M10 18h11M4 6h1v4M4 10h2M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></svg>
                 </button>
             </div>
@@ -467,7 +485,7 @@ const wordCount = computed(() => {
                 <button
                     type="button"
                     @click="openImageModal"
-                    title="إدراج صورة توضيحية أو مسألة مصورة (أو لصق من الحافظة Ctrl+V)"
+                    title="إدراج صورة توضيحية أو مسألة مصورة (أو لصق من الحافظة Ctrl+V)" aria-label="إدراج صورة توضيحية أو مسألة مصورة (أو لصق من الحافظة Ctrl+V)"
                     class="toolbar-btn text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1 px-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
                 >
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -478,33 +496,33 @@ const wordCount = computed(() => {
                     <span class="text-[10px]">صورة</span>
                 </button>
 
-                <button type="button" @click="insertTable" title="إدراج جدول" class="toolbar-btn text-primary-600 font-bold flex items-center gap-0.5 px-1.5">
+                <button type="button" @click="insertTable" title="إدراج جدول" aria-label="إدراج جدول" class="toolbar-btn text-primary-600 font-bold flex items-center gap-0.5 px-1.5">
                     <span>⊞</span>
                     <span class="text-[10px]">جدول</span>
                 </button>
-                <button type="button" @click="insertLink" title="إدراج رابط" class="toolbar-btn">
+                <button type="button" @click="insertLink" title="إدراج رابط" aria-label="إدراج رابط" class="toolbar-btn">
                     🔗
                 </button>
-                <button type="button" @click="exec('insertHorizontalRule')" title="خط فاصل" class="toolbar-btn font-bold">
+                <button type="button" @click="exec('insertHorizontalRule')" title="خط فاصل" aria-label="خط فاصل" class="toolbar-btn font-bold">
                     ―
                 </button>
-                <button type="button" @click="exec('removeFormat')" title="مسح التنسيق" class="toolbar-btn text-surface-400 hover:text-red-500">
+                <button type="button" @click="exec('removeFormat')" title="مسح التنسيق" aria-label="مسح التنسيق" class="toolbar-btn text-surface-400 hover:text-red-500">
                     🧹
                 </button>
             </div>
 
             <!-- Undo / Redo / Source code -->
             <div class="ms-auto flex items-center gap-1">
-                <button type="button" @click="exec('undo')" title="تراجع (Ctrl+Z)" class="toolbar-btn">
+                <button type="button" @click="exec('undo')" title="تراجع (Ctrl+Z)" aria-label="تراجع (Ctrl+Z)" class="toolbar-btn">
                     ↩
                 </button>
-                <button type="button" @click="exec('redo')" title="إعادة (Ctrl+Y)" class="toolbar-btn">
+                <button type="button" @click="exec('redo')" title="إعادة (Ctrl+Y)" aria-label="إعادة (Ctrl+Y)" class="toolbar-btn">
                     ↪
                 </button>
                 <button
                     type="button"
                     @click="toggleSourceMode"
-                    title="عرض كود HTML"
+                    title="عرض كود HTML" aria-label="عرض كود HTML"
                     class="toolbar-btn px-1.5 text-[10px] font-mono"
                     :class="isSourceMode ? 'bg-primary-600 text-white' : 'text-surface-500'"
                 >
@@ -636,7 +654,7 @@ const wordCount = computed(() => {
                                 </div>
                                 <div v-else-if="previewDataUrl" class="space-y-2">
                                     <div class="max-h-48 overflow-hidden rounded-lg bg-black/5 dark:bg-black/40 p-2 flex justify-center">
-                                        <img :src="previewDataUrl" class="max-h-40 max-w-full rounded object-contain" alt="معاينة" />
+                                        <img loading="lazy" decoding="async" :src="previewDataUrl" class="max-h-40 max-w-full rounded object-contain" alt="معاينة" />
                                     </div>
                                     <div class="text-[11px] text-surface-500 flex items-center justify-center gap-2">
                                         <span class="font-bold text-emerald-600">{{ selectedFile?.name || 'تم اختيار الصورة' }}</span>
@@ -677,7 +695,7 @@ const wordCount = computed(() => {
                             </div>
 
                             <div v-if="imageUrlInput" class="max-h-44 overflow-hidden rounded-lg bg-black/5 p-2 flex justify-center">
-                                <img
+                                <img loading="lazy" decoding="async"
                                     :src="imageUrlInput"
                                     class="max-h-36 max-w-full rounded object-contain"
                                     alt="معاينة الرابط"
