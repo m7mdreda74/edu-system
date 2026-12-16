@@ -70,10 +70,15 @@ class TeacherGradebookService
                     ->with('student:id,name,email')
                     ->latest('submitted_at'),
             ])
-            ->get()
-            ->each(function (Worksheet $worksheet) use ($rows): void {
-                foreach ($worksheet->submissions as $submission) {
-                    $rows->push($this->worksheetRow($worksheet, $submission));
+            // Chunked so export does not materialize every worksheet +
+            // submission model at once (rows themselves still accumulate
+            // for the summary/sort in the streamed export).
+            ->orderBy('id')
+            ->chunk(200, function ($worksheets) use ($rows): void {
+                foreach ($worksheets as $worksheet) {
+                    foreach ($worksheet->submissions as $submission) {
+                        $rows->push($this->worksheetRow($worksheet, $submission));
+                    }
                 }
             });
 
@@ -86,16 +91,18 @@ class TeacherGradebookService
                     ->with('user:id,name,email')
                     ->latest('submitted_at'),
             ])
-            ->get()
-            ->each(function (Quiz $quiz) use ($rows): void {
-                // A student can have several permitted attempts. The gradebook
-                // presents only the latest submitted attempt, preventing one
-                // assessment from being double-counted in totals.
-                $quiz->attempts
-                    ->groupBy('user_id')
-                    ->each(fn (Collection $attempts) => $rows->push(
-                        $this->quizRow($quiz, $attempts->sortByDesc('submitted_at')->first()),
-                    ));
+            ->orderBy('id')
+            ->chunk(200, function ($quizzes) use ($rows): void {
+                foreach ($quizzes as $quiz) {
+                    // A student can have several permitted attempts. The gradebook
+                    // presents only the latest submitted attempt, preventing one
+                    // assessment from being double-counted in totals.
+                    $quiz->attempts
+                        ->groupBy('user_id')
+                        ->each(fn (Collection $attempts) => $rows->push(
+                            $this->quizRow($quiz, $attempts->sortByDesc('submitted_at')->first()),
+                        ));
+                }
             });
 
         $rows = $rows
