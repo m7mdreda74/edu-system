@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Head, router, Link, useForm } from '@inertiajs/vue3';
+import { Head, router, Link, useForm, usePage } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
 import DataTablePagination from '@/Components/DataTablePagination.vue';
@@ -31,6 +31,7 @@ const {
     setPage: setPaymentsPage,
 } = useClientPagination(computed(() => props.selectedStudent?.payments ?? []));
 
+const page = usePage();
 const { confirm } = useConfirm();
 
 const linkForm = useForm({
@@ -42,6 +43,42 @@ function linkStudent() {
     linkForm.post(route('parent.link-student'), {
         preserveScroll: true,
         onSuccess: () => linkForm.reset('student_phone'),
+    });
+}
+
+// The pendingLinks prop carries no explicit direction field. Prefer one if
+// the backend adds it; otherwise fall back to the current invariant in
+// ParentStudentLinkService: a student-initiated (registration) request
+// awaiting parent consent has no expiry, while a parent-initiated request
+// awaiting student consent expires after 30 minutes.
+function awaitingParentConsent(link) {
+    if (typeof link.awaiting_parent_consent === 'boolean') {
+        return link.awaiting_parent_consent;
+    }
+    if (link.requested_by_user_id !== null && link.requested_by_user_id !== undefined) {
+        return Number(link.requested_by_user_id) !== Number(page.props.auth.user?.id);
+    }
+    return !link.expires_at;
+}
+
+const respondingLinkId = ref(null);
+
+async function respondToLinkRequest(link, action) {
+    const isApprove = action === 'approve';
+    const ok = await confirm({
+        title: isApprove ? 'الموافقة على طلب الربط' : 'رفض طلب الربط',
+        message: isApprove
+            ? `هل توافق على ربط حساب ${link.student?.name ?? 'الطالب'} بحسابك؟`
+            : `هل أنت متأكد من رفض طلب ربط حساب ${link.student?.name ?? 'الطالب'}؟`,
+        confirmLabel: isApprove ? 'موافقة' : 'رفض',
+        variant: isApprove ? 'info' : 'danger',
+    });
+    if (!ok) return;
+
+    respondingLinkId.value = link.id;
+    router.post(route(`parent.link-requests.${action}`, { linkId: link.id }), {}, {
+        preserveScroll: true,
+        onFinish: () => { respondingLinkId.value = null; },
     });
 }
 
@@ -338,13 +375,26 @@ function payForRequest(requestId) {
 
                     <div v-if="pendingLinks.length" class="card p-4 border-amber-300 dark:border-amber-900 bg-amber-500/5">
                         <h3 class="font-bold text-sm text-surface-900 dark:text-white">طلبات الربط المعلقة</h3>
-                        <div class="mt-3 space-y-2">
+                        <div class="mt-3 space-y-3">
                             <div v-for="link in pendingLinks" :key="link.id" class="text-xs text-surface-600 dark:text-surface-300">
-                                بانتظار موافقة {{ link.student?.name }}
+                                <template v-if="awaitingParentConsent(link)">
+                                    <p>{{ link.student?.name }} يطلب ربط حسابه بحسابك</p>
+                                    <div class="mt-2 flex gap-2">
+                                        <button type="button" class="btn-primary btn-sm" :disabled="respondingLinkId === link.id" @click="respondToLinkRequest(link, 'approve')">
+                                            {{ respondingLinkId === link.id ? 'جارٍ التنفيذ...' : 'موافقة' }}
+                                        </button>
+                                        <button type="button" class="btn-outline btn-sm text-red-500 border-red-500/30" :disabled="respondingLinkId === link.id" @click="respondToLinkRequest(link, 'reject')">
+                                            رفض
+                                        </button>
+                                    </div>
+                                </template>
+                                <template v-else>
+                                    بانتظار موافقة {{ link.student?.name }}
+                                </template>
                             </div>
                         </div>
                     </div>
-                    <h3 class="font-bold text-xs uppercase tracking-wider text-surface-400 mb-2">الأبناء المرتبطون</h3>
+                    <h3 class="font-bold text-xs text-surface-400 mb-2">الأبناء المرتبطون</h3>
                     
                     <button v-for="link in links" :key="link.id" type="button"
                             @click="selectStudent(link.student_user_id)"
@@ -734,7 +784,7 @@ function payForRequest(requestId) {
                                             <span v-if="assignment.submission?.score !== null && assignment.submission?.score !== undefined" class="font-black text-green-600">
                                                 {{ assignment.submission.score }} / {{ assignment.max_score ?? '—' }}
                                             </span>
-                                            <a v-if="assignment.worksheet_file" :href="assignment.worksheet_file" target="_blank" rel="noopener" class="btn-outline btn-sm">عرض الواجب</a>
+                                            <a v-if="assignment.worksheet_file" :href="assignment.worksheet_file" target="_blank" rel="noopener noreferrer" class="btn-outline btn-sm">عرض الواجب</a>
                                         </div>
                                     </div>
                                     <p v-if="assignment.submission?.teacher_feedback" class="text-sm text-surface-600 dark:text-surface-300 mt-3">ملاحظات المدرس: {{ assignment.submission.teacher_feedback }}</p>
@@ -836,7 +886,7 @@ function payForRequest(requestId) {
                                             <td class="px-6 py-4 text-end">
                                                 <a
                                                     :href="route('payments.invoice', pay.id)"
-                                                    target="_blank"
+                                                    target="_blank" rel="noopener noreferrer"
                                                     class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-primary-50 dark:bg-primary-950/40 text-primary-600 dark:text-primary-300 hover:bg-primary-100 transition-colors"
                                                 >
                                                     <Icon name="download" class="w-3.5 h-3.5" />
