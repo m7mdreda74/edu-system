@@ -34,8 +34,8 @@ class ReviewController extends Controller
             ->when(! empty($filters['search']), fn ($q) => $q
                 ->where(function ($searchQuery) use ($filters): void {
                     $searchQuery
-                        ->whereHas('teacher', fn ($t) => $t->where('name', 'like', '%' . $filters['search'] . '%'))
-                        ->orWhereHas('user', fn ($u) => $u->where('name', 'like', '%' . $filters['search'] . '%'));
+                        ->whereHas('teacher', fn ($t) => $t->where('name', 'like', '%' . addcslashes((string) $filters['search'], '%_\\') . '%'))
+                        ->orWhereHas('user', fn ($u) => $u->where('name', 'like', '%' . addcslashes((string) $filters['search'], '%_\\') . '%'));
                 }))
             ->latest()
             ->paginate(10)
