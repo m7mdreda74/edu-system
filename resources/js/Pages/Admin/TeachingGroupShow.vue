@@ -63,7 +63,7 @@ function deleteRecording(material) {
                 <aside class="card p-5 h-fit space-y-4">
                     <div class="flex items-center gap-3">
                         <div class="avatar-md">
-                            <img v-if="group.teacher?.avatar" :src="group.teacher.avatar" :alt="group.teacher.name" class="w-full h-full object-cover" />
+                            <img loading="lazy" decoding="async" v-if="group.teacher?.avatar" :src="group.teacher.avatar" :alt="group.teacher.name" class="w-full h-full object-cover" />
                             <span v-else class="text-primary-700 dark:text-primary-300 font-bold">{{ group.teacher?.name?.charAt(0) }}</span>
                         </div>
                         <div class="min-w-0">
@@ -125,7 +125,7 @@ function deleteRecording(material) {
                     <div v-if="subscriptions.length" class="divide-y divide-surface-100 dark:divide-surface-800">
                         <div v-for="sub in subscriptions" :key="sub.id" class="flex items-center gap-3 px-5 py-3">
                             <div class="avatar-sm">
-                                <img v-if="sub.student?.avatar" :src="sub.student.avatar" :alt="sub.student.name" class="w-full h-full object-cover" />
+                                <img loading="lazy" decoding="async" v-if="sub.student?.avatar" :src="sub.student.avatar" :alt="sub.student.name" class="w-full h-full object-cover" />
                                 <span v-else class="text-primary-700 dark:text-primary-300 font-bold text-xs">{{ sub.student?.name?.charAt(0) }}</span>
                             </div>
 
