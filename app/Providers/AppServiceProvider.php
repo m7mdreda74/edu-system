@@ -30,6 +30,7 @@ use Illuminate\Auth\Events\Logout;
 use Illuminate\Notifications\Events\NotificationSending;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 
@@ -68,6 +69,11 @@ class AppServiceProvider extends ServiceProvider
     {
         // Surface N+1 regressions in local/testing instead of production.
         Model::preventLazyLoading(! $this->app->isProduction());
+
+        if ($this->app->isProduction() && config('app.url')) {
+            URL::forceRootUrl((string) config('app.url'));
+            URL::forceScheme('https');
+        }
 
         Vite::prefetch(concurrency: 3);
         Gate::policy(GroupMaterial::class, MaterialPolicy::class);
