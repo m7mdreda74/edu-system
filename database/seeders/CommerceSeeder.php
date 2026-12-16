@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use Database\Seeders\Concerns\GuardsProductionSeeding;
+
 use App\Domain\Academic\Models\GradeLevel;
 use App\Domain\Payment\Models\Coupon;
 use App\Domain\Payment\Models\Invoice;
@@ -30,6 +32,8 @@ use RuntimeException;
  */
 class CommerceSeeder extends Seeder
 {
+    use GuardsProductionSeeding;
+
     private const DEFAULT_COMMISSION = 20;
 
     private const VODAFONE_RECEIPT_IMAGE = 'receipts/demo-vodafone-cash-receipt.png';
@@ -42,6 +46,7 @@ class CommerceSeeder extends Seeder
 
     public function run(): void
     {
+        $this->guardProductionSeeding();
         $this->adminId = User::role('admin')->value('id');
         $this->seedReceiptFiles();
         $this->seedCoupons();
