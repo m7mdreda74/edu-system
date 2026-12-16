@@ -42,8 +42,9 @@ class NewPasswordController extends Controller
         ]);
 
         if (User::where('email', $request->string('email')->toString())->first()?->hasRole('teacher')) {
+            // Same generic failure as an invalid token (L3); teachers reset via admin.
             throw ValidationException::withMessages([
-                'email' => ['إعادة تعيين كلمة مرور المدرس متاحة عن طريق الإدارة فقط.'],
+                'email' => ['رابط إعادة التعيين غير صالح أو منتهي الصلاحية.'],
             ]);
         }
 
@@ -58,6 +59,7 @@ class NewPasswordController extends Controller
                     'remember_token' => Str::random(60),
                 ])->save();
 
+                \App\Support\SessionRevoker::revokeAll($user);
                 event(new PasswordReset($user));
             }
         );
