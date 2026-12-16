@@ -108,7 +108,7 @@ class CheckoutController extends Controller
             ],
             'receipt_blob_url' => ['nullable', 'url:https', 'required_without:receipt'],
             'receipt_blob_pathname' => ['nullable', 'string', 'max:950', 'required_with:receipt_blob_url'],
-            'receipt_blob_sha256' => ['nullable', 'string', 'size:64', 'regex:/^[a-f0-9]{64}$/i', 'required_with:receipt_blob_url'],
+            'receipt_blob_sha256' => ['nullable', 'string', 'size:64', 'regex:/^[a-f0-9]{64}$/i'], // ignored: hash computed server-side (H5)
         ], [
             'sender_phone.regex' => 'أدخل رقم الهاتف الذي حوّلت منه بصيغة 01012345678.',
         ]);
@@ -125,14 +125,15 @@ class CheckoutController extends Controller
             'subscription_id' => ['required', 'integer', 'min:1', 'exists:subscriptions,id'],
         ]);
 
+        // L3: authorize the subscription before revealing coupon validity.
+        $subscription = $this->authorizeSubscription((int) $validated['subscription_id']);
+
         /** @var Coupon|null $coupon */
         $coupon = Coupon::where('code', strtoupper(trim($validated['coupon_code'])))->first();
 
-        if (! $coupon || ! $coupon->isUsable()) {
+        if (! $coupon || ! $this->couponAvailable($coupon)) {
             return response()->json(['error' => 'كود الخصم غير صحيح أو منتهي الصلاحية.'], 422);
         }
-
-        $subscription = $this->authorizeSubscription((int) $validated['subscription_id']);
 
         return response()->json([
             'discount_percent' => $coupon->discount_percent,
@@ -186,9 +187,10 @@ class CheckoutController extends Controller
         $receiptBlobUrl = $validated['receipt_blob_url'] ?? null;
         $receiptBlobPathname = $validated['receipt_blob_pathname'] ?? null;
         $receiptMime = $receiptFile?->getMimeType();
+        // H5: blob hash is computed from fetched bytes below, never client-sent.
         $receiptHash = $receiptFile?->getRealPath()
             ? hash_file('sha256', $receiptFile->getRealPath())
-            : ($validated['receipt_blob_sha256'] ?? false);
+            : false;
 
         if ($receiptFile && (! is_string($receiptMime)
             || ! in_array($receiptMime, ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'], true))) {
@@ -197,7 +199,7 @@ class CheckoutController extends Controller
 
         if (! $receiptFile) {
             try {
-                $receiptBlobUrl = $blobUploads->validateCompletedReceipt(
+                $receiptHash = $blobUploads->verifyCompletedReceipt(
                     (string) $receiptBlobUrl,
                     (string) $receiptBlobPathname,
                     (int) $subscription->student_id,
@@ -299,7 +301,10 @@ class CheckoutController extends Controller
                         ->lockForUpdate()
                         ->first();
 
-                    if (! $coupon || ! $coupon->isUsable()) {
+                    // H4: pending receipts reserve the coupon under this row
+                    // lock, so the limit cannot be bypassed in bulk while
+                    // approvals are outstanding.
+                    if (! $coupon || ! $this->couponAvailable($coupon)) {
                         throw new LogicException('كود الخصم غير صحيح أو منتهي الصلاحية.');
                     }
 
@@ -324,7 +329,11 @@ class CheckoutController extends Controller
                         'commission_percent' => $commissionPercent,
                         'currency' => $lockedSubscription->currency ?? 'QAR',
                         'gateway' => Payment::GATEWAY_VODAFONE_CASH,
-                        'gateway_ref' => 'Vodafone Cash: '.$recipientPhone,
+                        // Manual payments have no gateway reference. Storing
+                        // the (shared) recipient number here collided with
+                        // the unique (gateway, gateway_ref) index after the
+                        // first manual payment; NULLs are exempt.
+                        'gateway_ref' => null,
                         'sender_phone' => $validated['sender_phone'],
                         'status' => Payment::STATUS_PENDING_VERIFICATION,
                         'receipt_path' => $storedReceiptPath,
@@ -379,6 +388,22 @@ class CheckoutController extends Controller
 
             throw $e;
         }
+    }
+
+    /** Usable and not fully reserved by pending-verification payments. */
+    private function couponAvailable(Coupon $coupon): bool
+    {
+        if (! $coupon->isUsable()) {
+            return false;
+        }
+        if ($coupon->usage_limit === null) {
+            return true;
+        }
+        $reserved = Payment::query()
+            ->where('coupon_id', $coupon->id)
+            ->where('status', Payment::STATUS_PENDING_VERIFICATION)
+            ->count();
+        return $coupon->used_count + $reserved < $coupon->usage_limit;
     }
 
     private function deleteLocalReceipt(string $path): void
