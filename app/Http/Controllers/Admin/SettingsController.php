@@ -49,7 +49,7 @@ class SettingsController extends Controller
             'settings' => ['required', 'array', 'max:100'],
             'settings.*.id' => ['nullable', 'integer', 'min:1'],
             'settings.*.key' => ['required', 'string', 'regex:/^[a-z][a-z0-9_]{1,63}$/', 'distinct'],
-            'settings.*.value' => ['nullable', 'string', 'max:100000'],
+            'settings.*.value' => ['nullable', 'string', 'max:50000'],
             'settings.*.type' => ['required', 'string', 'in:string,integer,boolean'],
         ]);
 
@@ -84,8 +84,11 @@ class SettingsController extends Controller
                 : $this->validateLegacySetting($setting, $existing);
 
             if ($error !== null) {
+                // QA-M8: also surface a top-level message so the UI cannot
+                // silently swallow a rejected save.
                 throw ValidationException::withMessages([
                     "settings.{$index}.value" => $error,
+                    'settings' => $error,
                 ]);
             }
         }
@@ -174,7 +177,7 @@ class SettingsController extends Controller
     {
         $validated = $request->validate([
             'settings' => ['required', 'array', 'max:100'],
-            'settings.*' => ['nullable', 'string', 'max:100000'],
+            'settings.*' => ['nullable', 'string', 'max:50000'],
         ]);
 
         $incoming = collect($validated['settings']);
@@ -194,6 +197,7 @@ class SettingsController extends Controller
             if ($error !== null) {
                 throw ValidationException::withMessages([
                     "settings.{$key}" => $error,
+                    'settings' => $error,
                 ]);
             }
         }
