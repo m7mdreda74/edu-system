@@ -95,7 +95,7 @@ function formatDate(value) {
                     <div class="flex flex-wrap items-start justify-between gap-3">
                         <div class="flex items-center gap-3">
                             <div class="avatar-md bg-primary-500/10">
-                                <img v-if="apology.teacher?.avatar" :src="apology.teacher.avatar" :alt="apology.teacher.name" class="h-full w-full object-cover" />
+                                <img loading="lazy" decoding="async" v-if="apology.teacher?.avatar" :src="apology.teacher.avatar" :alt="apology.teacher.name" class="h-full w-full object-cover" />
                                 <span v-else class="font-black text-primary-600">{{ apology.teacher?.name?.charAt(0) }}</span>
                             </div>
                             <div>
