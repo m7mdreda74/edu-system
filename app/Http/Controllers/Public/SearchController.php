@@ -29,7 +29,7 @@ class SearchController extends Controller
             return response()->json([]);
         }
 
-        $like = '%' . $query . '%';
+        $like = '%' . addcslashes($query, '%_\\') . '%';
 
         $teachers = User::role('teacher')
             ->where('is_active', true)
