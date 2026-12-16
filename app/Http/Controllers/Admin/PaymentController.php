@@ -57,7 +57,8 @@ class PaymentController extends Controller
     {
         $request->validate(['note' => ['nullable', 'string', 'max:1000']]);
 
-        $approved = DB::transaction(function () use ($payment, $paymentService, $request): bool {
+        try {
+            $approved = DB::transaction(function () use ($payment, $paymentService, $request): bool {
             $lockedPayment = Payment::query()->lockForUpdate()->findOrFail($payment->id);
 
             if (! $lockedPayment->requiresReceiptReview() || $lockedPayment->status !== Payment::STATUS_PENDING_VERIFICATION) {
@@ -72,8 +73,11 @@ class PaymentController extends Controller
 
             $paymentService->completeSuccessfulPayment($lockedPayment);
 
-            return true;
-        });
+                return true;
+            });
+        } catch (\LogicException $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         if (! $approved) {
             return back()->with('error', 'هذه العملية غير معلقة للتحقق.');
