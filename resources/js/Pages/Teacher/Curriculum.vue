@@ -1336,7 +1336,7 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                                         @keyup.enter="saveLessonTitle(lesson)"
                                         @blur="saveLessonTitle(lesson)"
                                     />
-                                    <button v-if="!lesson.is_live_recording" type="button" class="btn-ghost btn-sm text-red-400 hover:bg-red-500/10 shrink-0" title="حذف الدرس" @click="removeLesson(lesson)">
+                                    <button v-if="!lesson.is_live_recording" type="button" class="btn-ghost btn-sm text-red-400 hover:bg-red-500/10 shrink-0" title="حذف الدرس" aria-label="حذف الدرس" @click="removeLesson(lesson)">
                                         <Icon name="trash" class="w-4 h-4" />
                                     </button>
                                 </div>
