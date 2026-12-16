@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Teacher;
 
-use App\Application\Learning\Services\MissedLiveSessionService;
 use App\Application\Scheduling\Services\AutoScheduleLiveSessions;
 use App\Domain\Academic\Models\AcademicTerm;
 use App\Domain\Academic\Models\CurriculumUnit;
@@ -28,7 +27,7 @@ class TeachingScheduleController extends Controller
 {
     public function index(): Response
     {
-        app(MissedLiveSessionService::class)->cancelOverdueSessions((int) Auth::id());
+        // Pure read: overdue cancellation runs on the missed-live-sessions cron.
 
         $assignments = TeachingAssignment::with([
             'subject:id,name,name_en',
@@ -573,6 +572,12 @@ class TeachingScheduleController extends Controller
             if ($candidate) {
                 break;
             }
+        }
+
+        // QA-M5: never schedule beyond the group's academic term.
+        $termEnd = $group->term?->ends_on;
+        if ($candidate && $termEnd && $candidate->toDateString() > $termEnd->toDateString()) {
+            return null;
         }
 
         return $candidate?->utc();
