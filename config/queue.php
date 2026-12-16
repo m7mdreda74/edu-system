@@ -13,6 +13,9 @@ return [
     |
     */
 
+    // Production on Vercel pins QUEUE_CONNECTION=sync in vercel.json because
+    // no worker process runs there (queued notifications would never deliver).
+    // Use database/redis here only together with a deployed external worker.
     'default' => env('QUEUE_CONNECTION', 'database'),
 
     // This is an operational attestation, not a worker implementation. It
