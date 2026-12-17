@@ -50,7 +50,7 @@ const activeView = ref('overview');
 
 // ─── External Subpage Links (ALL carry from_group so Back returns here!) ────
 const externalTabs = computed(() => [
-    { label: 'الطلاب', href: route('teacher.groups.roster-page', { groupId: props.group.id, from_group: props.group.id }) },
+    { label: 'الطلاب', href: route('teacher.groups.roster.page', { groupId: props.group.id, from_group: props.group.id }) },
     { label: 'سجل الدرجات', href: route('teacher.gradebook', { assignment: props.group.assignment_id, from_group: props.group.id }) },
     { label: 'الحصص المباشرة', href: route('teacher.live-sessions', { from_group: props.group.id }) },
     { label: 'التحليلات', href: route('teacher.analytics', { assignment: props.group.assignment_id, group: props.group.id, from_group: props.group.id }) },
