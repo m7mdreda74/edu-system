@@ -1,0 +1,71 @@
+# External scheduler for edu-system cron endpoints.
+# Vercel Hobby only allows daily crons, so the crons block was removed
+# from vercel.json on 2026-12-16. This workflow calls the same
+# secret-guarded endpoints on the original schedules (all times UTC).
+# Requires repo secret CRON_SECRET = same value as Vercel Production env.
+# Scheduled workflows only run from the default branch (main).
+
+name: edu-system cron
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # live-session-reminders
+    - cron: "15 0 * * *"     # auto-schedule-sessions
+    - cron: "0 0 * * *"      # subscription-renewal-reminders + missed-live-sessions
+    - cron: "0 3 * * *"      # video-reconciliation
+    - cron: "30 3 * * *"     # prune
+    - cron: "30 6 * * *"     # academic-alerts
+  workflow_dispatch:
+    inputs:
+      endpoint:
+        description: "Endpoint path to call manually"
+        required: true
+        default: "/api/cron/live-session-reminders"
+        type: choice
+        options:
+          - /api/cron/live-session-reminders
+          - /api/cron/academic-alerts
+          - /api/cron/subscription-renewal-reminders
+          - /api/cron/missed-live-sessions
+          - /api/cron/video-reconciliation
+          - /api/cron/auto-schedule-sessions
+          - /api/cron/prune
+
+permissions: {}
+
+jobs:
+  call:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      BASE: https://altafawwuq-one.vercel.app
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      SCHEDULE: ${{ github.event.schedule }}
+      MANUAL: ${{ inputs.endpoint }}
+    steps:
+      - name: Call due endpoint(s)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${CRON_SECRET:-}" ]; then
+            echo "::error::CRON_SECRET repo secret is not set"
+            exit 1
+          fi
+          case "${SCHEDULE:-}" in
+            "*/15 * * * *") paths="/api/cron/live-session-reminders" ;;
+            "15 0 * * *")   paths="/api/cron/auto-schedule-sessions" ;;
+            "0 0 * * *")    paths="/api/cron/subscription-renewal-reminders /api/cron/missed-live-sessions" ;;
+            "0 3 * * *")    paths="/api/cron/video-reconciliation" ;;
+            "30 3 * * *")   paths="/api/cron/prune" ;;
+            "30 6 * * *")   paths="/api/cron/academic-alerts" ;;
+            "")             paths="${MANUAL}" ;;
+            *) echo "::error::Unknown schedule: ${SCHEDULE}"; exit 1 ;;
+          esac
+          for p in ${paths}; do
+            echo "GET ${BASE}${p}"
+            curl --fail-with-body --silent --show-error \
+              --retry 2 --retry-delay 10 --max-time 55 \
+              -H "Authorization: Bearer ${CRON_SECRET}" \
+              "${BASE}${p}"
+            echo
+          done
