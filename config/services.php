@@ -123,6 +123,9 @@ return [
         // the Jitsi server uses JWT/token authentication.
         'app_id' => env('JITSI_APP_ID'),
         'app_secret' => env('JITSI_APP_SECRET'),
+        // JaaS (8x8) RS256: private key PEM + key id from the JaaS console.
+        'private_key' => env('JITSI_PRIVATE_KEY'),
+        'kid' => env('JITSI_KID'),
         // Fail closed in production: JWT auth is required unless an operator
         // explicitly sets JITSI_REQUIRE_AUTH=false (local anonymous testing
         // only). Configure JITSI_APP_ID/JITSI_APP_SECRET with the private host.
