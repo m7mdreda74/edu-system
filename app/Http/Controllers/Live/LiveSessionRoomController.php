@@ -37,6 +37,9 @@ class LiveSessionRoomController extends Controller
         $user = Auth::user();
         $isTeacher = $this->authorizeRoom($session, $user);
         $roomName = $this->roomName($session);
+        if (strtolower(trim((string) config('services.jitsi.domain'))) === '8x8.vc') {
+            $roomName = trim((string) config('services.jitsi.app_id')).'/'.$roomName;
+        }
         $domain = $this->jitsiDomain();
         $host = strtolower(rtrim(explode(':', $domain, 2)[0], '.'));
         $whiteboard = $this->whiteboardConfig($domain);
@@ -75,6 +78,11 @@ class LiveSessionRoomController extends Controller
             ],
             'jitsi' => [
                 'domain' => $domain,
+                // JaaS rooms live under the tenant: 8x8.vc/<appId>/<room>,
+                // and its external_api.js is served from the tenant path.
+                'script_url' => $host === '8x8.vc'
+                    ? 'https://8x8.vc/'.trim((string) config('services.jitsi.app_id')).'/external_api.js'
+                    : null,
                 'jwt' => $this->jitsiTokens->issue($user, $isTeacher, $roomName, $domain),
                 'whiteboard' => $whiteboard,
                 'recording' => [
