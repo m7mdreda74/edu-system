@@ -70,6 +70,11 @@ class AppServiceProvider extends ServiceProvider
         // Surface N+1 regressions in local/testing instead of production.
         Model::preventLazyLoading(! $this->app->isProduction());
 
+        // config:cache runs at Vercel build time (/vercel/build) while the
+        // function runs from /var/task/user, so baked absolute view paths
+        // point nowhere at runtime ("View [app] not found"). Re-resolve.
+        config(['view.paths' => [resource_path('views')]]);
+
         if ($this->app->isProduction() && config('app.url')) {
             URL::forceRootUrl((string) config('app.url'));
             URL::forceScheme('https');
