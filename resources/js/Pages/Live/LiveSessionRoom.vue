@@ -137,7 +137,7 @@ function returnToSchedule() {
 }
 
 function externalApiUrl() {
-    return `https://${props.jitsi.domain}/external_api.js`;
+    return props.jitsi.script_url || `https://${props.jitsi.domain}/external_api.js`;
 }
 
 function loadExternalApi() {
