@@ -8,7 +8,7 @@ $_SERVER['SCRIPT_NAME'] = '/index.php';
 // Vercel's filesystem is read-only except /tmp; Blade compiles views into
 // VIEW_COMPILED_PATH (/tmp/views), which does not exist on a cold start and
 // tempnam() then falls back with a warning Laravel turns into a 500.
-$compiledViews = getenv('VIEW_COMPILED_PATH') ?: '/tmp/views';
+$compiledViews = '/tmp/views';
 if (!is_dir($compiledViews)) {
     @mkdir($compiledViews, 0777, true);
 }
