@@ -15,8 +15,14 @@ final class JitsiMeetingTokenService
 {
     public function isConfigured(): bool
     {
-        return trim((string) config('services.jitsi.app_id')) !== ''
-            && trim((string) config('services.jitsi.app_secret')) !== '';
+        if (trim((string) config('services.jitsi.app_id')) === '') {
+            return false;
+        }
+
+        // JaaS RS256 (private key + kid) or self-hosted HS256 (app secret).
+        return (trim((string) config('services.jitsi.private_key')) !== ''
+                && trim((string) config('services.jitsi.kid')) !== '')
+            || trim((string) config('services.jitsi.app_secret')) !== '';
     }
 
     public function issue(User $user, bool $isTeacher, string $roomName, string $domain): ?string
@@ -47,6 +53,29 @@ final class JitsiMeetingTokenService
                 ],
             ],
         ];
+
+        $privateKey = trim((string) config('services.jitsi.private_key'));
+        $kid = trim((string) config('services.jitsi.kid'));
+
+        if ($privateKey !== '' && $kid !== '') {
+            // JaaS (8x8.vc) expects RS256 with kid, aud=jitsi, iss=chat,
+            // sub=<tenant/app id>, room="*" (room is in the URL path).
+            $payload['aud'] = 'jitsi';
+            $payload['iss'] = 'chat';
+            $payload['sub'] = $appId;
+            $payload['room'] = '*';
+            $header = $this->encode(['alg' => 'RS256', 'typ' => 'JWT', 'kid' => $kid]);
+            $body = $this->encode($payload);
+            $pem = str_contains($privateKey, 'BEGIN')
+                ? str_replace('\\n', "\n", $privateKey)
+                : "-----BEGIN PRIVATE KEY-----\n".chunk_split($privateKey, 64, "\n")."-----END PRIVATE KEY-----";
+            $key = openssl_pkey_get_private($pem);
+            if ($key === false || ! openssl_sign("{$header}.{$body}", $raw, $key, OPENSSL_ALGO_SHA256)) {
+                return null;
+            }
+
+            return "{$header}.{$body}.".$this->encode($raw);
+        }
 
         $header = $this->encode(['alg' => 'HS256', 'typ' => 'JWT']);
         $body = $this->encode($payload);
