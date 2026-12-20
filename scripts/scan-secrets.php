@@ -19,7 +19,7 @@ $patterns = [
     '/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----\s*\n[A-Za-z0-9+\/]{20,}/',
     '/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/',
     '/\b(?:sk_live|rk_live|whsec|xox[baprs])_[A-Za-z0-9_-]{12,}\b/',
-    '/^(?:APP_KEY|DB_PASSWORD|BLOB_READ_WRITE_TOKEN|CRON_SECRET|TURNSTILE_SECRET_KEY|STRIPE_SECRET|TAP_SECRET_KEY|FATORA_API_KEY|JITSI_APP_SECRET|MAIL_PASSWORD)=[ \t]*(?!\r?$|null(?:\r?$)|your[-_]|change[-_]|base64:\$|<redacted)/mi',
+    '/^(?:APP_KEY|DB_PASSWORD|BLOB_READ_WRITE_TOKEN|CRON_SECRET|TURNSTILE_SECRET_KEY|STRIPE_SECRET|TAP_SECRET_KEY|FATORA_API_KEY|JITSI_APP_SECRET|MAIL_PASSWORD)=[ \t]*(?!\r?$|null(?:\r?$)|your[-_]|change[-_]|base64:\$|<[A-Za-z0-9_]+>)/mi',
 ];
 
 $isSensitiveArchiveEntry = static function (string $entry): bool {
