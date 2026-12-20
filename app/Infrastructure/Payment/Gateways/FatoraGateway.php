@@ -20,7 +20,7 @@ class FatoraGateway implements PaymentGatewayInterface
 
     public function __construct()
     {
-        $this->apiKey  = config('services.fatora.api_key', '');
+        $this->apiKey  = (string) config('services.fatora.api_key', '');
         $this->baseUrl = 'https://api.fatora.io/v1';
     }
 
