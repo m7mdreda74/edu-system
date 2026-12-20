@@ -33,7 +33,7 @@ it('pins fail-safe production values in vercel.json', function (): void {
         ->and($vercel['env']['QUEUE_CONNECTION'])->toBe('sync')
         ->and($vercel['env']['LOG_CHANNEL'])->toBe('stderr');
 
-    $reminderCron = collect($vercel['crons'])
-        ->firstWhere('path', '/api/cron/live-session-reminders');
-    expect($reminderCron['schedule'])->toBe('*/15 * * * *');
+    // Vercel Hobby cannot run */15 crons; scheduling lives in GitHub Actions.
+    $cronWorkflow = (string) file_get_contents(base_path('.github/workflows/cron.yml'));
+    expect($cronWorkflow)->toContain('live-session-reminders')->toContain('*/15 * * * *');
 });
