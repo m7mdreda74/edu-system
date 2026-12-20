@@ -60,6 +60,9 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUp();
 
+        // CI runs tests before the frontend build, so no Vite manifest exists.
+        $this->withoutVite();
+
         // Feature tests create users with application roles directly. Keep the
         // role catalog present after RefreshDatabase resets the test schema.
         if (Schema::hasTable('roles')) {
