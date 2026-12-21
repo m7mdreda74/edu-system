@@ -61,6 +61,7 @@ class SetupDatabaseController extends Controller
             // Seeders guard against production; this endpoint is the approved
             // one-time runbook for the empty replacement database.
             app()->instance('env', 'local');
+            config(['filesystems.disks.local.root' => '/tmp/storage/app/private', 'filesystems.disks.public.root' => '/tmp/storage/app/public']);
 
             $code = Artisan::call('db:seed', ['--class' => $seeders[$step], '--force' => true]);
 
