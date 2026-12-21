@@ -102,7 +102,7 @@ return [
             'search_path' => 'public',
             // Neon pooler: libpq here has no SNI, endpoint id must ride in DSN options.
             'sslmode' => str_contains((string) env('PGHOST', env('DB_HOST', '')), 'neon.tech')
-                ? 'require;options=endpoint=' . str_replace('-pooler', '', explode('.', (string) env('DB_HOST'))[0])
+                ? 'require;options=endpoint=' . str_replace('-pooler', '', explode('.', (string) env('PGHOST', env('DB_HOST', '')))[0])
                 : env('DB_SSLMODE', 'prefer'),
         ],
 
