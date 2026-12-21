@@ -91,17 +91,17 @@ return [
         'pgsql' => [
             'driver' => 'pgsql',
             'url' => env('DB_URL'),
-            'host' => env('DB_HOST', '127.0.0.1'),
-            'port' => env('DB_PORT', '5432'),
-            'database' => env('DB_DATABASE', 'laravel'),
-            'username' => env('DB_USERNAME', 'root'),
-            'password' => env('DB_PASSWORD', ''),
+            'host' => env('PGHOST', env('DB_HOST', '127.0.0.1')),
+            'port' => env('PGPORT', env('DB_PORT', '5432')),
+            'database' => env('PGDATABASE', env('DB_DATABASE', 'laravel')),
+            'username' => env('PGUSER', env('DB_USERNAME', 'root')),
+            'password' => env('PGPASSWORD', env('DB_PASSWORD', '')),
             'charset' => env('DB_CHARSET', 'utf8'),
             'prefix' => '',
             'prefix_indexes' => true,
             'search_path' => 'public',
             // Neon pooler: libpq here has no SNI, endpoint id must ride in DSN options.
-            'sslmode' => str_contains((string) env('DB_HOST', ''), 'neon.tech')
+            'sslmode' => str_contains((string) env('PGHOST', env('DB_HOST', '')), 'neon.tech')
                 ? 'require;options=endpoint=' . str_replace('-pooler', '', explode('.', (string) env('DB_HOST'))[0])
                 : env('DB_SSLMODE', 'prefer'),
         ],
