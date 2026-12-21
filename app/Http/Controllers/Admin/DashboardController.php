@@ -58,13 +58,13 @@ class DashboardController extends Controller
                 <<<'SQL'
                 SELECT
                     (SELECT COUNT(*) FROM users u
-                        WHERE u.is_active = 1 AND EXISTS (
+                        WHERE u.is_active = true AND EXISTS (
                             SELECT 1 FROM model_has_roles mhr
                             INNER JOIN roles r ON r.id = mhr.role_id
                             WHERE mhr.model_id = u.id AND mhr.model_type = ? AND r.name = 'student'
                         )) AS students,
                     (SELECT COUNT(*) FROM users u
-                        WHERE u.is_active = 1 AND EXISTS (
+                        WHERE u.is_active = true AND EXISTS (
                             SELECT 1 FROM model_has_roles mhr
                             INNER JOIN roles r ON r.id = mhr.role_id
                             WHERE mhr.model_id = u.id AND mhr.model_type = ? AND r.name = 'teacher'
@@ -75,7 +75,7 @@ class DashboardController extends Controller
                             INNER JOIN roles r ON r.id = mhr.role_id
                             WHERE mhr.model_id = u.id AND mhr.model_type = ? AND r.name = 'parent'
                         )) AS parents,
-                    (SELECT COUNT(*) FROM teaching_groups WHERE is_active = 1) AS groups_count,
+                    (SELECT COUNT(*) FROM teaching_groups WHERE is_active = true) AS groups_count,
                     (SELECT COUNT(*) FROM live_sessions WHERE status = 'live') AS live_now,
                     (SELECT COUNT(*) FROM live_sessions WHERE scheduled_at >= ? AND scheduled_at < ?) AS sessions_today,
                     (SELECT COALESCE(SUM(amount), 0) FROM payments WHERE status = 'paid') AS revenue_total,
@@ -89,16 +89,16 @@ class DashboardController extends Controller
                     (SELECT COALESCE(SUM(monthly_price), 0) FROM subscriptions
                         WHERE status = 'active' AND period_end >= ?) AS mrr,
                     (SELECT COUNT(*) FROM payments WHERE status = 'pending_verification') AS payment_receipts,
-                    (SELECT COUNT(*) FROM reviews WHERE is_approved = 0) AS pending_reviews,
+                    (SELECT COUNT(*) FROM reviews WHERE is_approved = false) AS pending_reviews,
                     (SELECT COUNT(*) FROM teacher_payouts WHERE status = 'pending') AS pending_payouts,
                     (SELECT COUNT(*) FROM purchase_requests WHERE status = 'pending') AS purchase_requests,
                     (SELECT COUNT(*) FROM teaching_groups tg
-                        WHERE tg.is_active = 1 AND NOT EXISTS (
+                        WHERE tg.is_active = true AND NOT EXISTS (
                             SELECT 1 FROM session_bookings sb
                             WHERE sb.teaching_group_id = tg.id AND sb.status = 'confirmed'
                         )) AS empty_groups,
                     (SELECT COUNT(*) FROM users u
-                        WHERE u.is_active = 1 AND u.intro_video_url IS NULL AND EXISTS (
+                        WHERE u.is_active = true AND u.intro_video_url IS NULL AND EXISTS (
                             SELECT 1 FROM model_has_roles mhr
                             INNER JOIN roles r ON r.id = mhr.role_id
                             WHERE mhr.model_id = u.id AND mhr.model_type = ? AND r.name = 'teacher'
@@ -150,10 +150,18 @@ class DashboardController extends Controller
     private function revenueChart(): array
     {
         return Cache::remember('admin.dashboard.revenue_chart.v1', now()->addMinutes(5), function (): array {
-            $isSqlite = DB::connection()->getDriverName() === 'sqlite';
+            $driver = DB::connection()->getDriverName();
 
-            $year = $isSqlite ? "strftime('%Y', paid_at)" : 'YEAR(paid_at)';
-            $month = $isSqlite ? "strftime('%m', paid_at)" : 'MONTH(paid_at)';
+            $year = match ($driver) {
+                'sqlite' => "CAST(strftime('%Y', paid_at) AS INTEGER)",
+                'pgsql' => 'EXTRACT(YEAR FROM paid_at)::int',
+                default => 'YEAR(paid_at)',
+            };
+            $month = match ($driver) {
+                'sqlite' => "CAST(strftime('%m', paid_at) AS INTEGER)",
+                'pgsql' => 'EXTRACT(MONTH FROM paid_at)::int',
+                default => 'MONTH(paid_at)',
+            };
             $start = now()->startOfMonth()->subMonths(5);
 
             $rows = Payment::where('status', Payment::STATUS_PAID)

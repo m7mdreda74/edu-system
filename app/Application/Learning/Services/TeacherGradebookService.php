@@ -221,7 +221,7 @@ class TeacherGradebookService
                 DB::raw("CASE WHEN submission.graded_at IS NULL THEN 'needs_grading' ELSE 'graded' END as status"),
                 'submission.teacher_feedback as feedback',
                 'worksheet.due_date as due_date',
-                DB::raw("CASE WHEN submission.is_late = 1 OR (worksheet.due_date IS NOT NULL AND DATE(submission.submitted_at) > worksheet.due_date) THEN 1 ELSE 0 END as is_late"),
+                DB::raw("CASE WHEN submission.is_late = true OR (worksheet.due_date IS NOT NULL AND DATE(submission.submitted_at) > worksheet.due_date) THEN 1 ELSE 0 END as is_late"),
                 'submission.submitted_file_path as submitted_file_path',
                 'submission.submitted_at as assessed_at',
             ]);

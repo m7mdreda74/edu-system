@@ -304,9 +304,11 @@ class ReportDataService
         // instead of loading every attendee record into PHP. Duration mirrors
         // LiveSessionAttendee::durationSeconds(): joined_at to
         // left_at/last_heartbeat_at/now, floored at 0, 0 when never joined.
-        $durationExpr = DB::connection()->getDriverName() === 'sqlite'
-            ? "CASE WHEN joined_at IS NULL THEN 0 ELSE MAX(0, CAST(strftime('%s', COALESCE(left_at, last_heartbeat_at, ?)) AS INTEGER) - CAST(strftime('%s', joined_at) AS INTEGER)) END"
-            : "CASE WHEN joined_at IS NULL THEN 0 ELSE GREATEST(0, TIMESTAMPDIFF(SECOND, joined_at, COALESCE(left_at, last_heartbeat_at, ?))) END";
+        $durationExpr = match (DB::connection()->getDriverName()) {
+            'sqlite' => "CASE WHEN joined_at IS NULL THEN 0 ELSE MAX(0, CAST(strftime('%s', COALESCE(left_at, last_heartbeat_at, ?)) AS INTEGER) - CAST(strftime('%s', joined_at) AS INTEGER)) END",
+            'pgsql' => "CASE WHEN joined_at IS NULL THEN 0 ELSE GREATEST(0, EXTRACT(EPOCH FROM (COALESCE(left_at, last_heartbeat_at, ?::timestamp) - joined_at))::bigint) END",
+            default => "CASE WHEN joined_at IS NULL THEN 0 ELSE GREATEST(0, TIMESTAMPDIFF(SECOND, joined_at, COALESCE(left_at, last_heartbeat_at, ?))) END",
+        };
 
         $attendanceAggregate = LiveSessionAttendee::query()
             ->when($startAt, fn ($q) => $q->where('joined_at', '>=', $startAt))

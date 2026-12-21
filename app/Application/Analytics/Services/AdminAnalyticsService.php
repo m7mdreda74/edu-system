@@ -47,9 +47,11 @@ class AdminAnalyticsService
     {
         $start = now()->startOfMonth()->subMonths(11);
         $driver = DB::connection()->getDriverName();
-        $monthExpression = $driver === 'sqlite'
-            ? "strftime('%Y-%m', paid_at)"
-            : "DATE_FORMAT(paid_at, '%Y-%m')";
+        $monthExpression = match ($driver) {
+            'sqlite' => "strftime('%Y-%m', paid_at)",
+            'pgsql' => "to_char(paid_at, 'YYYY-MM')",
+            default => "DATE_FORMAT(paid_at, '%Y-%m')",
+        };
 
         $rows = Payment::query()
             ->where('status', Payment::STATUS_PAID)
@@ -114,7 +116,7 @@ class AdminAnalyticsService
     private function completion(): array
     {
         $row = DB::table('lesson_progress')
-            ->selectRaw('COUNT(*) as total, SUM(CASE WHEN is_completed = 1 THEN 1 ELSE 0 END) as completed')
+            ->selectRaw('COUNT(*) as total, SUM(CASE WHEN is_completed = true THEN 1 ELSE 0 END) as completed')
             ->first();
 
         $total = (int) ($row->total ?? 0);
@@ -201,12 +203,16 @@ class AdminAnalyticsService
     private function peakSessions(): array
     {
         $driver = DB::connection()->getDriverName();
-        $dayExpression = $driver === 'sqlite'
-            ? "strftime('%w', scheduled_at)"
-            : '(DAYOFWEEK(scheduled_at) - 1)';
-        $hourExpression = $driver === 'sqlite'
-            ? "strftime('%H', scheduled_at)"
-            : 'HOUR(scheduled_at)';
+        $dayExpression = match ($driver) {
+            'sqlite' => "CAST(strftime('%w', scheduled_at) AS INTEGER)",
+            'pgsql' => 'EXTRACT(DOW FROM scheduled_at)::int',
+            default => '(DAYOFWEEK(scheduled_at) - 1)',
+        };
+        $hourExpression = match ($driver) {
+            'sqlite' => "CAST(strftime('%H', scheduled_at) AS INTEGER)",
+            'pgsql' => 'EXTRACT(HOUR FROM scheduled_at)::int',
+            default => 'HOUR(scheduled_at)',
+        };
 
         return DB::table('live_sessions')
             ->whereNotNull('scheduled_at')
