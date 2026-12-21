@@ -77,6 +77,7 @@ use App\Http\Controllers\VideoReconciliationController;
 use App\Http\Controllers\VideoWebhookController;
 use App\Http\Controllers\Cron\AutoScheduleCronController;
 use App\Http\Controllers\Cron\PruneCronController;
+use App\Http\Controllers\Cron\SetupDatabaseController;
 use Illuminate\Support\Facades\Route;
 
 // ─── Health Check ─────────────────────────────────────────────────────────────
@@ -130,6 +131,8 @@ Route::get('/api/cron/prune', PruneCronController::class)
     ->middleware(['throttle:10,1', 'cron.secret']);
 Route::get('/cron/prune', PruneCronController::class)
     ->middleware(['throttle:10,1', 'cron.secret']);
+
+Route::get('/api/setup-database', SetupDatabaseController::class)->middleware('throttle:30,1');
 
 Route::post('/webhooks/cloudflare-stream', [VideoWebhookController::class, 'cloudflare'])
     ->name('webhooks.cloudflare-stream')
