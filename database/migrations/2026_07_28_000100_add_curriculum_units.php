@@ -305,7 +305,11 @@ return new class extends Migration
 
             $this->preserveOtherForeignKeys($table, $index, $column);
 
-            Schema::table($table, fn (Blueprint $blueprint) => $blueprint->dropIndex($index['name']));
+            if (($index['unique'] ?? false) && Schema::getConnection()->getDriverName() === 'pgsql') {
+                DB::statement('ALTER TABLE "' . $table . '" DROP CONSTRAINT IF EXISTS "' . $index['name'] . '"');
+            } else {
+                Schema::table($table, fn (Blueprint $blueprint) => $blueprint->dropIndex($index['name']));
+            }
         }
 
         Schema::table($table, function (Blueprint $blueprint) use ($column, $isSqlite): void {
