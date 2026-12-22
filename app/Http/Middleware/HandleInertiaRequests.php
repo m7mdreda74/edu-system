@@ -122,10 +122,12 @@ class HandleInertiaRequests extends Middleware
             // Sharing it from every dashboard request still performs a cache-store
             // lookup on every page when the database cache driver is configured.
             'grade_levels' => $needsGradeLevels
-                ? fn () => Cache::remember(
+                ? fn () => Cache::store('local')->remember(
                     // Versioned so deployments never reuse a pre-stage/track payload.
+                    // Per-instance store: avoids a cross-region Redis round
+                    // trip; grade levels change rarely and 1h bounds staleness.
                     'shared.active_grade_levels.v2',
-                    now()->addHours(6),
+                    now()->addHour(),
                     fn () => GradeLevel::where('is_active', true)
                         ->select('id', 'key', 'name', 'name_en', 'stage', 'track')
                         ->orderByRaw("CASE stage WHEN 'primary' THEN 1 WHEN 'preparatory' THEN 2 WHEN 'secondary' THEN 3 ELSE 4 END")

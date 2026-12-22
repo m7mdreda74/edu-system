@@ -56,6 +56,16 @@ return [
             'lock_path' => env('CACHE_LOCK_PATH', storage_path('framework/cache/data')),
         ],
 
+        // Per-instance file cache (/tmp on Vercel). For short-TTL read-mostly
+        // data (platform settings, permission registry) this avoids a
+        // cross-region Redis round trip on every request; entries expire
+        // quickly so cross-instance staleness stays bounded.
+        'local' => [
+            'driver' => 'file',
+            'path' => env('CACHE_LOCAL_PATH', storage_path('framework/cache/local')),
+            'lock_path' => env('CACHE_LOCAL_PATH', storage_path('framework/cache/local')),
+        ],
+
         'memcached' => [
             'driver' => 'memcached',
             'persistent_id' => env('MEMCACHED_PERSISTENT_ID'),

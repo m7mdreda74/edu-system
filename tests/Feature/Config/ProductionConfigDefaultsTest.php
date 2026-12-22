@@ -30,6 +30,11 @@ it('pins fail-safe production values in vercel.json', function (): void {
         ->and($vercel['env']['JITSI_REQUIRE_AUTH'])->toBe('true')
         ->and($vercel['env']['CACHE_STORE'])->toBe('redis')
         ->and($vercel['env']['SESSION_DRIVER'])->toBe('redis')
+        // Per-instance local cache for settings/permissions so actions skip
+        // the cross-region Redis round trip; short TTL bounds staleness.
+        ->and($vercel['env']['CACHE_LOCAL_PATH'])->toBe('/tmp/cache-local')
+        ->and($vercel['env']['PERMISSION_CACHE_STORE'])->toBe('local')
+        ->and($vercel['env']['PERMISSION_CACHE_MINUTES'])->toBe('5')
         ->and($vercel['env']['SESSION_ENCRYPT'])->toBe('true')
         ->and($vercel['env']['QUEUE_CONNECTION'])->toBe('sync')
         ->and($vercel['env']['LOG_CHANNEL'])->toBe('stderr');
