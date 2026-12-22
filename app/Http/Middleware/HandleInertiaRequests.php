@@ -75,6 +75,18 @@ class HandleInertiaRequests extends Middleware
                     'intro_video_thumbnail' => $user->intro_video_thumbnail,
                     'years_experience' => $user->years_experience,
                 ] : null,
+
+                // Lets the admin UI prompt for password confirmation before
+                // a sensitive mutation is sent, then replay it once after
+                // confirming instead of losing the operation to a redirect.
+                'password_confirmation' => [
+                    'required' => $user !== null
+                        && RequireSensitiveAdminPassword::enforced()
+                        && $user->getRoleNames()->contains('admin'),
+                    'confirmed_until' => $user !== null
+                        ? RequireSensitiveAdminPassword::confirmedUntil($request)
+                        : null,
+                ],
             ],
 
             // Flash messages (success/error from controller redirects)

@@ -11,11 +11,28 @@ use Symfony\Component\HttpFoundation\Response;
 /** Require a recent password confirmation before mutating admin state in production. */
 final class RequireSensitiveAdminPassword
 {
+    public static function enforced(): bool
+    {
+        return config('app.env') === 'production'
+            || filter_var(config('auth.sensitive_admin_password_always', false), FILTER_VALIDATE_BOOLEAN);
+    }
+
+    public static function timeout(): int
+    {
+        return max(60, (int) config('auth.sensitive_admin_password_timeout', 900));
+    }
+
+    /** Unix timestamp until which the session's confirmation stays valid, if any. */
+    public static function confirmedUntil(Request $request): ?int
+    {
+        $confirmedAt = (int) $request->session()->get('auth.password_confirmed_at', 0);
+
+        return $confirmedAt > 0 ? $confirmedAt + self::timeout() : null;
+    }
+
     public function handle(Request $request, Closure $next): Response
     {
-        $enforced = config('app.env') === 'production'
-            || filter_var(config('auth.sensitive_admin_password_always', false), FILTER_VALIDATE_BOOLEAN);
-        if (! $enforced) {
+        if (! self::enforced()) {
             return $next($request);
         }
 
@@ -33,14 +50,17 @@ final class RequireSensitiveAdminPassword
             return $next($request);
         }
 
-        $confirmedAt = (int) $request->session()->get('auth.password_confirmed_at', 0);
-        $timeout = max(60, (int) config('auth.sensitive_admin_password_timeout', 900));
-
-        if ($confirmedAt > 0 && now()->timestamp - $confirmedAt <= $timeout) {
+        $confirmedUntil = self::confirmedUntil($request);
+        if ($confirmedUntil !== null && now()->timestamp <= $confirmedUntil) {
             return $next($request);
         }
 
-        if ($request->expectsJson()) {
+        // Inertia mutations must not be redirected to the confirm page: the
+        // redirect drops the original POST/PUT/DELETE, so the admin had to
+        // repeat the whole operation after confirming. A 423 lets the
+        // frontend prompt for the password in place and replay the exact
+        // visit once, after a successful confirmation.
+        if ($request->expectsJson() || $request->header('X-Inertia')) {
             return response()->json([
                 'message' => 'يجب تأكيد كلمة المرور قبل تنفيذ هذا الإجراء الإداري.',
                 'redirect' => route('password.confirm'),
