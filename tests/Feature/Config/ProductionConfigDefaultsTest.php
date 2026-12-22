@@ -28,7 +28,8 @@ it('pins fail-safe production values in vercel.json', function (): void {
     expect($vercel['installCommand'])->toBe('npm ci')
         ->and($vercel['env'])->not->toHaveKey('JITSI_DOMAIN')
         ->and($vercel['env']['JITSI_REQUIRE_AUTH'])->toBe('true')
-        ->and($vercel['env']['SESSION_DRIVER'])->toBe('database')
+        ->and($vercel['env']['CACHE_STORE'])->toBe('redis')
+        ->and($vercel['env']['SESSION_DRIVER'])->toBe('redis')
         ->and($vercel['env']['SESSION_ENCRYPT'])->toBe('true')
         ->and($vercel['env']['QUEUE_CONNECTION'])->toBe('sync')
         ->and($vercel['env']['LOG_CHANNEL'])->toBe('stderr');
