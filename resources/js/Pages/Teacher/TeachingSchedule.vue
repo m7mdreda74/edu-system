@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch } from 'vue';
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
 import { formatTime12 } from '@/lib/money';
@@ -236,121 +236,6 @@ function getOccupiedCell(dayOfWeek, hourStart, hourEnd, ignoreUid = null) {
         }
     }
     return null;
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// CREATE NEW GROUP / PRIVATE POPUP MODAL (Moved from Groups.vue into Schedule)
-// ═══════════════════════════════════════════════════════════════════════════
-const newGroupBar = ref({
-    subject_id: '',
-    stage: '',
-    grade: '',
-    track: '',
-    type: 'group', // 'group' | 'private'
-});
-
-const newGroupOptions = computed(() =>
-    buildFilterOptions(newGroupBar.value.subject_id, newGroupBar.value.stage, newGroupBar.value.grade)
-);
-
-const newGroupRequiresTrack = computed(() =>
-    newGroupBar.value.stage === 'secondary' &&
-    (newGroupBar.value.grade === 'grade_11' || newGroupBar.value.grade === 'grade_12' || newGroupOptions.value.tracks.length > 0)
-);
-
-function onNewGroupSubjectChange() {
-    newGroupBar.value.stage = '';
-    newGroupBar.value.grade = '';
-    newGroupBar.value.track = '';
-}
-function onNewGroupStageChange() {
-    newGroupBar.value.grade = '';
-    newGroupBar.value.track = '';
-}
-function onNewGroupGradeChange() {
-    newGroupBar.value.track = '';
-}
-
-const matchedNewGroupAssignment = computed(() => {
-    const f = newGroupBar.value;
-    if (!f.subject_id || !f.stage || !f.grade) return null;
-    if (newGroupRequiresTrack.value && !f.track) return null;
-    return (
-        normalizedAssignments.value.find(
-            (a) =>
-                Number(a.subject_id) === Number(f.subject_id) &&
-                a.stage_key === f.stage &&
-                a.base_grade_key === f.grade &&
-                (!newGroupRequiresTrack.value || a.track_key === f.track)
-        ) ?? null
-    );
-});
-
-const createGroupModalOpen = ref(false);
-const createGroupForm = useForm({
-    teaching_assignment_id: '',
-    academic_term_id: '',
-    name: '',
-    type: 'group',
-});
-
-function openCreateGroupModalFromBar(prefillFromCreateFilter = false) {
-    if (prefillFromCreateFilter && matchedCreateAssignment.value) {
-        newGroupBar.value = {
-            subject_id: createFilter.value.subject_id,
-            stage: createFilter.value.stage,
-            grade: createFilter.value.grade,
-            track: createFilter.value.track,
-            type: createFilter.value.type === 'private' ? 'private' : 'group',
-        };
-    }
-
-    const targetAssignment = matchedNewGroupAssignment.value
-        || matchedCreateAssignment.value
-        || (normalizedAssignments.value.length === 1 ? normalizedAssignments.value[0] : null);
-
-    createGroupForm.reset();
-    createGroupForm.clearErrors();
-    createGroupForm.teaching_assignment_id = targetAssignment?.id ?? '';
-    createGroupForm.type = newGroupBar.value.type || 'group';
-    createGroupForm.academic_term_id = props.terms[0]?.id ?? '';
-    createGroupModalOpen.value = true;
-}
-
-function submitCreateGroup() {
-    if (!createGroupForm.teaching_assignment_id && matchedNewGroupAssignment.value) {
-        createGroupForm.teaching_assignment_id = matchedNewGroupAssignment.value.id;
-    }
-    const targetAssignmentId = Number(createGroupForm.teaching_assignment_id);
-    const createdType = createGroupForm.type === 'private' ? 'private' : 'group';
-    const existingIds = new Set(
-        allAppointments.value.filter((a) => a.entityType === 'group').map((a) => a.id)
-    );
-
-    createGroupForm.post(route('teacher.groups.store'), {
-        preserveScroll: true,
-        onSuccess: () => {
-            createGroupModalOpen.value = false;
-            createGroupForm.reset('name');
-
-            // Sync createFilter to the newly created group so the teacher can schedule it right away!
-            const targetAssignment = normalizedAssignments.value.find((a) => Number(a.id) === targetAssignmentId);
-            if (targetAssignment) {
-                createFilter.value = {
-                    subject_id: targetAssignment.subject_id,
-                    stage: targetAssignment.stage_key,
-                    grade: targetAssignment.base_grade_key,
-                    track: targetAssignment.track_key || '',
-                    type: createdType,
-                };
-                const createdGroup = (targetAssignment.groups || []).find((g) => !existingIds.has(g.id));
-                if (createdGroup) {
-                    selectedTargetGroupId.value = createdGroup.id;
-                }
-            }
-            activeMode.value = 'create';
-        },
-    });
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -928,14 +813,6 @@ function cellMeta(occupied, isSelected) {
                         <span>تعديل موعد</span>
                     </button>
 
-                    <button
-                        type="button"
-                        class="px-4 py-2.5 rounded-xl text-sm font-black transition-all flex items-center gap-2 bg-primary-600 hover:bg-primary-700 text-white shadow-md"
-                        @click="openCreateGroupModalFromBar(false)"
-                    >
-                        <Icon name="courses" class="w-4 h-4" />
-                        <span>أنشئ مجموعة</span>
-                    </button>
                 </div>
             </header>
 
@@ -1114,88 +991,15 @@ function cellMeta(occupied, isSelected) {
                 </section>
 
                 <!-- ═════════════════════════════════════════════════════════════════ -->
-                <!-- MODE 2: إنشاء موعد (Image 2: Create Group Top + Unscheduled Only)  -->
+                <!-- MODE 2: إنشاء موعد (Unscheduled groups only) -->
                 <!-- ═════════════════════════════════════════════════════════════════ -->
                 <section v-if="activeMode === 'create'" class="space-y-5">
-                    <!-- 2A. Create New Group / Private Bar (Moved from Groups.vue per Image 2 #1) -->
-                    <div class="card p-5 space-y-3 border border-accent-500/35">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <h2 class="text-base font-black text-surface-900 dark:text-white flex items-center gap-2">
-                                <Icon name="plus" class="w-5 h-5 text-accent-500" />
-                                <span>إنشاء مجموعة أو برايفت جديد</span>
-                            </h2>
-                            <span class="text-xs text-surface-400 font-semibold">
-                                أنشئ المجموعة أولاً ثم اخترها من القائمة أدناه لتحديد مواعيدها
-                            </span>
-                        </div>
-
-                        <div class="flex flex-wrap items-end gap-3">
-                            <div class="flex-1 min-w-[140px]">
-                                <label class="input-label">المادة</label>
-                                <select v-model="newGroupBar.subject_id" class="input text-sm font-bold" @change="onNewGroupSubjectChange">
-                                    <option value="">اختر المادة...</option>
-                                    <option v-for="s in newGroupOptions.subjects" :key="s.id" :value="s.id">{{ s.name }}</option>
-                                </select>
-                            </div>
-
-                            <div class="flex-1 min-w-[130px]">
-                                <label class="input-label">المرحلة</label>
-                                <select v-model="newGroupBar.stage" class="input text-sm font-bold" :disabled="!newGroupBar.subject_id" @change="onNewGroupStageChange">
-                                    <option value="">اختر المرحلة...</option>
-                                    <option v-for="st in newGroupOptions.stages" :key="st.key" :value="st.key">{{ st.name }}</option>
-                                </select>
-                            </div>
-
-                            <div class="flex-1 min-w-[150px]">
-                                <label class="input-label">الصف</label>
-                                <select v-model="newGroupBar.grade" class="input text-sm font-bold" :disabled="!newGroupBar.stage" @change="onNewGroupGradeChange">
-                                    <option value="">اختر الصف...</option>
-                                    <option v-for="g in newGroupOptions.grades" :key="g.key" :value="g.key">{{ g.name }}</option>
-                                </select>
-                            </div>
-
-                            <div v-if="newGroupRequiresTrack" class="flex-1 min-w-[160px]">
-                                <label class="input-label">المسار</label>
-                                <select v-model="newGroupBar.track" class="input text-sm font-bold" :disabled="!newGroupBar.grade">
-                                    <option value="">اختر المسار...</option>
-                                    <option v-for="t in newGroupOptions.tracks" :key="t.key" :value="t.key">{{ t.name }}</option>
-                                </select>
-                            </div>
-
-                            <div class="flex-1 min-w-[130px]">
-                                <label class="input-label">النوع</label>
-                                <select v-model="newGroupBar.type" class="input text-sm font-bold">
-                                    <option value="group">مجموعة</option>
-                                    <option value="private">برايفت</option>
-                                </select>
-                            </div>
-
-                            <div class="shrink-0">
-                                <button
-                                    type="button"
-                                    class="h-[42px] px-6 rounded-xl bg-accent-500 hover:bg-accent-600 text-surface-950 font-black text-sm shadow-md disabled:opacity-50 transition-colors"
-                                    :disabled="!matchedNewGroupAssignment"
-                                    @click="openCreateGroupModalFromBar(false)"
-                                >
-                                    أنشئ مجموعة
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- 2B. Select Classification, Type & Unscheduled Group Name (Image 2 #2) -->
+                    <!-- Select classification, type & unscheduled group name -->
                     <div class="card p-5 space-y-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h2 class="text-base font-black text-surface-900 dark:text-white">
                                 تحديد مواعيد مجموعة / برايفت / حصة مجانية
                             </h2>
-                            <button
-                                type="button"
-                                class="btn-outline btn-xs px-3.5 py-2 font-black"
-                                @click="openCreateGroupModalFromBar(true)"
-                            >
-                                + إنشاء مجموعة جديدة
-                            </button>
                         </div>
 
                         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -1266,7 +1070,7 @@ function cellMeta(occupied, isSelected) {
                             v-if="matchedCreateAssignment && (createFilter.type === 'group' || createFilter.type === 'private') && !unscheduledGroupsForCreate.length"
                             class="text-xs font-bold text-amber-300"
                         >
-                            كل المجموعات الحالية لهذا الصف محدد لها مواعيد بالفعل (لتعديلها استخدم «تعديل موعد»)، أو أنشئ مجموعة جديدة من الأعلى.
+                            كل المجموعات الحالية لهذا الصف محدد لها مواعيد بالفعل (لتعديلها استخدم «تعديل موعد»). لإنشاء مجموعة جديدة استخدم صفحة «مجموعاتي» ثم عد هنا لتحديد مواعيدها.
                         </p>
 
                         <p v-if="createError" class="text-xs font-bold text-red-400">⚠️ {{ createError }}</p>
@@ -1550,91 +1354,5 @@ function cellMeta(occupied, isSelected) {
             </template>
         </div>
 
-        <!-- ── Create Group / Private Name Modal (Popup) ── -->
-        <div
-            v-if="createGroupModalOpen"
-            class="modal-overlay z-[75] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
-            role="dialog"
-            aria-modal="true"
-            aria-label="إنشاء مجموعة جديدة"
-            @click.self="createGroupModalOpen = false"
-        >
-            <form
-                class="card w-full max-w-md p-6 space-y-5 shadow-2xl"
-                @submit.prevent="submitCreateGroup"
-            >
-                <div class="flex items-start justify-between gap-3 border-b border-surface-200 dark:border-surface-700 pb-3">
-                    <div>
-                        <h3 class="text-lg font-black text-surface-900 dark:text-white">
-                            {{ createGroupForm.type === 'private' ? 'إنشاء برايفت جديد' : 'إنشاء مجموعة جديدة' }}
-                        </h3>
-                        <p v-if="matchedNewGroupAssignment" class="text-xs text-surface-400 mt-1">
-                            {{ matchedNewGroupAssignment.subject_name }} · {{ matchedNewGroupAssignment.stage_name }} · {{ matchedNewGroupAssignment.grade_level?.name }}
-                        </p>
-                    </div>
-                    <button type="button" class="text-surface-400 hover:text-white text-lg font-bold" @click="createGroupModalOpen = false">✕</button>
-                </div>
-
-                <div class="space-y-4">
-                    <div v-if="!matchedNewGroupAssignment">
-                        <label class="input-label">المادة والصف <span class="text-red-500">*</span></label>
-                        <select v-model="createGroupForm.teaching_assignment_id" class="input text-sm font-bold" required>
-                            <option value="">اختر المادة والصف...</option>
-                            <option v-for="a in normalizedAssignments" :key="a.id" :value="a.id">
-                                {{ a.subject_name }} — {{ a.stage_name }} — {{ a.grade_level?.name }}
-                            </option>
-                        </select>
-                    </div>
-
-                    <div>
-                        <label class="input-label">النوع</label>
-                        <select v-model="createGroupForm.type" class="input text-sm font-bold">
-                            <option value="group">مجموعة</option>
-                            <option value="private">برايفت</option>
-                        </select>
-                    </div>
-
-                    <div>
-                        <label for="schedule-new-group-name" class="input-label">
-                            {{ createGroupForm.type === 'private' ? 'اسم البرايفت' : 'اسم المجموعة' }} <span class="text-red-500">*</span>
-                        </label>
-                        <input
-                            id="schedule-new-group-name"
-                            v-model="createGroupForm.name"
-                            type="text"
-                            maxlength="100"
-                            class="input font-bold text-sm"
-                            :placeholder="createGroupForm.type === 'private' ? 'مثال: برايفت رياضيات مسائي' : 'مثال: المجموعة الأولى'"
-                            required
-                            autofocus
-                        />
-                        <p v-if="createGroupForm.errors.name" class="error-msg mt-1">{{ createGroupForm.errors.name }}</p>
-                    </div>
-
-                    <div v-if="terms.length">
-                        <label for="schedule-new-group-term" class="input-label">الفصل الدراسي</label>
-                        <select id="schedule-new-group-term" v-model="createGroupForm.academic_term_id" class="input text-sm font-bold">
-                            <option value="">الفصل الدراسي الحالي</option>
-                            <option v-for="t in terms" :key="t.id" :value="t.id">{{ t.name }} {{ t.year_label }}</option>
-                        </select>
-                    </div>
-
-                    <div class="rounded-xl bg-accent-500/10 border border-accent-500/25 p-3 text-xs text-surface-300 leading-relaxed">
-                        بعد الإنشاء ستظهر المجموعة مباشرة في قائمة «اسم المجموعة» لتحديد أيامها وساعاتها على الجدول.
-                    </div>
-                </div>
-
-                <div class="flex items-center justify-end gap-2 pt-2 border-t border-surface-100 dark:border-surface-800">
-                    <button type="button" class="btn-ghost btn-sm" @click="createGroupModalOpen = false">إلغاء</button>
-                    <button
-                        type="submit"
-                        class="px-5 py-2 rounded-xl bg-accent-500 hover:bg-accent-600 text-surface-950 font-black text-sm shadow-md disabled:opacity-50"
-                        :disabled="createGroupForm.processing || !createGroupForm.name.trim() || !createGroupForm.teaching_assignment_id"
-                    >
-                        {{ createGroupForm.processing ? 'جارٍ الإنشاء...' : 'تأكيد الإنشاء' }}
-                    </button>
-                </div>
-            </form>
-        </div>
     </DashboardLayout>
 </template>

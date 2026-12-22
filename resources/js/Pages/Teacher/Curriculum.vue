@@ -289,6 +289,12 @@ const matchedAssignment = computed(() => {
 
 const isClassificationComplete = computed(() => Boolean(matchedAssignment.value));
 
+// props.units is scoped by the controller to the current assignment and the
+// active term, so existing units mean this classification already has a
+// skeleton for the term on screen — the create button disappears entirely
+// (switching to an empty term brings it back for that term).
+const hasExistingStructure = computed(() => props.units.length > 0);
+
 function onSubjectChange() {
     selectedStageKey.value     = '';
     selectedBaseGradeKey.value = '';
@@ -318,7 +324,7 @@ function onTrackChange() {
 }
 
 function toggleSkeleton() {
-    if (!isClassificationComplete.value) return;
+    if (!isClassificationComplete.value || hasExistingStructure.value) return;
     skeletonStep.value = 1;
     showSkeleton.value = !showSkeleton.value;
 }
@@ -1096,7 +1102,7 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                         </select>
                     </div>
 
-                    <div v-if="terms.length" class="shrink-0">
+                    <div v-if="terms.length && !hasExistingStructure" class="shrink-0">
                         <button
                             type="button"
                             class="btn-primary h-[42px] px-4 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
@@ -1115,7 +1121,7 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                         <span class="badge-primary text-xs">{{ assignment.subject?.name }} — {{ assignment.grade?.name }}</span>
                     </template>
                     <span v-else class="text-amber-600 dark:text-amber-400 font-bold">
-                        يرجى اختيار المادة والمرحلة والصف {{ requiresTrack ? 'والمسار ' : '' }}أعلاه لتفعيل زر إنشاء هيكل الفصل.
+                        يرجى اختيار المادة والمرحلة والصف {{ requiresTrack ? 'والمسار ' : '' }}أعلاه {{ hasExistingStructure ? 'لعرض الخطة الأكاديمية.' : 'لتفعيل زر إنشاء هيكل الفصل.' }}
                     </span>
                 </div>
             </section>
@@ -1155,7 +1161,7 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
             </div>
 
             <!-- ── Skeleton generator ─────────────────────────────────── -->
-            <section v-if="showSkeleton && terms.length" class="card p-5 space-y-5 border-2 border-primary-500/30">
+            <section v-if="showSkeleton && terms.length && !hasExistingStructure" class="card p-5 space-y-5 border-2 border-primary-500/30">
                 <div>
                     <h2 class="font-bold text-lg text-surface-900 dark:text-white">إنشاء هيكل الفصل (وحدات ودروس)</h2>
                     <p class="input-hint">
