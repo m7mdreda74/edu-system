@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\RequireSensitiveAdminPassword;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -23,7 +25,7 @@ class ConfirmablePasswordController extends Controller
     /**
      * Confirm the user's password.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $validated = $request->validate([
             'password' => ['required', 'string', 'max:255'],
@@ -39,6 +41,16 @@ class ConfirmablePasswordController extends Controller
         }
 
         $request->session()->put('auth.password_confirmed_at', time());
+
+        // The admin password gate confirms in place (modal) and then replays
+        // the original operation itself, so it needs JSON, not a redirect
+        // that would lose the pending action.
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'تم تأكيد كلمة المرور.',
+                'confirmed_until' => RequireSensitiveAdminPassword::confirmedUntil($request),
+            ]);
+        }
 
         return redirect()->intended(route('dashboard', absolute: false));
     }

@@ -6,6 +6,7 @@ import Icon from '@/Components/Icon.vue';
 import NotificationBell from '@/Components/NotificationBell.vue';
 import ValidationErrorBanner from '@/Components/ValidationErrorBanner.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
+import AdminPasswordConfirm from '@/Components/AdminPasswordConfirm.vue';
 import { safeUrl } from '@/lib/sanitizeHtml';
 
 
@@ -229,6 +230,7 @@ const studentMobileLinks = computed(() => [
         <a href="#main-content" class="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:top-2 focus:start-2 focus:bg-surface-900 focus:text-white focus:px-4 focus:py-2 focus:rounded-xl focus:font-bold">تخطَّ إلى المحتوى الرئيسي</a>
         <!-- Global Confirm Dialog -->
         <ConfirmDialog />
+        <AdminPasswordConfirm />
         
         <!-- ── Mobile Sidebar Overlay ──────────────────────────────────────── -->
         <div v-if="isSidebarOpen" @click="closeSidebar"
