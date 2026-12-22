@@ -101,7 +101,8 @@ it('tracks student attendance heartbeat and closes stale attendees at last_heart
     /** @var LiveSessionImprovementsTestCase $this */
     $this->session->update([
         'status' => LiveSession::STATUS_LIVE,
-        'started_at' => now()->subHours(2),
+        'scheduled_at' => now()->subMinutes(30),
+        'started_at' => now()->subMinutes(30),
     ]);
 
     // Student joins

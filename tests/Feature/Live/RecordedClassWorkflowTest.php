@@ -78,8 +78,8 @@ beforeEach(function (): void {
         'teacher_id' => $this->teacher->id,
         'teaching_group_id' => $this->group->id,
         'title' => 'شرح الوحدة الأولى',
-        'scheduled_at' => now()->subHour(),
-        'started_at' => now()->subHour(),
+        'scheduled_at' => now()->subMinutes(30),
+        'started_at' => now()->subMinutes(30),
         'status' => LiveSession::STATUS_LIVE,
     ]);
 });
@@ -190,8 +190,8 @@ it('publishes a free intro recording as a public preview on the teacher profile'
         'private_session_slot_id' => $slot->id,
         'title' => 'الحصة التجريبية المجانية',
         'description' => 'شرح تعريفي',
-        'scheduled_at' => now()->subHour(),
-        'started_at' => now()->subHour(),
+        'scheduled_at' => now()->subMinutes(30),
+        'started_at' => now()->subMinutes(30),
         'status' => LiveSession::STATUS_LIVE,
     ]);
     $recordingUrl = 'https://meet.jit.si/recordings/free-intro-'.$freeSession->id.'.mp4';
