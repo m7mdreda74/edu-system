@@ -10,6 +10,7 @@ use App\Domain\Learning\Models\LiveSession;
 use App\Domain\Scheduling\Models\SessionBooking;
 use App\Domain\User\Models\ParentStudentLink;
 use App\Domain\User\Models\User;
+use App\Support\Notifications\NotificationAlertKey;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -221,8 +222,7 @@ class LiveSessionReminderService
             return collect();
         }
 
-        return DB::table('notifications')
-            ->whereIn('data->alert_key', $keys)
+        return NotificationAlertKey::whereIn(DB::table('notifications'), $keys)
             ->pluck('data')
             ->map(fn ($data) => json_decode((string) $data, true)['alert_key'] ?? null)
             ->filter()
