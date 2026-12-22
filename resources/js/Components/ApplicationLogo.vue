@@ -1,6 +1,6 @@
 <template>
     <img
-        src="/images/logo-icon.png"
+        src="/images/logo-icon-192.png"
         alt=""
         width="512"
         height="512"

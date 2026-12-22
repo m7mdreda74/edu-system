@@ -8,6 +8,7 @@ import Icon from '@/Components/Icon.vue';
 import WelcomePopup from '@/Components/WelcomePopup.vue';
 import { isExampleResult, isExampleFaq } from '@/lib/homeContent';
 import { safeUrl } from '@/lib/sanitizeHtml';
+import { homeHeroImage } from '@/lib/homeHeroImage';
 
 // Props from HomeController — validated server-side
 const props = defineProps({
@@ -353,7 +354,7 @@ refreshAllStagePreview();
                             <!-- Showcase Glass Card -->
                             <div class="relative rounded-3xl bg-surface-900/80 border border-accent-400/25 p-3 sm:p-5 shadow-2xl backdrop-blur-xl overflow-hidden group">
                                 <img
-                                    src="/images/home-hero-bg.png"
+                                    :src="homeHeroImage"
                                     alt=""
                                     width="1200"
                                     height="896"

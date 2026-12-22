@@ -4,6 +4,7 @@ import { Head, useForm, Link, usePage } from '@inertiajs/vue3';
 import { useClearErrorsOnInput } from '@/composables/useClearErrorsOnInput';
 import Icon from '@/Components/Icon.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { authSidebarImage } from '@/lib/authSidebarImage';
 
 const page = usePage();
 
@@ -224,7 +225,7 @@ const submit = () => {
             <!-- Branding Header -->
             <div class="relative z-10 flex flex-col items-start gap-3">
                 <Link :href="route('home')" class="flex items-center gap-3 group">
-                    <img src="/images/logo-icon.png" alt="بوابة المجد التعليمية" class="w-12 h-12 object-contain filter drop-shadow-md group-hover:scale-105 transition-transform" />
+                    <img src="/images/logo-icon-192.png" alt="بوابة المجد التعليمية" class="w-12 h-12 object-contain filter drop-shadow-md group-hover:scale-105 transition-transform" />
                     <div>
                         <h2 class="text-lg xl:text-xl font-black text-white leading-tight">بوابة المجد التعليمية</h2>
                         <p class="text-accent-400 text-xs font-semibold">شريكك الأكاديمي للدرجات الكاملة</p>
@@ -259,7 +260,7 @@ const submit = () => {
 
                 <!-- Complete 3D Artwork Illustration -->
                 <img
-                    src="/images/auth-sidebar.png"
+                    :src="authSidebarImage" loading="lazy" decoding="async"
                     alt="بوابة المجد التعليمية"
                     class="w-auto max-h-[30vh] xl:max-h-[34vh] rounded-2xl shadow-2xl border border-accent-400/25 shadow-[0_0_25px_rgba(212,175,35,0.2)] mb-3 hover:scale-105 transition-all duration-500 object-contain"
                 />
@@ -284,7 +285,7 @@ const submit = () => {
                 <!-- Logo & Brand Header (Mobile/Tablet only) -->
                 <div class="flex lg:hidden flex-col items-center text-center">
                     <Link :href="route('home')" class="inline-flex flex-col items-center gap-3 group mb-2">
-                        <img src="/images/logo-icon.png" alt="" width="512" height="512" class="w-16 h-16 object-contain drop-shadow-xl group-hover:scale-105 transition-transform duration-300" />
+                        <img src="/images/logo-icon-192.png" alt="" width="192" height="192" class="w-16 h-16 object-contain drop-shadow-xl group-hover:scale-105 transition-transform duration-300" />
                         <span class="text-2xl font-black text-white">بوابة المجد التعليمية</span>
                     </Link>
                     <p class="text-white/70 text-sm">ابدأ رحلتك التعليمية معنا مجاناً</p>

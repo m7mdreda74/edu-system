@@ -248,7 +248,7 @@ const studentMobileLinks = computed(() => [
                 <div class="h-16 flex items-center border-b border-surface-200 dark:border-surface-800 transition-all duration-300"
                      :class="isSidebarCollapsed ? 'px-0 justify-center' : 'px-6 justify-between'">
                     <Link :href="route('home')" prefetch cache-for="30s" class="flex items-center group" :class="isSidebarCollapsed ? 'gap-0' : 'gap-3'">
-                        <img src="/images/logo-icon.png" alt="" width="512" height="512" class="w-9 h-9 object-contain shrink-0 drop-shadow-sm transition-transform duration-300 group-hover:scale-105" />
+                        <img src="/images/logo-icon-192.png" alt="" width="192" height="192" class="w-9 h-9 object-contain shrink-0 drop-shadow-sm transition-transform duration-300 group-hover:scale-105" />
                         <span v-show="!isSidebarCollapsed" class="text-lg font-bold text-surface-900 dark:text-white group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">بوابة المجد التعليمية</span>
                     </Link>
                     <button v-show="!isSidebarCollapsed" type="button" @click="closeSidebar" class="lg:hidden text-surface-500 hover:text-surface-800 dark:text-surface-400 dark:hover:text-white" aria-label="إغلاق القائمة الجانبية">

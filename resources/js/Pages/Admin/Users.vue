@@ -261,6 +261,29 @@ function activeTeacherAssignments(user) {
     return (user?.teaching_assignments ?? []).filter((a) => a.is_active);
 }
 
+// A teacher with many assignments used to stretch the whole table row.
+// Show the first few chips and fold the rest behind a "+N" toggle so no
+// assignment is hidden from the admin, just collapsed.
+const ASSIGNMENT_CHIP_LIMIT = 4;
+const expandedAssignmentRows = ref(new Set());
+
+function visibleTeacherAssignments(user) {
+    const assignments = activeTeacherAssignments(user);
+    return expandedAssignmentRows.value.has(user.id)
+        ? assignments
+        : assignments.slice(0, ASSIGNMENT_CHIP_LIMIT);
+}
+
+function hiddenAssignmentCount(user) {
+    return Math.max(0, activeTeacherAssignments(user).length - ASSIGNMENT_CHIP_LIMIT);
+}
+
+function toggleAssignmentRow(userId) {
+    const next = new Set(expandedAssignmentRows.value);
+    if (next.has(userId)) next.delete(userId); else next.add(userId);
+    expandedAssignmentRows.value = next;
+}
+
 function teacherSubjectNames(user) {
     const names = new Set();
     if (user?.subject?.name) names.add(user.subject.name);
@@ -780,7 +803,7 @@ function formatAuditDate(dateString) {
                                                         ? 'bg-primary-50 text-primary-700 dark:bg-primary-950/60 dark:text-primary-300 border border-primary-200 dark:border-primary-800'
                                                         : 'bg-surface-100 text-surface-600 hover:bg-surface-200 dark:bg-surface-800 dark:text-surface-300'"
                                                     @click="openIntroVideoModal(user)"
-                                                    :title="user.intro_video_url ? 'فيديو تعريفي مضاف — انقر للمشاهدة والتعديل' : 'إضافة فيديو تعريفي للمعلم'" aria-label="user.intro_video_url ? 'فيديو تعريفي مضاف — انقر للمشاهدة والتعديل' : 'إضافة فيديو تعريفي للمعلم'"
+                                                    :title="user.intro_video_url ? 'فيديو تعريفي مضاف — انقر للمشاهدة والتعديل' : 'إضافة فيديو تعريفي للمعلم'" :aria-label="user.intro_video_url ? 'فيديو تعريفي مضاف — انقر للمشاهدة والتعديل' : 'إضافة فيديو تعريفي للمعلم'"
                                                 >
                                                     <span>🎬</span>
                                                     <span>{{ user.intro_video_url ? 'الفيديو التعريفي' : '+ فيديو تعريفي' }}</span>
@@ -805,12 +828,21 @@ function formatAuditDate(dateString) {
                                             </div>
                                             <div class="flex flex-wrap items-center gap-1">
                                                 <span
-                                                    v-for="assign in activeTeacherAssignments(user)"
+                                                    v-for="assign in visibleTeacherAssignments(user)"
                                                     :key="assign.id"
                                                     class="inline-flex items-center rounded-md bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 px-1.5 py-0.5 text-[10px] font-bold text-blue-700 dark:text-blue-300"
                                                 >
                                                     {{ assign.subject?.name ? `${assign.subject.name} — ` : '' }}{{ assign.grade_level?.name }}
                                                 </span>
+                                                <button
+                                                    v-if="hiddenAssignmentCount(user)"
+                                                    type="button"
+                                                    class="inline-flex items-center rounded-md bg-surface-100 dark:bg-surface-800 border border-surface-200 dark:border-surface-700 px-1.5 py-0.5 text-[10px] font-bold text-surface-600 dark:text-surface-300 hover:underline"
+                                                    :aria-expanded="expandedAssignmentRows.has(user.id)"
+                                                    @click="toggleAssignmentRow(user.id)"
+                                                >
+                                                    {{ expandedAssignmentRows.has(user.id) ? 'عرض أقل' : `+${hiddenAssignmentCount(user)} أخرى` }}
+                                                </button>
                                                 <span v-if="!activeTeacherAssignments(user).length" class="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">
                                                     لم يتم إسناد صفوف بعد
                                                 </span>

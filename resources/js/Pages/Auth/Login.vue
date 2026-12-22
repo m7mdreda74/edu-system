@@ -144,7 +144,7 @@ function resetToPhoneStep() {
             
             <!-- Branding Header -->
             <div class="relative z-10 flex flex-col items-start gap-4">
-                <img src="/images/logo-icon.png" alt="" width="512" height="512" class="w-14 h-14 object-contain filter drop-shadow-md" />
+                <img src="/images/logo-icon-192.png" alt="" width="192" height="192" class="w-14 h-14 object-contain filter drop-shadow-md" />
                 <div>
                     <h2 class="text-xl font-black text-white leading-tight">بوابة المجد التعليمية</h2>
                     <p class="text-accent-400 text-xs mt-1 font-semibold">بوابتك للتفوق والدرجات العالية في قطر</p>
@@ -189,7 +189,7 @@ function resetToPhoneStep() {
                 <!-- Logo & Brand Header (Mobile/Tablet only) -->
                 <div class="flex lg:hidden flex-col items-center text-center mb-2">
                     <Link :href="route('home')" class="inline-flex flex-col items-center gap-2 group mb-2">
-                        <img src="/images/logo-icon.png" alt="" width="512" height="512" class="w-16 h-16 object-contain drop-shadow-xl" />
+                        <img src="/images/logo-icon-192.png" alt="" width="192" height="192" class="w-16 h-16 object-contain drop-shadow-xl" />
                         <span class="text-2xl font-black text-white">بوابة المجد التعليمية</span>
                     </Link>
                     <p class="text-accent-400 text-xs font-semibold">منصة المناهج القطرية والدولية الأولى</p>
