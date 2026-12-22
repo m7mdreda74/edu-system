@@ -87,14 +87,8 @@ it('executes the held admin operation after one correct password confirmation an
     $admin->assignRole('admin');
     config(['app.env' => 'production']);
 
-    $payment = Payment::create([
-        'user_id' => User::factory()->create()->id,
-        'amount' => 10000,
-        'currency' => 'EGP',
-        'gateway' => Payment::GATEWAY_VODAFONE_CASH,
-        'status' => Payment::STATUS_PENDING_VERIFICATION,
-        'sender_phone' => '01000000000',
-    ]);
+    \Illuminate\Support\Facades\Notification::fake();
+    $payment = Payment::factory()->create();
 
     // Wrong password: confirmation fails and nothing executes.
     $this->actingAs($admin)
