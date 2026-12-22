@@ -13,6 +13,7 @@ use App\Domain\Scheduling\Models\SessionBooking;
 use App\Domain\Subscription\Models\Subscription;
 use App\Domain\User\Models\ParentStudentLink;
 use App\Domain\User\Models\User;
+use App\Support\Notifications\NotificationAlertKey;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -496,8 +497,7 @@ class AcademicAlertService
     {
         $cooldownDays = max(1, (int) config('learning.academic_alerts.dedupe_days', 7));
 
-        if ($recipient->notifications()
-            ->where('data->alert_key', $key)
+        if (NotificationAlertKey::whereEquals($recipient->notifications(), $key)
             ->where('created_at', '>=', $now->copy()->subDays($cooldownDays))
             ->exists()) {
             return false;
