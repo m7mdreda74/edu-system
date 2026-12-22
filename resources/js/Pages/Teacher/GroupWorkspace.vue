@@ -12,6 +12,10 @@ import { rememberTeacherGroup } from '@/composables/useTeacherGroupReturn';
 const props = defineProps({
     group: { type: Object, required: true },
     studentsCount: { type: Number, default: 0 },
+    groupPanels: {
+        type: Object,
+        default: () => ({ students: [], gradebook: [], liveSessions: [], announcements: [], assessments: [], worksheets: [], analytics: {} }),
+    },
     allTeacherAppointments: { type: Array, default: () => [] },
     curriculum: {
         type: Object,
@@ -48,16 +52,22 @@ const { confirm } = useConfirm();
 // ─── Active In-Group Section: 'overview' | 'content' ────────────────────────
 const activeView = ref('overview');
 
-// ─── External Subpage Links (ALL carry from_group so Back returns here!) ────
-const externalTabs = computed(() => [
-    { label: 'الطلاب', href: route('teacher.groups.roster.page', { groupId: props.group.id, from_group: props.group.id }) },
-    { label: 'سجل الدرجات', href: route('teacher.gradebook', { assignment: props.group.assignment_id, from_group: props.group.id }) },
-    { label: 'الحصص المباشرة', href: route('teacher.live-sessions', { from_group: props.group.id }) },
-    { label: 'التحليلات', href: route('teacher.analytics', { assignment: props.group.assignment_id, group: props.group.id, from_group: props.group.id }) },
-    { label: 'الإعلانات', href: route('teacher.announcements', { from_group: props.group.id, group_id: props.group.id }) },
-    { label: 'التقييمات والاختبارات', href: route('teacher.assessments.index', { group_id: props.group.id, from_group: props.group.id }) },
-    { label: 'الواجبات', href: route('teacher.worksheets.index', { groupId: props.group.id, from_group: props.group.id }) },
-]);
+// ─── In-Group Tabs: everything stays inside this group's details ──────────
+const internalTabs = [
+    { key: 'students', label: 'الطلاب' },
+    { key: 'gradebook', label: 'سجل الدرجات' },
+    { key: 'live', label: 'الحصص المباشرة' },
+    { key: 'analytics', label: 'التحليلات' },
+    { key: 'announcements', label: 'الإعلانات' },
+    { key: 'assessments', label: 'التقييمات والاختبارات' },
+    { key: 'worksheets', label: 'الواجبات' },
+];
+
+function formatPanelDate(value) {
+    return value
+        ? new Date(value).toLocaleString('ar-QA-u-nu-latn', { timeZone: 'Asia/Qatar', dateStyle: 'medium', timeStyle: 'short' })
+        : '—';
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // INLINE GROUP SCHEDULE EDITOR (Color-Coded Weekly Timetable Grid)
@@ -565,14 +575,16 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                         <Icon name="video" class="w-4 h-4" />
                         <span>محتوى الدروس والاختبارات</span>
                     </button>
-                    <Link
-                        v-for="tab in externalTabs"
-                        :key="tab.label"
-                        :href="tab.href"
-                        class="btn-outline btn-sm font-bold"
+                    <button
+                        v-for="tab in internalTabs"
+                        :key="tab.key"
+                        type="button"
+                        class="btn-sm font-black"
+                        :class="activeView === tab.key ? 'btn-primary shadow-md' : 'btn-outline'"
+                        @click="activeView = tab.key"
                     >
                         {{ tab.label }}
-                    </Link>
+                    </button>
                 </nav>
             </header>
 
@@ -602,9 +614,10 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                                 </span>
                             </button>
 
-                            <Link
-                                :href="route('teacher.announcements', { from_group: group.id, group_id: group.id })"
-                                class="rounded-2xl border border-surface-200 p-4 hover:border-accent-500/60 dark:border-surface-700 bg-surface-900/40 transition-colors"
+                            <button
+                                type="button"
+                                class="rounded-2xl border border-surface-200 p-4 text-start hover:border-accent-500/60 dark:border-surface-700 bg-surface-900/40 transition-colors"
+                                @click="activeView = 'announcements'"
                             >
                                 <span class="flex items-center gap-2 font-black text-sm text-white">
                                     <Icon name="chat" class="w-4 h-4 text-orange-400" />
@@ -613,11 +626,12 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                                 <span class="mt-1.5 block text-xs text-surface-400">
                                     نشر التنبيهات والمواعيد الهامة وإرسال إشعارات مباشرة لطلاب المجموعة.
                                 </span>
-                            </Link>
+                            </button>
 
-                            <Link
-                                :href="route('teacher.worksheets.index', { groupId: group.id, from_group: group.id })"
-                                class="rounded-2xl border border-surface-200 p-4 hover:border-accent-500/60 dark:border-surface-700 bg-surface-900/40 transition-colors"
+                            <button
+                                type="button"
+                                class="rounded-2xl border border-surface-200 p-4 text-start hover:border-accent-500/60 dark:border-surface-700 bg-surface-900/40 transition-colors"
+                                @click="activeView = 'worksheets'"
                             >
                                 <span class="flex items-center gap-2 font-black text-sm text-white">
                                     <Icon name="assignment" class="w-4 h-4 text-primary-400" />
@@ -626,11 +640,12 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                                 <span class="mt-1.5 block text-xs text-surface-400">
                                     متابعة أوراق العمل وتصحيح تسليمات الطلاب داخل المجموعة.
                                 </span>
-                            </Link>
+                            </button>
 
-                            <Link
-                                :href="route('teacher.live-sessions', { from_group: group.id })"
-                                class="rounded-2xl border border-surface-200 p-4 hover:border-accent-500/60 dark:border-surface-700 bg-surface-900/40 transition-colors"
+                            <button
+                                type="button"
+                                class="rounded-2xl border border-surface-200 p-4 text-start hover:border-accent-500/60 dark:border-surface-700 bg-surface-900/40 transition-colors"
+                                @click="activeView = 'live'"
                             >
                                 <span class="flex items-center gap-2 font-black text-sm text-white">
                                     <Icon name="live" class="w-4 h-4 text-emerald-400" />
@@ -639,7 +654,7 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                                 <span class="mt-1.5 block text-xs text-surface-400">
                                     إنشاء الحصة وبدء البث المباشر وربط التسجيل للطلاب.
                                 </span>
-                            </Link>
+                            </button>
                         </div>
                     </article>
 
@@ -1044,6 +1059,104 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                         فتح الخطة الأكاديمية (فهرس المنهج)
                     </Link>
                 </div>
+            </section>
+
+            <!-- ═══ In-Group Panels: only this group's data, no general tabs ═══ -->
+            <section v-if="activeView === 'students'" class="card p-5 space-y-4">
+                <h2 class="font-black text-lg text-surface-900 dark:text-white">طلاب {{ group.name }}</h2>
+                <div v-if="groupPanels.students.length" class="divide-y divide-surface-100 dark:divide-surface-800">
+                    <div v-for="student in groupPanels.students" :key="student.id" class="flex items-center justify-between gap-3 py-3">
+                        <span class="font-bold text-surface-900 dark:text-white">{{ student.name }}</span>
+                        <span class="text-xs text-surface-400" dir="ltr">{{ student.email }}</span>
+                    </div>
+                </div>
+                <p v-else class="text-sm text-surface-400">لا يوجد طلاب في هذه المجموعة بعد.</p>
+            </section>
+
+            <section v-else-if="activeView === 'gradebook'" class="card p-5 space-y-4">
+                <h2 class="font-black text-lg text-surface-900 dark:text-white">سجل درجات {{ group.name }}</h2>
+                <div v-if="groupPanels.gradebook.length" class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead><tr class="text-surface-400 text-xs">
+                            <th class="text-start p-2">الطالب</th><th class="text-start p-2">التقييم</th>
+                            <th class="text-start p-2">النوع</th><th class="text-start p-2">الدرجة</th><th class="text-start p-2">الحالة</th>
+                        </tr></thead>
+                        <tbody>
+                            <tr v-for="row in groupPanels.gradebook" :key="row.id" class="border-t border-surface-100 dark:border-surface-800">
+                                <td class="p-2 font-bold text-surface-900 dark:text-white">{{ row.student?.name }}</td>
+                                <td class="p-2">{{ row.title }}</td>
+                                <td class="p-2">{{ row.kind_label }}</td>
+                                <td class="p-2">{{ row.earned ?? '—' }} / {{ row.maximum ?? '—' }}</td>
+                                <td class="p-2">{{ row.status === 'graded' ? 'تم التصحيح' : 'بانتظار التصحيح' }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p v-else class="text-sm text-surface-400">لا توجد درجات لطلاب هذه المجموعة بعد.</p>
+            </section>
+
+            <section v-else-if="activeView === 'live'" class="card p-5 space-y-4">
+                <h2 class="font-black text-lg text-surface-900 dark:text-white">الحصص المباشرة — {{ group.name }}</h2>
+                <div v-if="groupPanels.liveSessions.length" class="divide-y divide-surface-100 dark:divide-surface-800">
+                    <div v-for="session in groupPanels.liveSessions" :key="session.id" class="flex flex-wrap items-center justify-between gap-3 py-3">
+                        <div>
+                            <div class="font-bold text-surface-900 dark:text-white">{{ session.title }}</div>
+                            <div class="text-xs text-surface-400">{{ formatPanelDate(session.scheduled_at) }} بتوقيت قطر</div>
+                        </div>
+                        <a v-if="session.can_enter" :href="route('live-sessions.room', session.id)" target="_blank" rel="noopener noreferrer" class="btn-primary btn-sm font-black">دخول الحصة</a>
+                        <button v-else type="button" disabled class="btn-sm bg-surface-100 dark:bg-surface-800 text-surface-400 cursor-not-allowed border border-surface-200 dark:border-surface-700">
+                            {{ session.entry_state === 'before' ? 'يُفتح في موعد الحصة' : 'انتهت نافذة الدخول' }}
+                        </button>
+                    </div>
+                </div>
+                <p v-else class="text-sm text-surface-400">لا توجد حصص مباشرة لهذه المجموعة بعد.</p>
+            </section>
+
+            <section v-else-if="activeView === 'analytics'" class="card p-5 space-y-4">
+                <h2 class="font-black text-lg text-surface-900 dark:text-white">تحليلات {{ group.name }}</h2>
+                <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <div class="rounded-2xl border border-surface-200 dark:border-surface-700 p-4"><div class="text-2xl font-black">{{ groupPanels.analytics.students ?? 0 }}</div><div class="text-xs text-surface-400">طالب</div></div>
+                    <div class="rounded-2xl border border-surface-200 dark:border-surface-700 p-4"><div class="text-2xl font-black">{{ groupPanels.analytics.live_sessions ?? 0 }}</div><div class="text-xs text-surface-400">حصة مباشرة</div></div>
+                    <div class="rounded-2xl border border-surface-200 dark:border-surface-700 p-4"><div class="text-2xl font-black">{{ groupPanels.analytics.graded ?? 0 }}</div><div class="text-xs text-surface-400">تقييم تم تصحيحه</div></div>
+                    <div class="rounded-2xl border border-surface-200 dark:border-surface-700 p-4"><div class="text-2xl font-black">{{ groupPanels.analytics.needs_grading ?? 0 }}</div><div class="text-xs text-surface-400">بانتظار التصحيح</div></div>
+                </div>
+            </section>
+
+            <section v-else-if="activeView === 'announcements'" class="card p-5 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h2 class="font-black text-lg text-surface-900 dark:text-white">إعلانات {{ group.name }}</h2>
+                    <Link :href="route('teacher.announcements', { from_group: group.id, group_id: group.id })" class="btn-outline btn-sm font-bold">نشر إعلان جديد</Link>
+                </div>
+                <div v-if="groupPanels.announcements.length" class="space-y-3">
+                    <article v-for="item in groupPanels.announcements" :key="item.id" class="rounded-2xl border border-surface-200 dark:border-surface-700 p-4">
+                        <div class="font-black text-surface-900 dark:text-white">{{ item.title }}</div>
+                        <p class="text-sm text-surface-500 mt-1">{{ item.body }}</p>
+                        <div class="text-xs text-surface-400 mt-2">{{ formatPanelDate(item.published_at) }}</div>
+                    </article>
+                </div>
+                <p v-else class="text-sm text-surface-400">لا توجد إعلانات لهذه المجموعة بعد.</p>
+            </section>
+
+            <section v-else-if="activeView === 'assessments'" class="card p-5 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h2 class="font-black text-lg text-surface-900 dark:text-white">تقييمات واختبارات {{ group.name }}</h2>
+                    <Link :href="route('teacher.assessments.index', { group_id: group.id, from_group: group.id })" class="btn-outline btn-sm font-bold">إدارة التقييمات</Link>
+                </div>
+                <div v-if="groupPanels.assessments.length" class="divide-y divide-surface-100 dark:divide-surface-800">
+                    <div v-for="item in groupPanels.assessments" :key="item.id" class="py-3 font-bold text-surface-900 dark:text-white">{{ item.title }}</div>
+                </div>
+                <p v-else class="text-sm text-surface-400">لا توجد اختبارات لهذه المجموعة بعد.</p>
+            </section>
+
+            <section v-else-if="activeView === 'worksheets'" class="card p-5 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h2 class="font-black text-lg text-surface-900 dark:text-white">واجبات {{ group.name }}</h2>
+                    <Link :href="route('teacher.worksheets.index', { groupId: group.id, from_group: group.id })" class="btn-outline btn-sm font-bold">إدارة الواجبات والتسليمات</Link>
+                </div>
+                <div v-if="groupPanels.worksheets.length" class="divide-y divide-surface-100 dark:divide-surface-800">
+                    <div v-for="item in groupPanels.worksheets" :key="item.id" class="py-3 font-bold text-surface-900 dark:text-white">{{ item.title }}</div>
+                </div>
+                <p v-else class="text-sm text-surface-400">لا توجد واجبات لهذه المجموعة بعد.</p>
             </section>
         </div>
     </DashboardLayout>

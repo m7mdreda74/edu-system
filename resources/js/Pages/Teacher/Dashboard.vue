@@ -89,12 +89,17 @@ defineProps({
                         <div class="flex items-center justify-between gap-2 pt-2 border-t border-surface-800">
                             <span class="text-xs text-surface-400 truncate">{{ session.title }}</span>
                             <a
+                                v-if="session.can_enter"
                                 :href="session.room_url"
                                 class="btn-primary btn-sm shrink-0 flex items-center gap-1.5 shadow-sm font-black"
                             >
                                 <Icon name="live" class="w-3.5 h-3.5" />
                                 <span>دخول الحصة</span>
                             </a>
+                            <button v-else type="button" disabled class="btn-sm shrink-0 flex items-center gap-1.5 bg-surface-800 text-surface-400 cursor-not-allowed border border-surface-700 font-black">
+                                <Icon name="clock" class="w-3.5 h-3.5" />
+                                <span>يُفتح في موعد الحصة</span>
+                            </button>
                         </div>
                     </div>
                 </div>

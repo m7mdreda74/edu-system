@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domain\Academic\Models\GradeLevel;
 use App\Domain\Academic\Models\Subject;
+use App\Domain\Learning\Models\LiveSession;
 use App\Domain\Scheduling\Models\PrivateSessionSlot;
 use App\Domain\Scheduling\Models\SessionBooking;
 use App\Domain\Scheduling\Models\TeachingAssignment;
@@ -148,4 +149,47 @@ it('provides filter fields and only the owning teacher groups and private bookin
             ->where('privateSlots.0.grade.stage', 'secondary')
             ->where('privateSlots.0.grade.track', 'science')
             ->where('privateSlots.0.students.0.id', $fixture['student']->id));
+});
+
+
+it('serves group-details panels scoped to the opened group only', function (): void {
+    $fixture = teacherGroupFixture();
+
+    $otherGroup = TeachingGroup::factory()->create([
+        'teaching_assignment_id' => $fixture['assignment']->id,
+    ]);
+    $otherStudent = User::factory()->create(['name' => 'Other Group Student']);
+    $otherStudent->assignRole('student');
+    SessionBooking::create([
+        'student_id' => $otherStudent->id,
+        'teaching_group_id' => $otherGroup->id,
+        'status' => 'confirmed',
+        'booked_at' => now(),
+    ]);
+
+    LiveSession::create([
+        'teacher_id' => $fixture['teacher']->id,
+        'teaching_group_id' => $fixture['group']->id,
+        'title' => 'حصة المجموعة المفتوحة',
+        'scheduled_at' => now()->addDay(),
+        'status' => LiveSession::STATUS_SCHEDULED,
+    ]);
+    LiveSession::create([
+        'teacher_id' => $fixture['teacher']->id,
+        'teaching_group_id' => $otherGroup->id,
+        'title' => 'حصة مجموعة أخرى',
+        'scheduled_at' => now()->addDay(),
+        'status' => LiveSession::STATUS_SCHEDULED,
+    ]);
+
+    $this->actingAs($fixture['teacher'])
+        ->get(route('teacher.groups.workspace', ['groupId' => $fixture['group']->id]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Teacher/GroupWorkspace')
+            ->where('groupPanels.students.0.id', $fixture['student']->id)
+            ->where('groupPanels.students', fn ($students) => count($students) === 1)
+            ->where('groupPanels.liveSessions.0.title', 'حصة المجموعة المفتوحة')
+            ->where('groupPanels.liveSessions', fn ($sessions) => count($sessions) === 1)
+            ->where('groupPanels.analytics.students', 1));
 });

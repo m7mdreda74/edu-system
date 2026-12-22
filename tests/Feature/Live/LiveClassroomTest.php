@@ -71,8 +71,8 @@ beforeEach(function (): void {
         'teacher_id' => $this->teacher->id,
         'teaching_group_id' => $this->group->id,
         'title' => 'مراجعة مباشرة',
-        'scheduled_at' => now()->addHour(),
-        'started_at' => now(),
+        'scheduled_at' => now()->subMinutes(10),
+        'started_at' => now()->subMinutes(10),
         'status' => LiveSession::STATUS_LIVE,
     ]);
 });
@@ -179,7 +179,7 @@ it('records a student live-room visit and notifies the linked parent', function 
     );
 });
 
-it('lets the teacher enter a scheduled Jitsi room for setup without creating student attendance', function (): void {
+it('lets the teacher enter a scheduled Jitsi room inside its entry window without creating student attendance', function (): void {
     $this->session->update(['status' => LiveSession::STATUS_SCHEDULED]);
 
     $this->actingAs($this->teacher)
@@ -219,7 +219,7 @@ it('lets only the teacher start from the room and end the live class', function 
 
     $this->actingAs($this->student)
         ->get(route('live-sessions.room', $this->session->id))
-        ->assertForbidden();
+        ->assertOk();
 
     $this->actingAs($this->teacher)
         ->patch(route('teacher.live-sessions.status', $this->session->id), [
@@ -415,3 +415,88 @@ it('allows a student with a confirmed seat booking to enter the live room even w
             ->where('user.isTeacher', false));
 });
 
+
+
+it('locks room entry before the scheduled time for teacher and student', function (): void {
+    $this->session->update([
+        'status' => LiveSession::STATUS_SCHEDULED,
+        'scheduled_at' => now()->addMinutes(30),
+        'started_at' => null,
+    ]);
+
+    $this->actingAs($this->teacher)
+        ->get(route('live-sessions.room', $this->session->id))
+        ->assertForbidden();
+    $this->actingAs($this->student)
+        ->get(route('live-sessions.room', $this->session->id))
+        ->assertForbidden();
+    $this->actingAs($this->teacher)
+        ->postJson(route('teacher.live-sessions.start', $this->session->id))
+        ->assertStatus(422);
+    $this->actingAs($this->student)
+        ->postJson(route('live-sessions.attendance.join', $this->session->id))
+        ->assertForbidden();
+});
+
+it('locks room entry after one hour even if someone already entered and left', function (): void {
+    $this->session->update([
+        'status' => LiveSession::STATUS_LIVE,
+        'scheduled_at' => now()->subMinutes(61),
+        'started_at' => now()->subMinutes(55),
+    ]);
+    $this->session->attendees()->create([
+        'user_id' => $this->student->id,
+        'joined_at' => now()->subMinutes(50),
+        'left_at' => now()->subMinutes(40),
+    ]);
+
+    $this->actingAs($this->teacher)
+        ->get(route('live-sessions.room', $this->session->id))
+        ->assertForbidden();
+    $this->actingAs($this->student)
+        ->get(route('live-sessions.room', $this->session->id))
+        ->assertForbidden();
+    $this->actingAs($this->student)
+        ->postJson(route('live-sessions.attendance.join', $this->session->id))
+        ->assertForbidden();
+});
+
+it('allows teacher and student entry inside the one-hour window', function (): void {
+    $this->session->update([
+        'status' => LiveSession::STATUS_SCHEDULED,
+        'scheduled_at' => now()->subMinutes(59),
+        'started_at' => null,
+    ]);
+
+    $this->actingAs($this->teacher)
+        ->get(route('live-sessions.room', $this->session->id))
+        ->assertOk();
+    $this->actingAs($this->student)
+        ->get(route('live-sessions.room', $this->session->id))
+        ->assertOk();
+});
+
+it('lists teacher live sessions in ascending scheduled order', function (): void {
+    LiveSession::create([
+        'teacher_id' => $this->teacher->id,
+        'teaching_group_id' => $this->group->id,
+        'title' => 'حصة أبكر',
+        'scheduled_at' => now()->subDays(2),
+        'status' => LiveSession::STATUS_ENDED,
+    ]);
+    LiveSession::create([
+        'teacher_id' => $this->teacher->id,
+        'teaching_group_id' => $this->group->id,
+        'title' => 'حصة لاحقة',
+        'scheduled_at' => now()->addDays(2),
+        'status' => LiveSession::STATUS_SCHEDULED,
+    ]);
+
+    $this->actingAs($this->teacher)
+        ->get(route('teacher.live-sessions'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Teacher/LiveSessions')
+            ->where('sessions.0.title', 'حصة أبكر')
+            ->where('sessions.2.title', 'حصة لاحقة'));
+});

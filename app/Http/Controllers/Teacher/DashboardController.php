@@ -238,6 +238,7 @@ class DashboardController extends Controller
                     'is_auto' => $session->description === AutoScheduleLiveSessions::AUTO_DESCRIPTION,
                     'status' => $session->status,
                     'room_url' => route('live-sessions.room', $session->id),
+                    'can_enter' => $session->entryWindowOpen(),
                 ];
             });
 

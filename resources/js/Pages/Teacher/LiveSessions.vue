@@ -20,11 +20,61 @@ const props = defineProps({
     attendanceReport: { type: Array, default: () => [] },
 });
 
+const sessionSearch = ref('');
+const sessionSubject = ref('');
+const sessionStage = ref('');
+const sessionGrade = ref('');
+const sessionTrack = ref('');
+
+function sessionAssignment(session) {
+    return session.teaching_group?.assignment || session.private_session_slot?.assignment || null;
+}
+
+const filterOptions = computed(() => {
+    const subjects = new Map(); const stages = new Set(); const grades = new Map(); const tracks = new Set();
+    for (const session of props.sessions) {
+        const assignment = sessionAssignment(session);
+        if (assignment?.subject) subjects.set(assignment.subject.id, assignment.subject.name);
+        const grade = assignment?.grade_level;
+        if (grade) {
+            grades.set(grade.id, grade.name);
+            if (grade.stage) stages.add(grade.stage);
+            if (grade.track) tracks.add(grade.track);
+        }
+    }
+    return {
+        subjects: [...subjects].map(([id, name]) => ({ id, name })),
+        stages: [...stages],
+        grades: [...grades].map(([id, name]) => ({ id, name })),
+        tracks: [...tracks],
+    };
+});
+
+const filteredSessions = computed(() => props.sessions.filter((session) => {
+    const assignment = sessionAssignment(session);
+    const grade = assignment?.grade_level;
+    if (sessionSubject.value && String(assignment?.subject?.id) !== String(sessionSubject.value)) return false;
+    if (sessionStage.value && grade?.stage !== sessionStage.value) return false;
+    if (sessionGrade.value && String(grade?.id) !== String(sessionGrade.value)) return false;
+    if (sessionTrack.value && grade?.track !== sessionTrack.value) return false;
+    if (sessionSearch.value) {
+        const haystack = [session.title, session.teaching_group?.name, assignment?.subject?.name, grade?.name]
+            .filter(Boolean).join(' ').toLowerCase();
+        if (!haystack.includes(sessionSearch.value.trim().toLowerCase())) return false;
+    }
+    return true;
+}));
+
+function resetSessionFilters() {
+    sessionSearch.value = ''; sessionSubject.value = ''; sessionStage.value = '';
+    sessionGrade.value = ''; sessionTrack.value = '';
+}
+
 const {
     data: paginatedSessions,
     pagination: sessionsPagination,
     setPage: setSessionsPage,
-} = useClientPagination(computed(() => props.sessions));
+} = useClientPagination(filteredSessions);
 const {
     data: paginatedAttendance,
     pagination: attendancePagination,
@@ -116,12 +166,17 @@ function formatQatarDateTime(value) {
     });
 }
 
-function isSessionReadyToStart(session) {
-    if (session.status === 'live') return true;
-    if (session.status !== 'scheduled' || isOverdueSession(session)) return false;
+function entryState(session) {
     const scheduledTime = new Date(session.scheduled_at).getTime();
-    // Teacher can start session 15 minutes before scheduled start time or any time after
-    return (scheduledTime - Date.now()) <= (15 * 60 * 1000);
+    if (Number.isNaN(scheduledTime)) return 'closed';
+    if (Date.now() < scheduledTime) return 'before';
+    if (Date.now() <= scheduledTime + (60 * 60 * 1000)) return 'open';
+    return 'closed';
+}
+
+function isSessionReadyToStart(session) {
+    if (!['scheduled', 'live'].includes(session.status)) return false;
+    return entryState(session) === 'open';
 }
 
 async function startAndEnterSession(session) {
@@ -344,6 +399,31 @@ function formatDate(value) {
                 </div>
             </div>
 
+            <!-- Search filters, same pattern as the rest of the system -->
+            <div class="card p-4 flex flex-wrap items-center gap-3">
+                <div class="relative flex-1 min-w-[220px]">
+                    <Icon name="search" class="w-5 h-5 text-surface-400 absolute start-3 top-1/2 -translate-y-1/2" />
+                    <input v-model="sessionSearch" type="search" placeholder="ابحث بعنوان الحصة أو المجموعة أو المادة..." class="input ps-10 w-full" />
+                </div>
+                <select v-model="sessionSubject" aria-label="المادة" class="input text-sm w-auto min-w-[150px]">
+                    <option value="">المادة</option>
+                    <option v-for="subject in filterOptions.subjects" :key="subject.id" :value="subject.id">{{ subject.name }}</option>
+                </select>
+                <select v-model="sessionStage" aria-label="المرحلة" class="input text-sm w-auto min-w-[130px]">
+                    <option value="">المرحلة</option>
+                    <option v-for="stage in filterOptions.stages" :key="stage" :value="stage">{{ stage }}</option>
+                </select>
+                <select v-model="sessionGrade" aria-label="الصف" class="input text-sm w-auto min-w-[130px]">
+                    <option value="">الصف</option>
+                    <option v-for="grade in filterOptions.grades" :key="grade.id" :value="grade.id">{{ grade.name }}</option>
+                </select>
+                <select v-model="sessionTrack" aria-label="المسار" class="input text-sm w-auto min-w-[130px]">
+                    <option value="">المسار</option>
+                    <option v-for="track in filterOptions.tracks" :key="track" :value="track">{{ track }}</option>
+                </select>
+                <button v-if="sessionSearch || sessionSubject || sessionStage || sessionGrade || sessionTrack" type="button" class="btn-ghost btn-sm" @click="resetSessionFilters">مسح الفلاتر</button>
+            </div>
+
             <!-- List of Sessions -->
             <div class="card data-table-card">
                 <div class="data-table-scroll no-scrollbar">
@@ -405,10 +485,16 @@ function formatDate(value) {
                                     </div>
                                 </td>
                                 <td class="p-4">
-                                    <div v-if="['scheduled', 'live'].includes(session.status) && !isOverdueSession(session)">
+                                    <div v-if="['scheduled', 'live'].includes(session.status) && entryState(session) === 'open'">
                                         <a :href="route('live-sessions.room', session.id)" target="_blank" rel="noopener noreferrer" class="text-primary-500 hover:underline text-xs block truncate max-w-[180px]">
-                                            دخول غرفة Jitsi
+                                            دخول الحصة
                                         </a>
+                                    </div>
+                                    <div v-else-if="['scheduled', 'live'].includes(session.status) && entryState(session) === 'before'" class="text-xs text-surface-400">
+                                        يُفتح في موعد الحصة
+                                    </div>
+                                    <div v-else-if="['scheduled', 'live'].includes(session.status)" class="text-xs text-red-400">
+                                        انتهت نافذة الدخول
                                     </div>
                                     <div v-else-if="session.status === 'cancelled' || isOverdueSession(session)" class="text-xs text-red-400">
                                         الحصة ملغية (غير متاحة)
@@ -425,7 +511,7 @@ function formatDate(value) {
                                 <td class="data-table-actions p-3">
                                     <div class="flex max-w-[24rem] flex-wrap items-center gap-2">
                                         <!-- Ready to start / At session time -->
-                                        <template v-if="session.status === 'scheduled' && !isOverdueSession(session)">
+                                        <template v-if="session.status === 'scheduled'">
                                             <button
                                                 v-if="isSessionReadyToStart(session)"
                                                 type="button"
@@ -445,13 +531,13 @@ function formatDate(value) {
                                                 :title="'يُفتح زر بدء الحصة في موعدها (' + formatDate(session.scheduled_at) + ')'" aria-label="'يُفتح زر بدء الحصة في موعدها (' + formatDate(session.scheduled_at) + ')'"
                                             >
                                                 <Icon name="clock" class="w-3.5 h-3.5 text-surface-400" />
-                                                <span>يُفتح في موعد الحصة</span>
+                                                <span>{{ entryState(session) === 'before' ? 'يُفتح في موعد الحصة' : 'انتهت نافذة الدخول' }}</span>
                                             </button>
                                         </template>
 
                                         <!-- Live now -->
                                         <a
-                                            v-if="session.status === 'live'"
+                                            v-if="session.status === 'live' && entryState(session) === 'open'"
                                             :href="route('live-sessions.room', session.id)"
                                             target="_blank"
                                             rel="noopener noreferrer"
@@ -472,9 +558,9 @@ function formatDate(value) {
                                     </div>
                                 </td>
                             </tr>
-                            <tr v-if="sessions.length === 0">
+                            <tr v-if="filteredSessions.length === 0">
                                 <td colspan="6" class="p-8 text-center text-surface-400">
-                                    لا توجد حصص مجدولة حالياً. قم بجدولة أول حصة لك.
+                                    لا توجد حصص مطابقة حالياً.
                                 </td>
                             </tr>
                         </tbody>

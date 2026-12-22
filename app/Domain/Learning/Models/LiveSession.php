@@ -22,6 +22,9 @@ class LiveSession extends Model
     /** A live room is stale after the longest supported class plus a buffer. */
     private const LIVE_WINDOW_HOURS = 12;
 
+    /** Client rule: room entry opens at the scheduled time and locks one hour later. */
+    public const ENTRY_WINDOW_MINUTES = 60;
+
     public const STATUS_SCHEDULED = 'scheduled';
 
     public const STATUS_LIVE = 'live';
@@ -103,6 +106,18 @@ class LiveSession extends Model
         return $this->status === self::STATUS_LIVE
             && $this->started_at !== null
             && $this->started_at->greaterThanOrEqualTo(now()->subHours(self::LIVE_WINDOW_HOURS));
+    }
+
+    public function entryWindowOpen(): bool
+    {
+        if ($this->scheduled_at === null) {
+            return false;
+        }
+
+        $now = now();
+
+        return $now->greaterThanOrEqualTo($this->scheduled_at)
+            && $now->lessThanOrEqualTo($this->scheduled_at->copy()->addMinutes(self::ENTRY_WINDOW_MINUTES));
     }
 
     public function isPrivate(): bool

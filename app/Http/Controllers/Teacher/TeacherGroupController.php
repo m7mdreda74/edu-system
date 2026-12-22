@@ -8,6 +8,8 @@ use App\Application\Scheduling\Services\AutoScheduleLiveSessions;
 use App\Application\Scheduling\Services\TeacherPrivateSlotsForGroups;
 use App\Domain\Academic\Models\AcademicTerm;
 use App\Domain\Learning\Models\GroupMaterial;
+use App\Application\Learning\Services\TeacherGradebookService;
+use App\Domain\Learning\Models\LiveSession;
 use App\Domain\Learning\Models\Worksheet;
 use App\Domain\Scheduling\Models\TeachingAssignment;
 use App\Domain\Scheduling\Models\TeachingGroup;
@@ -346,9 +348,100 @@ class TeacherGroupController extends Controller
                 ])->values(),
             ],
             'studentsCount' => $this->rosterRows(collect([$group->id]))->distinct()->count('student_id'),
+            'groupPanels' => $this->groupPanels($group),
             'allTeacherAppointments' => $allTeacherAppointments,
             'curriculum' => $curriculumPayload,
         ]);
+    }
+
+    /**
+     * Client request: every group-details tab shows only the opened group,
+     * inside the details page — no navigation out to general tabs.
+     *
+     * @return array<string, mixed>
+     */
+    private function groupPanels(TeachingGroup $group): array
+    {
+        $studentIds = $this->rosterRows(collect([$group->id]))
+            ->pluck('student_id')
+            ->unique()
+            ->values();
+
+        $students = User::query()
+            ->whereIn('id', $studentIds)
+            ->orderBy('name')
+            ->get(['id', 'name', 'email', 'avatar'])
+            ->map(fn (User $student): array => $student->only(['id', 'name', 'email', 'avatar']))
+            ->values();
+
+        $gradebookRows = collect();
+        if ($group->assignment) {
+            $result = app(TeacherGradebookService::class)->forTeacher(Auth::user(), (int) $group->teaching_assignment_id);
+            $gradebookRows = collect($result['rows'] ?? [])
+                ->filter(fn (array $row): bool => $studentIds->contains($row['student']['id'] ?? null))
+                ->take(100)
+                ->values();
+        }
+
+        $liveSessions = $group->liveSessions()
+            ->orderBy('scheduled_at')
+            ->get()
+            ->map(fn (LiveSession $session): array => [
+                'id' => $session->id,
+                'title' => $session->title,
+                'status' => $session->status,
+                'scheduled_at' => $session->scheduled_at?->toIso8601String(),
+                'can_enter' => in_array($session->status, [LiveSession::STATUS_SCHEDULED, LiveSession::STATUS_LIVE], true)
+                    && $session->entryWindowOpen(),
+                'entry_state' => $session->scheduled_at !== null && now()->lessThan($session->scheduled_at)
+                    ? 'before'
+                    : ($session->entryWindowOpen() ? 'open' : 'closed'),
+            ])
+            ->values();
+
+        return [
+            'students' => $students,
+            'gradebook' => $gradebookRows,
+            'liveSessions' => $liveSessions,
+            'announcements' => $group->announcements()
+                ->latest('published_at')
+                ->limit(20)
+                ->get()
+                ->map(fn ($announcement): array => [
+                    'id' => $announcement->id,
+                    'title' => $announcement->title,
+                    'body' => $announcement->body,
+                    'published_at' => $announcement->published_at?->toIso8601String(),
+                ])
+                ->values(),
+            'assessments' => $group->quizzes()
+                ->when(
+                    \Illuminate\Support\Facades\Schema::hasColumn('quizzes', 'teaching_group_id'),
+                    fn ($query) => $query->where(fn ($q) => $q->where('teaching_group_id', $group->id)->orWhereNull('teaching_group_id')),
+                )
+                ->latest('id')
+                ->limit(50)
+                ->get(['id', 'title'])
+                ->map(fn ($quiz): array => ['id' => $quiz->id, 'title' => $quiz->title])
+                ->values(),
+            'worksheets' => $group->worksheets()
+                ->when(
+                    \Illuminate\Support\Facades\Schema::hasColumn('worksheets', 'teaching_group_id'),
+                    fn ($query) => $query->where(fn ($q) => $q->where('teaching_group_id', $group->id)->orWhereNull('teaching_group_id')),
+                )
+                ->latest('id')
+                ->limit(50)
+                ->get(['id', 'title', 'type'])
+                ->map(fn ($sheet): array => ['id' => $sheet->id, 'title' => $sheet->title, 'type' => $sheet->type])
+                ->values(),
+            'analytics' => [
+                'students' => $students->count(),
+                'live_sessions' => $liveSessions->count(),
+                'gradebook_rows' => $gradebookRows->count(),
+                'graded' => $gradebookRows->where('status', 'graded')->count(),
+                'needs_grading' => $gradebookRows->where('status', 'needs_grading')->count(),
+            ],
+        ];
     }
 
     public function rosterPage(int $groupId): Response

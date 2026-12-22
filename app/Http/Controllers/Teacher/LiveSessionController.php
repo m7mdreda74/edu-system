@@ -71,10 +71,10 @@ class LiveSessionController extends Controller
         $sessions = LiveSession::with([
             'teachingGroup:id,name,teaching_assignment_id,timezone,is_private,capacity',
             'teachingGroup.assignment.subject:id,name',
-            'teachingGroup.assignment.gradeLevel:id,name',
+            'teachingGroup.assignment.gradeLevel:id,name,stage,track',
             'privateSessionSlot:id,teaching_assignment_id,starts_at,ends_at,is_free_intro,timezone',
             'privateSessionSlot.assignment.subject:id,name',
-            'privateSessionSlot.assignment.gradeLevel:id,name',
+            'privateSessionSlot.assignment.gradeLevel:id,name,stage,track',
             'privateSessionSlot.booking.student:id,name,email',
             'attendees:id,live_session_id,user_id,joined_at,left_at',
             'attendees.user:id,name,email',
@@ -82,7 +82,7 @@ class LiveSessionController extends Controller
             'apology.makeupSession:id,title,scheduled_at,status',
         ])
             ->where('teacher_id', $teacherId)
-            ->latest('scheduled_at')
+            ->orderBy('scheduled_at')
             ->get();
 
         $groupIds = $sessions->pluck('teaching_group_id')->filter()->unique()->values();
@@ -427,6 +427,11 @@ class LiveSessionController extends Controller
                 in_array($session->status, [LiveSession::STATUS_SCHEDULED, LiveSession::STATUS_LIVE], true),
                 422,
                 'لا يمكن بدء هذه الحصة من الغرفة.',
+            );
+            abort_unless(
+                $session->entryWindowOpen(),
+                422,
+                'لا يمكن بدء الحصة قبل موعدها أو بعد مرور ساعة على موعدها.',
             );
 
             if ($session->status === LiveSession::STATUS_SCHEDULED) {
