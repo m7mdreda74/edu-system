@@ -49,7 +49,7 @@ it('notifies admins when a teacher starts and ends a live class', function () {
         'teacher_id' => $this->teacher->id,
         'teaching_group_id' => $this->group->id,
         'title' => 'حصة مراجعة',
-        'scheduled_at' => now()->addHour(),
+        'scheduled_at' => now()->subMinutes(5),
         'status' => LiveSession::STATUS_SCHEDULED,
     ]);
 

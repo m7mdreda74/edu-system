@@ -243,20 +243,35 @@ class LiveSessionRoomController extends Controller
 
         $isTeacher = $session->teacher_id === $user->id;
 
-        if ($isTeacher) {
-            abort_unless(
-                in_array($session->status, [LiveSession::STATUS_SCHEDULED, LiveSession::STATUS_LIVE], true),
-                403,
-                'لا يمكن فتح حصة انتهت.',
-            );
+        abort_unless(
+            in_array($session->status, [LiveSession::STATUS_SCHEDULED, LiveSession::STATUS_LIVE], true),
+            403,
+            'لا يمكن فتح حصة انتهت.',
+        );
+        $this->assertEntryWindowOpen($session);
 
+        if ($isTeacher) {
             return true;
         }
 
-        abort_if(! $session->isLive(), 403, 'الحصة لم تبدأ بعد.');
         abort_unless($this->studentMayJoin($session, $user), 403, 'غير مصرح لك بدخول هذه الحصة.');
 
         return false;
+    }
+
+    private function assertEntryWindowOpen(LiveSession $session): void
+    {
+        if ($session->entryWindowOpen()) {
+            return;
+        }
+
+        abort_if(
+            $session->scheduled_at !== null && now()->lessThan($session->scheduled_at),
+            403,
+            'لم يحن موعد الحصة بعد. يُفتح الدخول في موعد الحصة.',
+        );
+
+        abort(403, 'انتهت نافذة دخول هذه الحصة. لا يُفتح الدخول إلا بحصة تعويضية جديدة.');
     }
 
     private function authorizeStudentAttendance(LiveSession $session, User $user, bool $joining): void
@@ -268,13 +283,20 @@ class LiveSessionRoomController extends Controller
 
         abort_if($session->teacher_id === $user->id || ! $user->hasRole('student'), 403, 'غير مصرح لك بتسجيل حضور هذه الحصة.');
         abort_if($session->status === LiveSession::STATUS_CANCELLED, 403, 'تم إلغاء هذه الحصة.');
-        abort_unless(
-            $joining
-                ? $session->isLive()
-                : in_array($session->status, [LiveSession::STATUS_LIVE, LiveSession::STATUS_ENDED], true),
-            403,
-            $joining ? 'الحصة لم تبدأ بعد.' : 'لا يمكن تسجيل الخروج من هذه الحصة الآن.',
-        );
+        if ($joining) {
+            abort_unless(
+                in_array($session->status, [LiveSession::STATUS_SCHEDULED, LiveSession::STATUS_LIVE], true),
+                403,
+                'لا يمكن دخول حصة انتهت.',
+            );
+            $this->assertEntryWindowOpen($session);
+        } else {
+            abort_unless(
+                in_array($session->status, [LiveSession::STATUS_SCHEDULED, LiveSession::STATUS_LIVE, LiveSession::STATUS_ENDED], true),
+                403,
+                'لا يمكن تسجيل الخروج من هذه الحصة الآن.',
+            );
+        }
         abort_unless($this->studentMayJoin($session, $user), 403, 'غير مصرح لك بهذه الحصة.');
     }
 

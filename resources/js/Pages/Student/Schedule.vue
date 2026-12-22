@@ -12,6 +12,15 @@ const props = defineProps({
     groups:       { type: Array, default: () => [] },
 });
 
+
+function entryState(session) {
+    const scheduledTime = new Date(session.scheduled_at).getTime();
+    if (Number.isNaN(scheduledTime)) return 'closed';
+    if (Date.now() < scheduledTime) return 'before';
+    if (Date.now() <= scheduledTime + (60 * 60 * 1000)) return 'open';
+    return 'closed';
+}
+
 let pollTimer = null;
 
 // Subject tab: 'all' | number (subject.id)
@@ -501,22 +510,21 @@ function formatDateShort(isoString, timezone) {
 
                                 <div class="shrink-0">
                                     <Link
-                                        v-if="session.status === 'live'"
+                                        v-if="['scheduled', 'live'].includes(session.status) && entryState(session) === 'open'"
                                         :href="route('live-sessions.room', session.id)"
                                         class="btn-primary btn-sm flex items-center gap-1.5 shadow-md shadow-primary-500/20 font-bold"
                                     >
                                         <span class="w-2 h-2 rounded-full bg-red-400 animate-ping"></span>
-                                        <span>دخول الحصة الآن 🔴</span>
+                                        <span>دخول الحصة 🔴</span>
                                     </Link>
                                     <button
                                         v-else
                                         type="button"
                                         disabled
                                         class="btn-sm bg-surface-100 dark:bg-surface-800 text-surface-400 dark:text-surface-500 cursor-not-allowed flex items-center gap-1.5 border border-surface-200 dark:border-surface-700"
-                                        title="يتفعل زر الدخول فور بدء المعلم للحصة" aria-label="يتفعل زر الدخول فور بدء المعلم للحصة"
                                     >
                                         <Icon name="clock" class="w-3.5 h-3.5 text-surface-400" />
-                                        <span>بانتظار بدء المعلم</span>
+                                        <span>{{ entryState(session) === 'before' ? 'يُفتح في موعد الحصة' : 'انتهت نافذة الدخول' }}</span>
                                     </button>
                                 </div>
                             </article>

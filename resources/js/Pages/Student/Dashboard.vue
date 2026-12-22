@@ -24,6 +24,15 @@ function respondToParentLink(linkId, action) {
     });
 }
 
+
+function entryState(session) {
+    const scheduledTime = new Date(session.scheduled_at).getTime();
+    if (Number.isNaN(scheduledTime)) return 'closed';
+    if (Date.now() < scheduledTime) return 'before';
+    if (Date.now() <= scheduledTime + (60 * 60 * 1000)) return 'open';
+    return 'closed';
+}
+
 function formatDateTime(value) {
     if (!value) return '';
     return new Date(value).toLocaleString('ar-QA-u-nu-latn', {
@@ -266,16 +275,16 @@ const greetingTime = computed(() => {
                         </div>
 
                         <Link
-                            v-if="session.status === 'live'"
+                            v-if="['scheduled', 'live'].includes(session.status) && entryState(session) === 'open'"
                             :href="route('live-sessions.room', session.id)"
                             class="btn-primary btn-sm shrink-0 flex items-center gap-1.5 animate-pulse font-bold"
                         >
                             <span class="w-2 h-2 rounded-full bg-red-400 animate-ping"></span>
-                            <span>ادخل الآن 🔴</span>
+                            <span>دخول الحصة 🔴</span>
                         </Link>
-                        <span v-else class="badge-gray text-[10px] shrink-0 flex items-center gap-1" title="يُتاح الدخول فور بدء المعلم للحصة">
+                        <span v-else class="badge-gray text-[10px] shrink-0 flex items-center gap-1">
                             <Icon name="clock" class="w-3 h-3 text-surface-400" />
-                            <span>بانتظار بدء المعلم</span>
+                            <span>{{ entryState(session) === 'before' ? 'يُفتح في موعد الحصة' : 'انتهت نافذة الدخول' }}</span>
                         </span>
                     </div>
                 </div>
