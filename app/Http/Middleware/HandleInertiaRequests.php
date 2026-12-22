@@ -14,9 +14,8 @@ class HandleInertiaRequests extends Middleware
 {
     protected $rootView = 'app';
 
-    /** Settings keys read from shared props anywhere in resources/js. */
+    /** Settings keys read from shared props on every page (layouts/theme). */
     private const SHARED_SETTING_KEYS = [
-        // Layouts / theme / welcome popup (every page)
         'platform_name', 'site_theme', 'contact_email', 'contact_phone',
         'whatsapp_url', 'navbar_links', 'footer_links', 'footer_social_links',
         'footer_desc', 'welcome_popup_active', 'welcome_popup_title',
@@ -27,7 +26,15 @@ class HandleInertiaRequests extends Middleware
         'welcome_popup_item5_label', 'welcome_popup_item5_url',
         'welcome_popup_item6_label', 'welcome_popup_item6_url',
         'welcome_popup_bottom_label', 'welcome_popup_bottom_url',
-        // Public pages (Home / About / Contact / OurApps / StudentsResults)
+    ];
+
+    /**
+     * Public-page content keys (Home / About / Contact / OurApps /
+     * StudentsResults). These are the heavy JSON blobs; sending them with
+     * every login/admin/teacher/student page added ~20 KB to each payload
+     * for content those pages never render.
+     */
+    private const PUBLIC_SETTING_KEYS = [
         'home_hero_badge', 'home_hero_title', 'home_hero_subtitle',
         'home_hero_desc', 'home_hero_btn1', 'home_hero_btn2', 'home_features',
         'home_results', 'home_why_choose_us', 'home_youtube_videos',
@@ -51,6 +58,10 @@ class HandleInertiaRequests extends Middleware
     {
         $user = $request->user();
         $needsGradeLevels = $request->routeIs('register', 'admin.users');
+        $isPublicPage = $request->routeIs(
+            'home', 'grades.*', 'subjects.teachers', 'teachers.*',
+            'about', 'contact', 'our_apps', 'students_results',
+        );
 
         return [
             ...parent::share($request),
@@ -102,7 +113,9 @@ class HandleInertiaRequests extends Middleware
             // controllers. Values still come from the 6h cached registry.
             'settings' => fn () => array_intersect_key(
                 PlatformSetting::getAllCached(),
-                array_flip(self::SHARED_SETTING_KEYS),
+                array_flip($isPublicPage
+                    ? [...self::SHARED_SETTING_KEYS, ...self::PUBLIC_SETTING_KEYS]
+                    : self::SHARED_SETTING_KEYS),
             ),
 
             // Only registration and admin user management render this list.

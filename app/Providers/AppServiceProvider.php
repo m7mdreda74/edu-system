@@ -9,6 +9,9 @@ use App\Application\Payment\Services\PaymentService;
 use App\Application\Quiz\Services\QuizService;
 use App\Application\Scheduling\Services\SessionBookingService;
 use App\Application\Subscription\Services\SubscriptionService;
+use App\Domain\Academic\Models\AcademicTerm;
+use App\Domain\Academic\Models\GradeLevel;
+use App\Domain\Academic\Models\Subject;
 use App\Domain\Communication\Models\NotificationPreference;
 use App\Domain\Learning\Models\GroupMaterial;
 use App\Domain\Learning\Models\LearningResource;
@@ -28,10 +31,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Notifications\Events\NotificationSending;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\URL;
-use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -80,7 +83,21 @@ class AppServiceProvider extends ServiceProvider
             URL::forceScheme('https');
         }
 
-        Vite::prefetch(concurrency: 3);
+        // No Vite::prefetch(): it inlined a ~28 KB script into every page
+        // and then downloaded every page chunk (~2.5 MB) after load,
+        // competing with the page the user actually opened. Inertia link
+        // prefetch on the nav covers the pages users really go to next.
+        // Admin reference-data caches (teaching-groups/users modals) must
+        // not serve a stale teacher/subject/term list after an edit.
+        $forgetReferenceCaches = static function (): void {
+            Cache::forget('admin.teaching_groups_reference_data');
+            Cache::forget('admin.users_reference_data');
+        };
+        foreach ([Subject::class, AcademicTerm::class, GradeLevel::class, User::class] as $model) {
+            $model::saved($forgetReferenceCaches);
+            $model::deleted($forgetReferenceCaches);
+        }
+
         Gate::policy(GroupMaterial::class, MaterialPolicy::class);
         Gate::policy(LearningResource::class, LearningResourcePolicy::class);
 

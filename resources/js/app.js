@@ -99,6 +99,10 @@ createInertiaApp({
 
     progress: {
         color:    '#28a18d',  // primary-500
-        showSpinner: false,
+        // Show immediately: admin pages can take a couple of seconds on
+        // serverless + remote DB, and the default 250ms delay plus a thin
+        // bar left the old page looking frozen with no loading sign.
+        delay: 0,
+        showSpinner: true,
     },
 });

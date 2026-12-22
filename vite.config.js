@@ -26,6 +26,9 @@ export default defineConfig({
                 manualChunks(id) {
                     if (!id.includes('node_modules')) return undefined;
                     if (id.includes('/plyr/')) return 'vendor-plyr';
+                    // tus is only used by two teacher upload pages; keeping
+                    // it in the shared vendor chunk shipped it to everyone.
+                    if (id.includes('/tus-js-client/')) return 'vendor-tus';
                     if (
                         id.includes('/vue/') ||
                         id.includes('/@vue/') ||

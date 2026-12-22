@@ -202,7 +202,7 @@ function handleKeydown(event) {
                 </button>
 
                 <!-- Platform Logo -->
-                <img src="/images/logo-icon.png" alt="" width="512" height="512" loading="lazy" decoding="async" class="w-20 h-20 object-contain mb-6 drop-shadow-xl" />
+                <img src="/images/logo-icon-192.png" alt="" width="192" height="192" loading="lazy" decoding="async" class="w-20 h-20 object-contain mb-6 drop-shadow-xl" />
 
                 <!-- Title -->
                 <h2 id="welcome-popup-title" class="text-2xl md:text-3xl font-black text-center mb-8 leading-tight">

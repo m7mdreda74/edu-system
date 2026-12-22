@@ -17,6 +17,7 @@ use App\Http\Controllers\Controller;
 use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -90,7 +91,10 @@ class TeachingGroupController extends Controller
                 ->implode('، '),
         ]);
 
-        $assignments = TeachingAssignment::with([
+        $assignments = TeachingAssignment::select([
+            'id', 'teacher_id', 'subject_id', 'grade_level_id',
+            'private_monthly_price', 'accepts_private', 'is_active', 'created_at',
+        ])->with([
             'teacher:id,name,subject_id',
             'subject:id,name',
             'gradeLevel:id,key,name',
@@ -110,18 +114,35 @@ class TeachingGroupController extends Controller
             ])
             ->values();
 
+        // Reference lists for the create/edit modals change rarely but were
+        // four fresh queries on every page load and search keystroke.
+        $reference = Cache::remember('admin.teaching_groups_reference_data', now()->addHour(), fn (): array => [
+            'teachers' => User::role('teacher')->where('is_active', true)->orderBy('name')->get(['id', 'name', 'subject_id'])->toArray(),
+            'subjects' => Subject::where('is_active', true)->orderBy('name')->get(['id', 'name'])->toArray(),
+            'gradeLevels' => GradeLevel::where('is_active', true)->where('key', '!=', 'all')->orderBy('id')->get(['id', 'key', 'name', 'stage'])->toArray(),
+            'terms' => AcademicTerm::orderByDesc('starts_on')->get(['id', 'year_label', 'name'])->toArray(),
+        ]);
+
+        // One aggregate instead of four separate count queries. Boolean
+        // literals differ per driver, so bind them as parameters.
+        $stats = TeachingGroup::query()
+            ->selectRaw(
+                'count(*) as total, '
+                .'sum(case when is_active = ? then 1 else 0 end) as active, '
+                .'sum(case when is_active = ? then 1 else 0 end) as inactive',
+                [true, false],
+            )
+            ->first();
+
         return Inertia::render('Admin/TeachingGroups', [
             'groups' => $groups,
             'assignments' => $assignments,
-            'teachers' => User::role('teacher')->where('is_active', true)->orderBy('name')->get(['id', 'name', 'subject_id']),
-            'subjects' => Subject::where('is_active', true)->orderBy('name')->get(['id', 'name']),
-            'gradeLevels' => GradeLevel::where('is_active', true)->where('key', '!=', 'all')->orderBy('id')->get(['id', 'key', 'name', 'stage']),
+            ...$reference,
             'filters' => $filters,
-            'terms' => AcademicTerm::orderByDesc('starts_on')->get(['id', 'year_label', 'name']),
             'stats' => [
-                'total' => TeachingGroup::count(),
-                'active' => TeachingGroup::where('is_active', true)->count(),
-                'inactive' => TeachingGroup::where('is_active', false)->count(),
+                'total' => (int) ($stats->total ?? 0),
+                'active' => (int) ($stats->active ?? 0),
+                'inactive' => (int) ($stats->inactive ?? 0),
                 'empty' => TeachingGroup::doesntHave('activeBookings')->count(),
             ],
         ]);

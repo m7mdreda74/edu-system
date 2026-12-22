@@ -74,7 +74,7 @@ const gatewayName = computed(() => {
                 <!-- Invoice Header -->
                 <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 pb-8 border-b border-surface-100 dark:border-surface-800">
                     <div class="flex items-center gap-4">
-                        <img loading="lazy" decoding="async" src="/images/logo-icon.png" alt="بوابة المجد التعليمية" class="w-16 h-16 object-contain" />
+                        <img loading="lazy" decoding="async" src="/images/logo-icon-192.png" alt="بوابة المجد التعليمية" class="w-16 h-16 object-contain" />
                         <div>
                             <h1 class="text-xl sm:text-2xl font-black text-surface-950 dark:text-white tracking-tight">بوابة المجد التعليمية</h1>
                             <p class="text-xs text-surface-500 dark:text-surface-400 font-medium mt-0.5">السجل التجاري: 192652</p>

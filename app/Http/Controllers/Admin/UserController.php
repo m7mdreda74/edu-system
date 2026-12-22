@@ -43,11 +43,18 @@ class UserController extends Controller
             'role'   => ['nullable', 'string', 'in:admin,teacher,student,parent'],
         ]);
 
-        $users = User::with([
+        // Only the columns the table/modals render; select * shipped every
+        // user column (bio, headline, phones…) for each of the 10 rows.
+        $users = User::select([
+            'id', 'name', 'email', 'avatar', 'profile_cover', 'intro_video_url',
+            'intro_video_thumbnail', 'grade_level', 'subject_id',
+            'commission_percent', 'is_active', 'created_by', 'created_at',
+        ])->with([
             'roles:name',
             'creator:id,name,email',
             'subject:id,name',
             'teachingAssignments' => fn ($q) => $q
+                ->select(['id', 'teacher_id', 'subject_id', 'grade_level_id', 'is_active'])
                 ->with(['gradeLevel:id,key,name,stage', 'subject:id,name'])
                 ->orderBy('grade_level_id'),
         ])
