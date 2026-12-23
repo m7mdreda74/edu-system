@@ -168,25 +168,19 @@ class ResourceLibraryService
             'size_bytes' => $file->getSize(),
         ]);
 
-        if ((bool) config('services.vercel_blob.serverless', false)) {
+        try {
+            $stored = app(\App\Services\PrivateBlobStorage::class)
+                ->storePrivate($file, 'resources/'.$teacher->id);
+        } catch (\Throwable) {
             $resource->delete();
 
             throw ValidationException::withMessages([
-                'attachment' => 'ارفع الملف من زر الرفع المباشر بعد تفعيل التخزين الدائم.',
-            ]);
-        }
-
-        $stored = $file->store('resources/'.$teacher->id, 'local');
-        if (! is_string($stored) || $stored === '') {
-            $resource->delete();
-
-            throw ValidationException::withMessages([
-                'attachment' => 'تعذر حفظ الملف المرفوع.',
+                'attachment' => 'تعذر حفظ الملف المرفوع في التخزين الدائم.',
             ]);
         }
 
         $resource->update([
-            'file_path' => self::PRIVATE_PREFIX.$stored,
+            'file_path' => $stored,
             'is_active' => true,
             'approval_status' => LearningResource::APPROVAL_PENDING,
         ]);
@@ -297,9 +291,7 @@ class ResourceLibraryService
         $storedPath = $resource->file_path;
         $resource->delete();
 
-        if (is_string($storedPath) && str_starts_with($storedPath, self::PRIVATE_PREFIX)) {
-            Storage::disk('local')->delete(substr($storedPath, strlen(self::PRIVATE_PREFIX)));
-        }
+        app(\App\Services\PrivateBlobStorage::class)->delete($storedPath);
     }
 
     public function adminIndex(array $filters = []): array

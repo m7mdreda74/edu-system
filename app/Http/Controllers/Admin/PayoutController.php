@@ -12,6 +12,8 @@ use App\Domain\Settings\Models\PlatformSetting;
 use App\Domain\User\Models\User;
 use App\Http\Controllers\Controller;
 use App\Services\AuditLogger;
+use App\Services\CurriculumBlobUpload;
+use App\Services\PrivateBlobStorage;
 use App\Services\SecureStoredFileResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -82,7 +84,9 @@ class PayoutController extends Controller
         abort_if($validated['period_end'] < $validated['period_start'], 422, 'نهاية الفترة يجب أن تكون بعد بدايتها.');
         abort_unless(User::findOrFail($validated['teacher_id'])->hasRole('teacher'), 422, 'المستخدم المختار ليس مدرسًا.');
 
-        $receiptPath = $request->file('receipt')?->store('payout-receipts', 'local');
+        $receiptPath = $request->hasFile('receipt')
+            ? app(PrivateBlobStorage::class)->store($request->file('receipt'), 'payout-receipts')
+            : null;
 
         DB::transaction(function () use ($validated, $receiptPath): void {
             $payments = Payment::query()
@@ -156,7 +160,7 @@ class PayoutController extends Controller
         $payout->update([
             'status' => 'paid',
             'paid_at' => now(),
-            'receipt_path' => $request->file('receipt')->store('payout-receipts', 'local'),
+            'receipt_path' => app(PrivateBlobStorage::class)->store($request->file('receipt'), 'payout-receipts'),
             'paid_by' => Auth::id(),
             'notes' => $request->input('notes') ?? $payout->notes,
         ]);
@@ -186,6 +190,10 @@ class PayoutController extends Controller
     {
         $payout = TeacherPayout::findOrFail($id);
         abort_unless($payout->receipt_path, 404);
+
+        if (str_starts_with($payout->receipt_path, 'https://')) {
+            return redirect(app(CurriculumBlobUpload::class)->downloadUrlFor($payout->receipt_path, (int) Auth::id()));
+        }
 
         return $files->fromLocal($payout->receipt_path);
     }

@@ -36,6 +36,7 @@ use App\Http\Controllers\Public\ContactController;
 use App\Http\Controllers\Public\FreeRecordingController;
 use App\Http\Controllers\Public\GradeLevelBrowseController;
 use App\Http\Controllers\Public\HomeController;
+use App\Http\Controllers\Public\MediaController;
 use App\Http\Controllers\Public\SearchController;
 use App\Http\Controllers\Public\SubjectTeachersController;
 use App\Http\Controllers\Public\TeacherDirectoryController;
@@ -83,6 +84,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/health', HealthController::class)
     ->name('health')
     ->middleware('throttle:60,1');
+Route::get('/storage/{path}', [MediaController::class, 'show'])->where('path', '.*')->name('media.show');
 Route::get('/up', HealthController::class)
     ->name('up')
     ->middleware('throttle:60,1');

@@ -63,7 +63,31 @@ class ImageUploadService
 
         imagedestroy($image);
 
-        // Upload to public disk
+        // On Vercel the public disk is ephemeral: store the WebP bytes in
+        // durable private Blob under images/... and keep the same
+        // /storage/... value, which MediaController streams back.
+        $blob = app(PrivateBlobStorage::class);
+
+        if ($blob->blobEnabled()) {
+            try {
+                $blob->putBytes(
+                    (string) file_get_contents($tempPath),
+                    'images/'.trim($directory, '/').'/'.$filename,
+                    'image/webp',
+                );
+            } finally {
+                @unlink($tempPath);
+            }
+
+            return '/storage/' . trim($directory, '/') . '/' . $filename;
+        }
+
+        if (filter_var(config('services.vercel_blob.serverless', false), FILTER_VALIDATE_BOOLEAN)) {
+            @unlink($tempPath);
+
+            throw new \Exception('Durable Blob storage is not configured on serverless.');
+        }
+
         $storedPath = Storage::disk('public')->putFileAs($directory, new File($tempPath), $filename);
         @unlink($tempPath);
 

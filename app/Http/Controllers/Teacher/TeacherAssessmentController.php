@@ -249,7 +249,7 @@ class TeacherAssessmentController extends Controller
         $filePath = null;
 
         if ($request->hasFile('file')) {
-            $filePath = 'private://' . $request->file('file')->store('worksheets', 'local');
+            $filePath = app(\App\Services\PrivateBlobStorage::class)->storePrivate($request->file('file'), 'worksheets');
         } elseif (! empty($validated['resource_id'])) {
             $resource = LearningResource::findOrFail($validated['resource_id']);
             abort_unless($teacher->can('view', $resource), 403, 'غير مصرح لك باستخدام هذا المورد.');
@@ -319,7 +319,7 @@ class TeacherAssessmentController extends Controller
         $this->assertOwnedReferences(Auth::user(), $validated);
 
         if ($request->hasFile('file')) {
-            $validated['file_path'] = 'private://' . $request->file('file')->store('worksheets', 'local');
+            $validated['file_path'] = app(\App\Services\PrivateBlobStorage::class)->storePrivate($request->file('file'), 'worksheets');
         }
 
         unset($validated['file']);
