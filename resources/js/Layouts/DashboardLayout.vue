@@ -226,7 +226,7 @@ const studentMobileLinks = computed(() => [
 </script>
 
 <template>
-    <div class="h-screen overflow-hidden bg-transparent flex" dir="rtl" lang="ar">
+    <div class="h-[100dvh] overflow-hidden bg-transparent flex" dir="rtl" lang="ar">
         <a href="#main-content" class="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:top-2 focus:start-2 focus:bg-surface-900 focus:text-white focus:px-4 focus:py-2 focus:rounded-xl focus:font-bold">تخطَّ إلى المحتوى الرئيسي</a>
         <!-- Global Confirm Dialog -->
         <ConfirmDialog />
@@ -239,7 +239,7 @@ const studentMobileLinks = computed(() => [
 
         <!-- ── Sidebar ─────────────────────────────────────────────────────── -->
         <aside id="dashboard-sidebar" :class="[
-            'fixed inset-y-0 start-0 z-50 h-screen bg-white dark:bg-surface-950 border-e border-surface-200 dark:border-surface-800 shadow-2xl transition-all duration-300 ease-in-out lg:static lg:translate-x-0 lg:shrink-0',
+            'fixed inset-y-0 start-0 z-50 h-[100dvh] bg-white dark:bg-surface-950 border-e border-surface-200 dark:border-surface-800 shadow-2xl transition-all duration-300 ease-in-out lg:static lg:translate-x-0 lg:shrink-0',
             isSidebarOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0',
             isSidebarCollapsed ? 'w-64 lg:w-20' : 'w-64 lg:w-64'
         ]">
@@ -304,10 +304,10 @@ const studentMobileLinks = computed(() => [
                     </div>
                 </nav>
 
-                <!-- Logout -->
-                <div class="p-4 border-t border-surface-200 dark:border-surface-800">
+                <!-- Logout: pinned footer, always visible above the mobile browser chrome -->
+                <div class="shrink-0 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-surface-200 dark:border-surface-800">
                     <Link :href="route('logout')" method="post" as="button"
-                          class="w-full flex items-center justify-center rounded-xl text-sm font-semibold text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 transition-all duration-300"
+                          class="w-full flex items-center justify-center rounded-xl text-sm font-bold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 hover:bg-red-100 dark:hover:bg-red-500/20 transition-all duration-300"
                           :class="isSidebarCollapsed ? 'p-2.5' : 'gap-2 px-4 py-2.5'"
                           :title="isSidebarCollapsed ? 'تسجيل الخروج' : ''">
                         <Icon name="logout" class="w-4 h-4 shrink-0" />
@@ -318,7 +318,7 @@ const studentMobileLinks = computed(() => [
         </aside>
 
         <!-- ── Main Content Area ─────────────────────────────────────────── -->
-        <div class="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+        <div class="flex-1 flex flex-col min-w-0 h-[100dvh] overflow-hidden">
             
             <!-- Topbar -->
             <header class="h-16 bg-white dark:bg-surface-900 border-b border-surface-200 dark:border-surface-800 flex items-center justify-between px-4 lg:px-8 z-10 shrink-0">
