@@ -29,10 +29,11 @@ class ParentStudentLinkService
     }
 
     /**
-     * Create a pending request without granting parent access.
-     *
-     * A null result is intentional: the parent endpoint must not reveal
-     * whether a phone number belongs to an active student account.
+     * Link a parent to the student matching the phone number they entered.
+     * Per the platform owner's direction the link is approved immediately —
+     * the student does not approve/reject it. Only an active student whose
+     * phone matches is linked; a null result keeps the endpoint from
+     * revealing whether a phone belongs to a student account.
      */
     public function requestLink(
         User $parent,
@@ -70,11 +71,6 @@ class ParentStudentLinkService
                 return $link;
             }
 
-            // A retry while the request is still visible is idempotent: keep
-            // its expiry and avoid notifying the student repeatedly.
-            if ($link?->isPending()) {
-                return $link;
-            }
 
             $link ??= new ParentStudentLink([
                 'parent_user_id' => $parent->id,
@@ -82,16 +78,16 @@ class ParentStudentLinkService
             ]);
             $link->fill([
                 'relationship' => $relationship,
-                'status' => ParentStudentLink::STATUS_PENDING,
+                'status' => ParentStudentLink::STATUS_APPROVED,
                 'requested_by_user_id' => $parent->id,
-                'verified_at' => null,
-                'expires_at' => now()->addMinutes(30),
-                'responded_at' => null,
+                'verified_at' => now(),
+                'expires_at' => null,
+                'responded_at' => now(),
             ]);
             $link->save();
             $notifyStudent = true;
 
-            AuditLogger::record('parent_student_link.requested', $link, [
+            AuditLogger::record('parent_student_link.authorized', $link, [
                 'parent_user_id' => $parent->id,
                 'student_user_id' => $student->id,
             ]);
@@ -101,8 +97,8 @@ class ParentStudentLinkService
 
         if ($notifyStudent) {
             $student->notify(new GenericDatabaseNotification([
-                'title' => 'طلب ربط حساب ولي أمر',
-                'message' => "يرغب {$parent->name} في ربط حسابه بحسابك. راجع الطلب من لوحة الطالب.",
+                'title' => 'تم ربط حساب ولي أمر',
+                'message' => "تم ربط حساب {$parent->name} بحسابك كولي أمر.",
                 'link' => route('dashboard'),
             ]));
         }

@@ -419,7 +419,7 @@ class ParentDashboardController extends Controller
         // Uniform response whether or not the phone belongs to an active
         // student (no account enumeration), worded conditionally so it does
         // not claim success for a number with no student account.
-        return back()->with('success', 'إذا كان الرقم مسجلاً لحساب طالب نشط فسيصله طلب الربط للموافقة، دون منح صلاحية قبل الموافقة.');
+        return back()->with('success', 'إذا كان الرقم مسجلاً لحساب طالب نشط فسيتم ربط حسابه بحسابك مباشرة.');
     }
 
     /**
