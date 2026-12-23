@@ -5,6 +5,8 @@ import Icon from '@/Components/Icon.vue';
 
 defineProps({
     subscription: { type: Object, required: true },
+    backUrl: { type: String, required: true },
+    isParent: { type: Boolean, default: false },
 });
 </script>
 
@@ -32,13 +34,13 @@ defineProps({
 
                 <div class="flex flex-col sm:flex-row gap-2 justify-center">
                     <Link
-                        v-if="subscription.group"
+                        v-if="subscription.group && !isParent"
                         :href="route('student.learn', { groupId: subscription.group.id })"
                         class="btn-primary btn-sm"
                     >
                         ادخل الحصة
                     </Link>
-                    <Link :href="route('student.my-classes')" class="btn-outline btn-sm">حصصي</Link>
+                    <Link :href="backUrl" class="btn-outline btn-sm">{{ isParent ? 'لوحة ولي الأمر' : 'حصصي' }}</Link>
                 </div>
             </div>
         </div>

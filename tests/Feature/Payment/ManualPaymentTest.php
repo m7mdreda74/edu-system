@@ -438,7 +438,7 @@ it('lets a verified parent submit a Vodafone Cash receipt for the linked student
         ->post(route('checkout.process', $this->subscription->id), vodafoneCashPayload([
             'sender_phone' => '01001112223',
         ]))
-        ->assertRedirect(route('student.my-classes'))
+        ->assertRedirect(route('parent.dashboard', ['student_id' => $this->student->id]))
         ->assertSessionHasNoErrors();
 
     expect(Payment::firstOrFail()->user_id)->toBe($this->student->id)

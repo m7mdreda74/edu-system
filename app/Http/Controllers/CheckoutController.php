@@ -40,6 +40,8 @@ class CheckoutController extends Controller
         if ($subscription->isActive()) {
             return Inertia::render('Checkout/AlreadySubscribed', [
                 'subscription' => $this->presentSubscription($subscription),
+                'backUrl' => $this->payerHomeUrl($subscription),
+                'isParent' => Auth::user()?->isParent() ?? false,
             ]);
         }
 
@@ -370,12 +372,12 @@ class CheckoutController extends Controller
 
                 return response()->json([
                     'success' => true,
-                    'redirect_url' => route('student.my-classes'),
+                    'redirect_url' => $this->payerHomeUrl($subscription),
                     'message' => $message,
                 ]);
             }
 
-            return redirect()->route('student.my-classes')->with('success', $message);
+            return redirect($this->payerHomeUrl($subscription))->with('success', $message);
         } catch (LogicException $e) {
             if ($storedReceiptPath) {
                 $this->deleteLocalReceipt($storedReceiptPath);
@@ -389,6 +391,18 @@ class CheckoutController extends Controller
 
             throw $e;
         }
+    }
+
+    /**
+     * Where the payer lands after submitting proof: students go to their
+     * classes, a parent paying for a linked student goes to the parent
+     * dashboard (my-classes is student-only and 403s for parents).
+     */
+    private function payerHomeUrl(Subscription $subscription): string
+    {
+        return Auth::user()?->isParent()
+            ? route('parent.dashboard', ['student_id' => $subscription->student_id])
+            : route('student.my-classes');
     }
 
     /** Usable and not fully reserved by pending-verification payments. */
