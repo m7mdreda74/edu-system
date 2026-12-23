@@ -187,7 +187,18 @@ const parsedFaqs = computed(() => {
     try {
         const raw = settings.value.home_faqs;
         const faqs = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : [];
-        return Array.isArray(faqs) ? faqs.filter((faq) => faq && !isExampleFaq(faq)) : [];
+        if (!Array.isArray(faqs)) return [];
+        // Neutralize known placeholder claims even if cached settings lag
+        // behind the database cleanup migration.
+        return faqs
+            .filter((faq) => faq && !isExampleFaq(faq))
+            .map((faq) => ({
+                ...faq,
+                a: String(faq.a ?? '')
+                    .replaceAll('+974 5555 6666', '+974 7015 9941')
+                    .replace('يمكنك الدراسة عبر الموقع مباشرة من أي متصفح، أو تنزيل تطبيق المنصة المخصص للأجهزة الذكية (آيفون، آيباد، أندرويد، وهواوي) لضمان أفضل سرعة تشغيل للفيديوهات.', 'يمكنك الدراسة عبر الموقع مباشرة من أي متصفح على الجوال أو الآيباد أو الكمبيوتر.')
+                    .replaceAll(' (Stripe)', ''),
+            }));
     } catch (e) {
         console.warn('Failed to parse home_faqs settings JSON:', e);
         return [];

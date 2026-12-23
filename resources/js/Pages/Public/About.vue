@@ -30,7 +30,11 @@ const pillars = computed(() => {
     const raw = settings.value.about_pillars;
     if (raw) {
         try {
-            return typeof raw === 'string' ? JSON.parse(raw) : raw;
+            const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+            // Drop the stray latin letter shipped in the seeded copy.
+            return Array.isArray(parsed)
+                ? parsed.map((pillar) => ({ ...pillar, desc: String(pillar?.desc ?? '').replace(/^n(?=[\u0600-\u06FF])/, '') }))
+                : parsed;
         } catch (e) {
             console.warn(e);
         }
