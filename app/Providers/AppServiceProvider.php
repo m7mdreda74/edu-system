@@ -78,6 +78,25 @@ class AppServiceProvider extends ServiceProvider
         // point nowhere at runtime ("View [app] not found"). Re-resolve.
         config(['view.paths' => [resource_path('views')]]);
 
+        // Same build-vs-runtime trap for the per-instance file cache:
+        // config:cache bakes CACHE_LOCAL_PATH (or the storage_path default
+        // under /vercel/build) at build time, and that directory does not
+        // exist in the running function, so every settings read 500'd.
+        // Re-resolve from the runtime env and make sure it exists.
+        if ($this->app->isProduction()) {
+            $localCachePath = (string) (env('CACHE_LOCAL_PATH') ?: '/tmp/cache-local');
+            if (! is_dir($localCachePath)) {
+                @mkdir($localCachePath, 0777, true);
+            }
+            config([
+                'cache.stores.local.path' => $localCachePath,
+                'cache.stores.local.lock_path' => $localCachePath,
+                // Baked as 'default' when PERMISSION_CACHE_STORE only exists
+                // in vercel.json runtime env; honor the runtime value.
+                'permission.cache.store' => env('PERMISSION_CACHE_STORE', config('permission.cache.store')),
+            ]);
+        }
+
         if ($this->app->isProduction() && config('app.url')) {
             URL::forceRootUrl((string) config('app.url'));
             URL::forceScheme('https');

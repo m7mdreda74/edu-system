@@ -43,24 +43,60 @@ class PlatformSetting extends Model
         // Redis is cross-region, so a warm instance should not pay that
         // round trip per action. 60s bounds cross-instance staleness after
         // an admin edits settings (the editing instance clears both).
-        return self::$runtimeCache = Cache::store('local')->remember(
+        //
+        // Fail-safe: settings are read on EVERY Inertia page, so a broken
+        // cache layer (e.g. a build-time-baked local cache path that does
+        // not exist at runtime on Vercel) must degrade to the shared cache
+        // or a direct query, never 500 the whole site.
+        try {
+            return self::$runtimeCache = Cache::store('local')->remember(
+                'platform_settings',
+                now()->addSeconds(60),
+                fn () => self::rememberShared(),
+            );
+        } catch (\Throwable) {
+            try {
+                return self::$runtimeCache = self::rememberShared();
+            } catch (\Throwable) {
+                return self::$runtimeCache = self::querySettings();
+            }
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private static function rememberShared(): array
+    {
+        return Cache::remember(
             'platform_settings',
-            now()->addSeconds(60),
-            fn () => Cache::remember('platform_settings', now()->addHours(6), function () {
-                return self::query()
-                    ->whereNotIn('key', self::HIDDEN_FROM_CLIENT_KEYS)
-                    ->whereIn('key', PlatformSettingRegistry::keys())
-                    ->pluck('value', 'key')
-                    ->toArray();
-            })
+            now()->addHours(6),
+            fn () => self::querySettings(),
         );
+    }
+
+    /** @return array<string, mixed> */
+    private static function querySettings(): array
+    {
+        return self::query()
+            ->whereNotIn('key', self::HIDDEN_FROM_CLIENT_KEYS)
+            ->whereIn('key', PlatformSettingRegistry::keys())
+            ->pluck('value', 'key')
+            ->toArray();
     }
 
     public static function clearRuntimeCache(): void
     {
         self::$runtimeCache = null;
-        Cache::forget('platform_settings');
-        Cache::store('local')->forget('platform_settings');
+
+        // A cache outage must not fail the admin save that triggered this.
+        try {
+            Cache::forget('platform_settings');
+        } catch (\Throwable) {
+        }
+
+        try {
+            Cache::store('local')->forget('platform_settings');
+        } catch (\Throwable) {
+        }
     }
 
     protected static function booted(): void
