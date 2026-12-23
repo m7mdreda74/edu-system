@@ -9,6 +9,7 @@ use App\Domain\Academic\Models\GradeLevel;
 use App\Domain\Scheduling\Models\TeachingAssignment;
 use App\Domain\User\Models\User;
 use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
@@ -27,13 +28,24 @@ use Inertia\Response;
  */
 class HomeController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        $grades = $this->activeGrades();
+        $user = $request->user();
+        $studentGrade = ($user?->isStudent() && filled($user->grade_level)) ? $user->grade_level : null;
+        $grades = $this->activeGrades()
+            ->when(($user?->isStudent() && filled($user->grade_level)), fn ($g) => $g->where('key', $studentGrade)->values());
 
-        $featuredTeachers = Cache::remember('home.featured_teachers', 900, function () {
+        $featuredTeachers = Cache::remember(
+            ($user?->isStudent() && filled($user->grade_level)) ? 'home.featured_teachers.' . ($studentGrade ?? 'none') : 'home.featured_teachers',
+            900,
+            function () use ($studentGrade, $user) {
             return User::role('teacher')
                 ->where('is_active', true)
+                ->when(($user?->isStudent() && filled($user->grade_level)), fn ($q) => $q->whereHas(
+                    'teachingAssignments',
+                    fn ($a) => $a->where('is_active', true)
+                        ->whereHas('gradeLevel', fn ($g) => $g->where('key', $studentGrade)),
+                ))
                 ->orderByDesc('is_featured')
                 ->take(8)
                 ->withAvg([
@@ -43,6 +55,10 @@ class HomeController extends Controller
                     'subject:id,name,name_en,icon,image',
                     'teachingAssignments' => fn ($query) => $query
                         ->where('is_active', true)
+                        ->when(($user?->isStudent() && filled($user->grade_level)), fn ($a) => $a->whereHas(
+                            'gradeLevel',
+                            fn ($g) => $g->where('key', $studentGrade),
+                        ))
                         ->with('subject:id,name,name_en,icon,image'),
                 ])
                 ->get(['id', 'name', 'subject_id', 'bio', 'headline', 'avatar', 'intro_video_url', 'intro_video_thumbnail', 'years_experience'])
@@ -74,7 +90,7 @@ class HomeController extends Controller
                     ];
                 })
                 ->values();
-        });
+            });
 
         $term = AcademicTerm::currentOrNext();
 
@@ -91,10 +107,13 @@ class HomeController extends Controller
         ]);
     }
 
-    public function grades(): Response
+    public function grades(Request $request): Response
     {
+        $user = $request->user();
+
         return Inertia::render('Public/Grades', [
-            'grades' => $this->activeGrades(),
+            'grades' => $this->activeGrades()
+                ->when(($user?->isStudent() && filled($user->grade_level)), fn ($g) => $g->where('key', $user->grade_level)->values()),
         ]);
     }
 

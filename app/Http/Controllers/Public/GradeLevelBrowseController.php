@@ -8,6 +8,8 @@ use App\Domain\Academic\Models\GradeLevel;
 use App\Domain\Academic\Models\Subject;
 use App\Domain\Scheduling\Models\TeachingAssignment;
 use App\Http\Controllers\Controller;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -20,8 +22,13 @@ use Inertia\Response;
  */
 class GradeLevelBrowseController extends Controller
 {
-    public function show(string $key): Response
+    public function show(Request $request, string $key): Response|RedirectResponse
     {
+        $user = $request->user();
+        if (($user?->isStudent() && filled($user->grade_level)) && $key !== $user->grade_level) {
+            return redirect()->route('student.my-grade');
+        }
+
         $grade = GradeLevel::where('key', $key)
             ->where('is_active', true)
             ->firstOrFail();
@@ -68,7 +75,7 @@ class GradeLevelBrowseController extends Controller
             ],
             'subjects' => $subjects,
             // Grades 11 and 12 exist twice, once per track; offer the swap.
-            'siblingTracks' => $grade->track
+            'siblingTracks' => ($grade->track && ! ($user?->isStudent() && filled($user->grade_level)))
                 ? GradeLevel::where('is_active', true)
                     ->where('stage', GradeLevel::STAGE_SECONDARY)
                     ->whereNotNull('track')

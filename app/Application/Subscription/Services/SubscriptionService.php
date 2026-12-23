@@ -152,6 +152,10 @@ class SubscriptionService
 
         $activated = DB::transaction(function () use ($subscription): Subscription {
             $locked = Subscription::query()->lockForUpdate()->findOrFail($subscription->id);
+            $locked->loadMissing(['student', 'assignment.gradeLevel']);
+            if ($locked->student && $locked->assignment) {
+                $this->assertStudentGradeMatchesAssignment($locked->student, $locked->assignment);
+            }
 
             if ($locked->status === Subscription::STATUS_ACTIVE) {
                 return $locked;
@@ -234,6 +238,10 @@ class SubscriptionService
     {
         return DB::transaction(function () use ($subscription): Subscription {
             $locked = Subscription::query()->lockForUpdate()->findOrFail($subscription->id);
+            $locked->loadMissing(['student', 'assignment.gradeLevel']);
+            if ($locked->student && $locked->assignment) {
+                $this->assertStudentGradeMatchesAssignment($locked->student, $locked->assignment);
+            }
             $existing = $this->findExistingRenewal($locked);
 
             if ($existing) {

@@ -38,7 +38,7 @@ class MyGradeController extends Controller
             return Inertia::render('Student/MyGrade', [
                 'grade' => null,
                 'subjects' => [],
-                'grades' => GradeLevel::where('is_active', true)->orderBy('id')->get(['key', 'name', 'stage']),
+                'grades' => [],
             ]);
         }
 
@@ -46,6 +46,7 @@ class MyGradeController extends Controller
         // with — keyed by subject so the lookup below stays flat.
         $subscribedTeachers = Subscription::active()
             ->where('student_id', $student->id)
+            ->whereHas('assignment', fn ($q) => $q->where('grade_level_id', $grade->id))
             ->with(['assignment:id,subject_id,teacher_id', 'assignment.teacher:id,name', 'assignment.groups'])
             ->get()
             ->mapWithKeys(fn (Subscription $s) => [

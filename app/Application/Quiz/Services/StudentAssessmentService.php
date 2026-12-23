@@ -24,6 +24,7 @@ class StudentAssessmentService
     {
         $subscriptions = Subscription::active()
             ->where('student_id', $student->id)
+            ->ownGrade($student->grade_level)
             ->get(['teaching_assignment_id', 'teaching_group_id']);
 
         $assignmentIds = $subscriptions->pluck('teaching_assignment_id')->filter()->unique()->values();
@@ -137,6 +138,7 @@ class StudentAssessmentService
     {
         $subscriptions = Subscription::active()
             ->where('student_id', $student->id)
+            ->ownGrade($student->grade_level)
             ->get(['teaching_assignment_id', 'teaching_group_id']);
 
         $assignmentIds = $subscriptions->pluck('teaching_assignment_id')->filter()->unique()->values();
