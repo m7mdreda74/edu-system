@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class SeoTest extends TestCase
 {
+    use RefreshDatabase;
+
     public function test_robots_txt_allows_public_pages_and_points_to_sitemap(): void
     {
         $response = $this->get('/robots.txt');
