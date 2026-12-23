@@ -59,6 +59,7 @@ final class CurriculumBlobUpload
         'odt',
         'pdf',
         'png',
+        'ppt',
         'pptx',
         'zip',
         'm4v',
