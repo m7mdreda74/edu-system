@@ -97,10 +97,11 @@ class AppServiceProvider extends ServiceProvider
             ]);
         }
 
-        if ($this->app->isProduction() && config('app.url')) {
-            URL::forceRootUrl((string) config('app.url'));
-            URL::forceScheme('https');
-        }
+        self::configureUrlGeneration(
+            $this->app->isProduction(),
+            $this->app->runningInConsole(),
+            config('app.url') ? (string) config('app.url') : null,
+        );
 
         // No Vite::prefetch(): it inlined a ~28 KB script into every page
         // and then downloaded every page chunk (~2.5 MB) after load,
@@ -147,5 +148,30 @@ class AppServiceProvider extends ServiceProvider
 
             return $enabled ? null : false;
         });
+    }
+
+    /**
+     * The platform is served from more than one production domain
+     * (altafawwuq-one.vercel.app and almagd-gate.vercel.app). Forcing
+     * APP_URL as the root on web requests made Vite assets point at the
+     * other domain, which the same-origin CSP then blocked, leaving the
+     * second domain unstyled. On the web, generated URLs and assets must
+     * follow the current request host; only console/cron runs (which
+     * build email and reminder links with no request to follow) keep
+     * APP_URL as the root. HTTPS is forced either way in production.
+     */
+    public static function configureUrlGeneration(bool $isProduction, bool $runningInConsole, ?string $appUrl): void
+    {
+        if (! $isProduction) {
+            return;
+        }
+
+        URL::forceScheme('https');
+
+        if ($runningInConsole && $appUrl) {
+            URL::forceRootUrl($appUrl);
+        } else {
+            URL::forceRootUrl(null);
+        }
     }
 }
