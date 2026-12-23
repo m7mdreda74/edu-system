@@ -130,4 +130,110 @@ class OtpAuthenticationTest extends TestCase
             ->assertOk()
             ->assertJson(['success' => true]);
     }
+
+    private function useProductionOtp(): void
+    {
+        $this->app['env'] = 'production';
+        $this->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class);
+    }
+
+    private function configureWhatsAppOtp(array $overrides = []): void
+    {
+        config()->set('services.whatsapp_otp', array_merge([
+            'enabled' => true,
+            'access_token' => 'test-token',
+            'phone_number_id' => '1234567890',
+            'template_name' => 'otp_login',
+            'template_language' => 'ar',
+            'graph_version' => 'v21.0',
+        ], $overrides));
+    }
+
+    public function test_otp_in_production_delivers_via_whatsapp_authentication_template(): void
+    {
+        $this->useProductionOtp();
+        $this->configureWhatsAppOtp();
+        config()->set('services.otp.webhook_url', null);
+
+        $deliveredCode = null;
+        Http::fake(function (Request $request) use (&$deliveredCode) {
+            $deliveredCode = $request['template']['components'][0]['parameters'][0]['text'];
+
+            return Http::response(['messages' => [['id' => 'wamid.test']]], 200);
+        });
+
+        $this->postJson(route('otp.send'), ['phone' => '55556666'])
+            ->assertOk()
+            ->assertJson(['success' => true])
+            ->assertJsonMissingPath('dev_code');
+
+        Http::assertSent(function (Request $request): bool {
+            return $request->url() === 'https://graph.facebook.com/v21.0/1234567890/messages'
+                && $request->hasHeader('Authorization', 'Bearer test-token')
+                && $request['messaging_product'] === 'whatsapp'
+                && $request['to'] === '97455556666'
+                && $request['type'] === 'template'
+                && $request['template']['name'] === 'otp_login'
+                && $request['template']['language']['code'] === 'ar'
+                && $request['template']['components'][1]['sub_type'] === 'url'
+                && $request['template']['components'][1]['parameters'][0]['text']
+                    === $request['template']['components'][0]['parameters'][0]['text'];
+        });
+        $this->assertNotEmpty($deliveredCode);
+
+        $this->postJson(route('otp.verify'), ['phone' => '55556666', 'code' => $deliveredCode])
+            ->assertOk()
+            ->assertJson(['success' => true]);
+    }
+
+    public function test_whatsapp_otp_disabled_falls_back_to_webhook(): void
+    {
+        $this->useProductionOtp();
+        $this->configureWhatsAppOtp(['enabled' => false]);
+        config()->set('services.otp.webhook_url', 'https://otp.example.test/deliver');
+
+        Http::fake(['*' => Http::response(['ok' => true], 200)]);
+
+        $this->postJson(route('otp.send'), ['phone' => '55556666'])
+            ->assertOk()
+            ->assertJson(['success' => true]);
+
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://otp.example.test/deliver');
+        Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'graph.facebook.com'));
+    }
+
+    public function test_whatsapp_otp_enabled_but_incomplete_fails_closed(): void
+    {
+        $this->useProductionOtp();
+        $this->configureWhatsAppOtp(['access_token' => '']);
+        config()->set('services.otp.webhook_url', null);
+
+        Http::fake();
+
+        $this->postJson(route('otp.send'), ['phone' => '55556666'])
+            ->assertStatus(503)
+            ->assertJson(['success' => false])
+            ->assertJsonMissingPath('dev_code');
+
+        Http::assertNothingSent();
+        $this->assertFalse(Cache::has('otp_code_97455556666'));
+    }
+
+    public function test_whatsapp_otp_meta_error_fails_closed_without_storing_code(): void
+    {
+        $this->useProductionOtp();
+        $this->configureWhatsAppOtp();
+        config()->set('services.otp.webhook_url', null);
+
+        Http::fake(['graph.facebook.com/*' => Http::response([
+            'error' => ['code' => 132001, 'error_subcode' => 0, 'message' => 'Template does not exist'],
+        ], 400)]);
+
+        $this->postJson(route('otp.send'), ['phone' => '55556666'])
+            ->assertStatus(503)
+            ->assertJson(['success' => false])
+            ->assertJsonMissingPath('dev_code');
+
+        $this->assertFalse(Cache::has('otp_code_97455556666'));
+    }
 }

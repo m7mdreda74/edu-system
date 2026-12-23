@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Domain\User\Models\User;
 use App\Http\Controllers\Controller;
+use App\Services\WhatsAppOtpService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,6 +25,7 @@ class OtpAuthController extends Controller
     public static function deliveryConfigured(): bool
     {
         return app()->environment(['local', 'testing'])
+            || app(WhatsAppOtpService::class)->configured()
             || (bool) (config('services.otp.webhook_url') ?: env('OTP_DELIVERY_WEBHOOK_URL'));
     }
 
@@ -215,6 +217,13 @@ class OtpAuthController extends Controller
 
     private function deliver(string $phone, string $code): bool
     {
+        $whatsApp = app(WhatsAppOtpService::class);
+        if ($whatsApp->enabled()) {
+            // Enabled but incomplete or failing: fail closed instead of
+            // silently falling back, so a broken WhatsApp setup is visible.
+            return $whatsApp->send($phone, $code);
+        }
+
         $url = (string) (config('services.otp.webhook_url') ?: env('OTP_DELIVERY_WEBHOOK_URL'));
         if ($url === '' || ! str_starts_with($url, 'https://')) {
             return false;
