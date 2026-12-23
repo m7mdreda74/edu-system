@@ -49,7 +49,6 @@ use App\Http\Controllers\Student\FreeIntroSessionController as StudentFreeIntroS
 use App\Http\Controllers\Student\LearnController;
 use App\Http\Controllers\Student\LessonQuestionController;
 use App\Http\Controllers\Student\MyGradeController;
-use App\Http\Controllers\Student\ParentStudentLinkController;
 use App\Http\Controllers\Student\PrivateLessonRequestController;
 use App\Http\Controllers\Student\QuizController;
 use App\Http\Controllers\Student\ResourceLibraryController as StudentResourceLibraryController;
@@ -315,14 +314,10 @@ Route::middleware(['auth', 'active'])->group(function () {
 // ─── Student Routes ────────────────────────────────────────────────────────────
 Route::middleware(['auth', 'active', 'role:student'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
-    Route::post('/parent-links/{linkId}/approve', [ParentStudentLinkController::class, 'approve'])
-        ->name('student.parent-links.approve')
-        ->whereNumber('linkId')
-        ->middleware('throttle:10,1');
-    Route::post('/parent-links/{linkId}/reject', [ParentStudentLinkController::class, 'reject'])
-        ->name('student.parent-links.reject')
-        ->whereNumber('linkId')
-        ->middleware('throttle:10,1');
+    // Legacy approve/reject URLs: linking is automatic now, send the
+    // student to their dashboard instead of a 404.
+    Route::get('/parent-links/{linkId}/approve', fn () => redirect()->route('dashboard'))->whereNumber('linkId');
+    Route::get('/parent-links/{linkId}/reject', fn () => redirect()->route('dashboard'))->whereNumber('linkId');
 
     // The student's own grade: every subject on their curriculum and its teachers
     Route::get('/my-grade', [MyGradeController::class, 'index'])->name('student.my-grade');

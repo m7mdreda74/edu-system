@@ -12,7 +12,6 @@ use App\Domain\Learning\Models\LessonProgress;
 use App\Domain\Learning\Models\LiveSession;
 use App\Domain\Payment\Models\Payment;
 use App\Domain\Subscription\Models\Subscription;
-use App\Domain\User\Models\ParentStudentLink;
 use App\Http\Controllers\Controller;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -60,22 +59,6 @@ class DashboardController extends Controller
             ->limit(20)
             ->get();
 
-        $pendingParentLinks = ParentStudentLink::query()
-            ->where('student_user_id', $user->id)
-            ->whereNull('verified_at')
-            ->where('status', ParentStudentLink::STATUS_PENDING)
-            ->where(function ($query): void {
-                $query->whereNull('expires_at')->orWhere('expires_at', '>', now());
-            })
-            ->with('parent:id,name')
-            ->latest()
-            ->get()
-            ->map(fn (ParentStudentLink $link): array => [
-                'id' => $link->id,
-                'relationship' => $link->relationship,
-                'parent' => $link->parent?->only(['id', 'name']),
-                'expires_at' => $link->expires_at?->toIso8601String(),
-            ])->values();
 
         $continueLearning = $this->continueLearning($user, $active);
 
@@ -167,7 +150,6 @@ class DashboardController extends Controller
                 'group' => $session->teachingGroup?->only(['id', 'name']),
             ]),
             'pendingPayments' => $pendingPayments,
-            'pendingParentLinks' => $pendingParentLinks,
             'continueLearning' => $continueLearning,
             'announcements' => $announcements->forStudent($user),
             'gamification' => $achievements->forStudent($user),

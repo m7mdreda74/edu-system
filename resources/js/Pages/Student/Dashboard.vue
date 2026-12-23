@@ -11,18 +11,12 @@ const props = defineProps({
     expiringSoon:        { type: Array, default: () => [] },
     upcomingSessions:    { type: Array, default: () => [] },
     pendingPayments:     { type: Array, default: () => [] },
-    pendingParentLinks:  { type: Array, default: () => [] },
     continueLearning:    { type: Object, default: null },
     announcements:       { type: Array, default: () => [] },
     gamification:        { type: Object, default: null },
     stats:               { type: Object, default: () => ({}) },
 });
 
-function respondToParentLink(linkId, action) {
-    router.post(route(`student.parent-links.${action}`, { linkId }), {}, {
-        preserveScroll: true,
-    });
-}
 
 
 function entryState(session) {
@@ -76,28 +70,6 @@ const greetingTime = computed(() => {
                 </div>
             </header>
 
-            <!-- ── Pending Parent Link Requests ────────────────────── -->
-            <section v-if="props.pendingParentLinks.length" class="card p-5 border-amber-300 dark:border-amber-900 bg-amber-500/5">
-                <div class="flex items-center gap-2 font-bold text-surface-900 dark:text-white">
-                    <Icon name="users" class="w-5 h-5 text-amber-500" />
-                    طلبات ربط حسابات أولياء الأمور
-                </div>
-                <p class="mt-1 text-xs text-surface-500 dark:text-surface-400">
-                    لا يحصل ولي الأمر على تقاريرك أو صلاحيات المتابعة إلا بعد موافقتك الصريحة.
-                </p>
-                <div class="mt-4 space-y-3">
-                    <div v-for="link in props.pendingParentLinks" :key="link.id" class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-surface-200 dark:border-surface-700 p-3 bg-surface-900/40">
-                        <div>
-                            <p class="text-sm font-bold text-surface-900 dark:text-white">{{ link.parent?.name }}</p>
-                            <p class="text-xs text-surface-400">يرغب في ربط حسابه كـ {{ link.relationship === 'father' ? 'أب' : (link.relationship === 'mother' ? 'أم' : 'ولي أمر') }}</p>
-                        </div>
-                        <div class="flex gap-2">
-                            <button type="button" class="btn-primary btn-sm" @click="respondToParentLink(link.id, 'approve')">موافقة وتأكيد</button>
-                            <button type="button" class="btn-outline btn-sm text-red-400 border-red-500/30" @click="respondToParentLink(link.id, 'reject')">رفض</button>
-                        </div>
-                    </div>
-                </div>
-            </section>
 
             <!-- ── Core Metric Cards ──────────────────────────────── -->
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-4">
