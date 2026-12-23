@@ -26,9 +26,13 @@ class PrivateLessonRequestController extends Controller
         try {
             [$privateRequest, $conversation] = DB::transaction(function () use ($assignmentId): array {
                 $student = Auth::user();
-                $assignment = TeachingAssignment::with(['teacher:id,name,is_active', 'subject:id,name'])
+                $assignment = TeachingAssignment::with(['teacher:id,name,is_active', 'subject:id,name', 'gradeLevel:id,key'])
                     ->lockForUpdate()
                     ->findOrFail($assignmentId);
+
+                if ($assignment->gradeLevel?->key !== $student->grade_level) {
+                    throw new LogicException('لا يمكنك طلب حصص برايفت إلا لصفك الدراسي.');
+                }
 
                 if (! $assignment->is_active || ! $assignment->teacher?->is_active || ! $assignment->offersPrivate()) {
                     throw new LogicException('الحصص البرايفت غير متاحة مع هذا المدرس حاليًا.');

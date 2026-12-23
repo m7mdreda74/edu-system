@@ -27,9 +27,13 @@ class StudentPurchaseRequestController extends Controller
 
         /** @var \App\Domain\User\Models\User $user */
         $user  = Auth::user();
-        $group = TeachingGroup::findOrFail($validated['teaching_group_id']);
+        $group = TeachingGroup::with('assignment.gradeLevel:id,key')->findOrFail($validated['teaching_group_id']);
 
         try {
+            if (! $group->is_active || $group->assignment?->gradeLevel?->key !== $user->grade_level) {
+                throw new LogicException('هذه المجموعة ليست لصفك الدراسي.');
+            }
+
             if ($user->hasActiveSubscriptionTo($group)) {
                 throw new LogicException('أنت مشترك في هذه المجموعة بالفعل.');
             }

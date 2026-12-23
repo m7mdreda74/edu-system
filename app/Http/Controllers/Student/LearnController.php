@@ -227,7 +227,11 @@ class LearnController extends Controller
      */
     private function hasAccess(User $user, TeachingGroup $group): bool
     {
-        $group->loadMissing('assignment');
+        $group->loadMissing('assignment.gradeLevel');
+
+        if ($user->isStudent() && $group->assignment?->gradeLevel?->key !== $user->grade_level) {
+            return false;
+        }
 
         return $user->isAdmin()
             || $user->id === $group->assignment?->teacher_id

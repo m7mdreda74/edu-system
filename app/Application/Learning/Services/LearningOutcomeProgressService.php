@@ -39,6 +39,7 @@ class LearningOutcomeProgressService
     {
         $assignmentIds = Subscription::active()
             ->forStudent($student->id)
+            ->ownGrade($student->grade_level)
             ->pluck('teaching_assignment_id')
             ->filter()
             ->unique()

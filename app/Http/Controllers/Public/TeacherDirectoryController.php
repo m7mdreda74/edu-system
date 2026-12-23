@@ -6,17 +6,23 @@ namespace App\Http\Controllers\Public;
 
 use App\Domain\User\Models\User;
 use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class TeacherDirectoryController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        // Public, identical for every visitor: cache 15 minutes (featured
-        // teachers first, capped at 100) instead of rebuilding per request.
-        $teachers = Cache::remember('public.teacher_directory', now()->addMinutes(15), fn () => $this->teachers());
+        $user = $request->user();
+        $studentGrade = $user?->isStudent() ? $user->grade_level : null;
+        // Guests share one cache; a student only ever sees own-grade teachers.
+        $teachers = Cache::remember(
+            $user?->isStudent() ? 'public.teacher_directory.' . ($studentGrade ?? 'none') : 'public.teacher_directory',
+            now()->addMinutes(15),
+            fn () => $this->teachers($user?->isStudent() ? $studentGrade : null, (bool) $user?->isStudent()),
+        );
 
         return Inertia::render('Public/Teachers', [
             'teachers' => $teachers,
@@ -24,10 +30,15 @@ class TeacherDirectoryController extends Controller
     }
 
     /** @return \Illuminate\Support\Collection<int, array<string, mixed>> */
-    private function teachers()
+    private function teachers(?string $studentGrade = null, bool $isStudent = false)
     {
         return User::role('teacher')
             ->where('is_active', true)
+            ->when($isStudent, fn ($q) => $q->whereHas(
+                'teachingAssignments',
+                fn ($a) => $a->where('is_active', true)
+                    ->whereHas('gradeLevel', fn ($g) => $g->where('key', $studentGrade)),
+            ))
             ->withAvg([
                 'reviewsReceived as approved_rating' => fn ($query) => $query->where('is_approved', true),
             ], 'rating')
@@ -37,6 +48,10 @@ class TeacherDirectoryController extends Controller
             ->with([
                 'teachingAssignments' => fn ($query) => $query
                     ->where('is_active', true)
+                    ->when($isStudent, fn ($a) => $a->whereHas(
+                        'gradeLevel',
+                        fn ($g) => $g->where('key', $studentGrade),
+                    ))
                     ->with([
                         'subject:id,name,name_en,icon,image',
                         'gradeLevel:id,key,name',

@@ -30,6 +30,7 @@ class StudentAssignmentService
 
         $subscriptions = Subscription::active()
             ->where('student_id', $student->id)
+            ->ownGrade($student->grade_level)
             ->with([
                 'assignment.subject:id,name',
                 'assignment.teacher:id,name',
@@ -143,6 +144,7 @@ class StudentAssignmentService
 
         $assignmentIds = Subscription::active()
             ->where('student_id', $student->id)
+            ->ownGrade($student->grade_level)
             ->pluck('teaching_assignment_id')
             ->filter()
             ->unique()

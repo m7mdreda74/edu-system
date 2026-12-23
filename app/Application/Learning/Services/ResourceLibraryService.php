@@ -111,6 +111,7 @@ class ResourceLibraryService
     {
         $subscriptions = Subscription::active()
             ->where('student_id', $student->id)
+            ->ownGrade($student->grade_level)
             ->whereNotNull('teaching_assignment_id')
             ->with([
                 'assignment.subject:id,name,name_en,icon',

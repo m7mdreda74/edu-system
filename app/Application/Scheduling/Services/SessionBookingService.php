@@ -167,10 +167,7 @@ class SessionBookingService
                 throw new LogicException('موعد الحصة المجانية لم يعد متاحًا.');
             }
 
-            if (
-                $student->grade_level
-                && $slot->assignment->gradeLevel?->key !== $student->grade_level
-            ) {
+            if ($slot->assignment->gradeLevel?->key !== $student->grade_level) {
                 throw new LogicException('هذه الحصة المجانية ليست مخصصة لصفك الدراسي.');
             }
 

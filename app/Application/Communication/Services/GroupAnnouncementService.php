@@ -120,6 +120,7 @@ class GroupAnnouncementService
     {
         $groupIds = Subscription::active()
             ->where('student_id', $student->id)
+            ->ownGrade($student->grade_level)
             ->whereNotNull('teaching_group_id')
             ->pluck('teaching_group_id');
 

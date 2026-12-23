@@ -152,6 +152,10 @@ class SubscriptionService
 
         $activated = DB::transaction(function () use ($subscription): Subscription {
             $locked = Subscription::query()->lockForUpdate()->findOrFail($subscription->id);
+            $locked->loadMissing(['student', 'assignment.gradeLevel']);
+            if ($locked->student && $locked->assignment) {
+                $this->assertStudentGradeMatchesAssignment($locked->student, $locked->assignment);
+            }
 
             if ($locked->status === Subscription::STATUS_ACTIVE) {
                 return $locked;
@@ -220,7 +224,6 @@ class SubscriptionService
     private function assertStudentGradeMatchesAssignment(User $student, TeachingAssignment $assignment): void
     {
         if ($student->isStudent()
-            && filled($student->grade_level)
             && $assignment->gradeLevel?->key !== $student->grade_level) {
             throw new LogicException('لا يمكنك الاشتراك إلا في مجموعات صفك الدراسي.');
         }
@@ -234,6 +237,10 @@ class SubscriptionService
     {
         return DB::transaction(function () use ($subscription): Subscription {
             $locked = Subscription::query()->lockForUpdate()->findOrFail($subscription->id);
+            $locked->loadMissing(['student', 'assignment.gradeLevel']);
+            if ($locked->student && $locked->assignment) {
+                $this->assertStudentGradeMatchesAssignment($locked->student, $locked->assignment);
+            }
             $existing = $this->findExistingRenewal($locked);
 
             if ($existing) {

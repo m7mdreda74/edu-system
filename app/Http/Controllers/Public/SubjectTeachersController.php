@@ -9,6 +9,7 @@ use App\Domain\Academic\Models\Subject;
 use App\Domain\Scheduling\Models\TeachingAssignment;
 use App\Domain\Subscription\Models\Subscription;
 use App\Http\Controllers\Controller;
+use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Illuminate\Http\Request;
 use Inertia\Response;
@@ -22,9 +23,12 @@ use Inertia\Response;
  */
 class SubjectTeachersController extends Controller
 {
-    public function show(Request $request, string $gradeKey, int $subjectId): Response
+    public function show(Request $request, string $gradeKey, int $subjectId): Response|RedirectResponse
     {
         $student = $request->user();
+        if ($student?->isStudent() && $gradeKey !== $student->grade_level) {
+            return redirect()->route('student.my-grade');
+        }
         $grade = GradeLevel::where('key', $gradeKey)
             ->where('is_active', true)
             ->firstOrFail();

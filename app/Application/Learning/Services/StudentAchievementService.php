@@ -38,6 +38,7 @@ class StudentAchievementService
 
         $assignmentIds = Subscription::active()
             ->where('student_id', $student->id)
+            ->ownGrade($student->grade_level)
             ->pluck('teaching_assignment_id')
             ->filter()
             ->unique()

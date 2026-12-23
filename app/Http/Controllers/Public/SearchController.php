@@ -31,8 +31,16 @@ class SearchController extends Controller
 
         $like = '%' . addcslashes($query, '%_\\') . '%';
 
+        $user = $request->user();
+        $studentGrade = $user?->isStudent() ? $user->grade_level : null;
+
         $teachers = User::role('teacher')
             ->where('is_active', true)
+            ->when($user?->isStudent(), fn ($q) => $q->whereHas(
+                'teachingAssignments',
+                fn ($a) => $a->where('is_active', true)
+                    ->whereHas('gradeLevel', fn ($g) => $g->where('key', $studentGrade)),
+            ))
             ->where(fn ($q) => $q->where('name', 'like', $like)->orWhere('headline', 'like', $like))
             ->take(self::LIMIT)
             ->get(['id', 'name', 'headline', 'avatar'])
@@ -49,11 +57,13 @@ class SearchController extends Controller
             ->where(fn ($q) => $q->where('name', 'like', $like)->orWhere('name_en', 'like', $like))
             ->whereHas('teachingAssignments', fn ($q) => $q
                 ->where('is_active', true)
-                ->whereHas('gradeLevel', fn ($grade) => $grade->where('is_active', true)))
+                ->whereHas('gradeLevel', fn ($grade) => $grade->where('is_active', true)
+                    ->when($user?->isStudent(), fn ($g) => $g->where('key', $studentGrade))))
             ->with([
                 'teachingAssignments' => fn ($q) => $q
                     ->where('is_active', true)
-                    ->whereHas('gradeLevel', fn ($grade) => $grade->where('is_active', true))
+                    ->whereHas('gradeLevel', fn ($grade) => $grade->where('is_active', true)
+                        ->when($user?->isStudent(), fn ($g) => $g->where('key', $studentGrade)))
                     ->with('gradeLevel:id,key')
                     ->orderBy('id'),
             ])
