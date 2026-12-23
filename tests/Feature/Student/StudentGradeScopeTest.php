@@ -10,8 +10,9 @@ use App\Domain\Scheduling\Models\TeachingGroup;
 use App\Domain\User\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
+use Tests\TestCase;
 
-uses(RefreshDatabase::class);
+uses(TestCase::class, RefreshDatabase::class);
 
 function gradeScopeSetup(): array
 {
