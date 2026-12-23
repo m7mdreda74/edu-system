@@ -26,7 +26,7 @@ class SubjectTeachersController extends Controller
     public function show(Request $request, string $gradeKey, int $subjectId): Response|RedirectResponse
     {
         $student = $request->user();
-        if ($student?->isStudent() && $gradeKey !== $student->grade_level) {
+        if (($student?->isStudent() && filled($student->grade_level)) && $gradeKey !== $student->grade_level) {
             return redirect()->route('student.my-grade');
         }
         $grade = GradeLevel::where('key', $gradeKey)

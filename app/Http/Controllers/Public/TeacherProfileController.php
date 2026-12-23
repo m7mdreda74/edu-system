@@ -61,7 +61,7 @@ class TeacherProfileController extends Controller
             ->where('teacher_id', $teacher->id)
             ->where('is_active', true)
             ->when(
-                $isStudent,
+                filled($studentGradeKey),
                 fn ($query) => $query->whereHas(
                     'gradeLevel',
                     fn ($gradeQuery) => $gradeQuery->where('key', $studentGradeKey),

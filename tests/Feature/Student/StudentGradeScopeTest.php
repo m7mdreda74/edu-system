@@ -75,15 +75,9 @@ it('blocks a private lesson request for another grade', function () {
     expect(PrivateLessonRequest::count())->toBe(0);
 });
 
-it('blocks subscribing to another grade and for a student with no grade', function () {
+it('blocks subscribing to another grade', function () {
     $this->actingAs($this->student)
         ->post(route('student.subscribe.group', $this->otherGroup->id))
         ->assertSessionHas('error');
 
-    $noGrade = User::factory()->create(['grade_level' => null, 'email_verified_at' => now()]);
-    $noGrade->assignRole('student');
-
-    $this->actingAs($noGrade)
-        ->post(route('student.subscribe.group', $this->otherGroup->id))
-        ->assertSessionHas('error');
 });

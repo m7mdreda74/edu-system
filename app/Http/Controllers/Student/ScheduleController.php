@@ -214,7 +214,7 @@ class ScheduleController extends Controller
 
         $activeSubscriptions = Subscription::query()
             ->where('student_id', $studentId)
-            ->whereHas('assignment.gradeLevel', fn ($q) => $q->where('key', Auth::user()?->grade_level))
+            ->when(filled(Auth::user()?->grade_level), fn ($q) => $q->whereHas('assignment.gradeLevel', fn ($g) => $g->where('key', Auth::user()?->grade_level)))
             ->active()
             ->with([
                 'assignment:id,subject_id,teacher_id',
@@ -238,9 +238,9 @@ class ScheduleController extends Controller
         $confirmedBookings = SessionBooking::query()
             ->where('student_id', $studentId)
             ->where('status', 'confirmed')
-            ->where(fn ($q) => $q
+            ->when(filled(Auth::user()?->grade_level), fn ($q) => $q->where(fn ($w) => $w
                 ->whereHas('group.assignment.gradeLevel', fn ($g) => $g->where('key', Auth::user()?->grade_level))
-                ->orWhereHas('privateSlot.assignment.gradeLevel', fn ($g) => $g->where('key', Auth::user()?->grade_level)))
+                ->orWhereHas('privateSlot.assignment.gradeLevel', fn ($g) => $g->where('key', Auth::user()?->grade_level))))
             ->with([
                 'group:id,name,teaching_assignment_id,day_of_week,start_time,end_time,timezone,is_private,capacity',
                 'group.schedules:id,teaching_group_id,day_of_week,start_time,end_time,duration_minutes',

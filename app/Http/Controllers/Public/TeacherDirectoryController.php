@@ -16,12 +16,12 @@ class TeacherDirectoryController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $studentGrade = $user?->isStudent() ? $user->grade_level : null;
+        $studentGrade = ($user?->isStudent() && filled($user->grade_level)) ? $user->grade_level : null;
         // Guests share one cache; a student only ever sees own-grade teachers.
         $teachers = Cache::remember(
-            $user?->isStudent() ? 'public.teacher_directory.' . ($studentGrade ?? 'none') : 'public.teacher_directory',
+            ($user?->isStudent() && filled($user->grade_level)) ? 'public.teacher_directory.' . ($studentGrade ?? 'none') : 'public.teacher_directory',
             now()->addMinutes(15),
-            fn () => $this->teachers($user?->isStudent() ? $studentGrade : null, (bool) $user?->isStudent()),
+            fn () => $this->teachers(($user?->isStudent() && filled($user->grade_level)) ? $studentGrade : null, (bool) ($user?->isStudent() && filled($user->grade_level))),
         );
 
         return Inertia::render('Public/Teachers', [

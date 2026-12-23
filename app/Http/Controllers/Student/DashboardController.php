@@ -33,7 +33,7 @@ class DashboardController extends Controller
             'group:id,name',
         ])
             ->where('student_id', $user->id)
-            ->whereHas('assignment.gradeLevel', fn ($q) => $q->where('key', $user->grade_level))
+            ->when(filled($user->grade_level), fn ($q) => $q->whereHas('assignment.gradeLevel', fn ($g) => $g->where('key', $user->grade_level)))
             ->get();
 
         $active = $subscriptions->filter(fn (Subscription $s) => $s->isActive());

@@ -101,7 +101,7 @@ class Subscription extends Model
     /** Only subscriptions belonging to the student's single grade. */
     public function scopeOwnGrade(Builder $query, ?string $gradeKey): Builder
     {
-        return $query->whereHas('assignment.gradeLevel', fn (Builder $g) => $g->where('key', $gradeKey));
+        return $query->when(filled($gradeKey), fn (Builder $q) => $q->whereHas('assignment.gradeLevel', fn (Builder $g) => $g->where('key', $gradeKey)));
     }
 
     public function scopeActive(Builder $query): Builder

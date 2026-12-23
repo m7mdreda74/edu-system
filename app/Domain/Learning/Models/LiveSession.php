@@ -139,10 +139,10 @@ class LiveSession extends Model
         // surface, even via a stale booking/subscription.
         $gradeKey = \App\Domain\User\Models\User::whereKey($studentId)->value('grade_level');
 
-        return $query->where(function (Builder $query) use ($gradeKey): void {
+        return $query->when(filled($gradeKey), fn (Builder $q) => $q->where(function (Builder $query) use ($gradeKey): void {
             $query->whereHas('teachingGroup.assignment.gradeLevel', fn (Builder $g) => $g->where('key', $gradeKey))
                 ->orWhereHas('privateSessionSlot.assignment.gradeLevel', fn (Builder $g) => $g->where('key', $gradeKey));
-        })->where(function (Builder $query) use ($studentId): void {
+        }))->where(function (Builder $query) use ($studentId): void {
             $query->whereHas(
                 'teachingGroup.activeBookings',
                 fn (Builder $bookings) => $bookings->where('student_id', $studentId),

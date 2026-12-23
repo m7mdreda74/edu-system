@@ -30,7 +30,7 @@ class StudentPurchaseRequestController extends Controller
         $group = TeachingGroup::with('assignment.gradeLevel:id,key')->findOrFail($validated['teaching_group_id']);
 
         try {
-            if (! $group->is_active || $group->assignment?->gradeLevel?->key !== $user->grade_level) {
+            if (! $group->is_active || (filled($user->grade_level) && $group->assignment?->gradeLevel?->key !== $user->grade_level)) {
                 throw new LogicException('هذه المجموعة ليست لصفك الدراسي.');
             }
 

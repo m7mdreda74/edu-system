@@ -229,7 +229,7 @@ class LearnController extends Controller
     {
         $group->loadMissing('assignment.gradeLevel');
 
-        if ($user->isStudent() && $group->assignment?->gradeLevel?->key !== $user->grade_level) {
+        if ($user->isStudent() && filled($user->grade_level) && $group->assignment?->gradeLevel?->key !== $user->grade_level) {
             return false;
         }
 

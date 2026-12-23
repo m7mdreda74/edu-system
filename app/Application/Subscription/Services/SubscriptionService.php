@@ -224,6 +224,7 @@ class SubscriptionService
     private function assertStudentGradeMatchesAssignment(User $student, TeachingAssignment $assignment): void
     {
         if ($student->isStudent()
+            && filled($student->grade_level)
             && $assignment->gradeLevel?->key !== $student->grade_level) {
             throw new LogicException('لا يمكنك الاشتراك إلا في مجموعات صفك الدراسي.');
         }

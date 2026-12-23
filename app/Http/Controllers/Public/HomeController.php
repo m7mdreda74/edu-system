@@ -31,17 +31,17 @@ class HomeController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $studentGrade = $user?->isStudent() ? $user->grade_level : null;
+        $studentGrade = ($user?->isStudent() && filled($user->grade_level)) ? $user->grade_level : null;
         $grades = $this->activeGrades()
-            ->when($user?->isStudent(), fn ($g) => $g->where('key', $studentGrade)->values());
+            ->when(($user?->isStudent() && filled($user->grade_level)), fn ($g) => $g->where('key', $studentGrade)->values());
 
         $featuredTeachers = Cache::remember(
-            $user?->isStudent() ? 'home.featured_teachers.' . ($studentGrade ?? 'none') : 'home.featured_teachers',
+            ($user?->isStudent() && filled($user->grade_level)) ? 'home.featured_teachers.' . ($studentGrade ?? 'none') : 'home.featured_teachers',
             900,
             function () use ($studentGrade, $user) {
             return User::role('teacher')
                 ->where('is_active', true)
-                ->when($user?->isStudent(), fn ($q) => $q->whereHas(
+                ->when(($user?->isStudent() && filled($user->grade_level)), fn ($q) => $q->whereHas(
                     'teachingAssignments',
                     fn ($a) => $a->where('is_active', true)
                         ->whereHas('gradeLevel', fn ($g) => $g->where('key', $studentGrade)),
@@ -55,7 +55,7 @@ class HomeController extends Controller
                     'subject:id,name,name_en,icon,image',
                     'teachingAssignments' => fn ($query) => $query
                         ->where('is_active', true)
-                        ->when($user?->isStudent(), fn ($a) => $a->whereHas(
+                        ->when(($user?->isStudent() && filled($user->grade_level)), fn ($a) => $a->whereHas(
                             'gradeLevel',
                             fn ($g) => $g->where('key', $studentGrade),
                         ))
@@ -113,7 +113,7 @@ class HomeController extends Controller
 
         return Inertia::render('Public/Grades', [
             'grades' => $this->activeGrades()
-                ->when($user?->isStudent(), fn ($g) => $g->where('key', $user->grade_level)->values()),
+                ->when(($user?->isStudent() && filled($user->grade_level)), fn ($g) => $g->where('key', $user->grade_level)->values()),
         ]);
     }
 

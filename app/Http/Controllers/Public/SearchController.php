@@ -32,11 +32,11 @@ class SearchController extends Controller
         $like = '%' . addcslashes($query, '%_\\') . '%';
 
         $user = $request->user();
-        $studentGrade = $user?->isStudent() ? $user->grade_level : null;
+        $studentGrade = ($user?->isStudent() && filled($user->grade_level)) ? $user->grade_level : null;
 
         $teachers = User::role('teacher')
             ->where('is_active', true)
-            ->when($user?->isStudent(), fn ($q) => $q->whereHas(
+            ->when(($user?->isStudent() && filled($user->grade_level)), fn ($q) => $q->whereHas(
                 'teachingAssignments',
                 fn ($a) => $a->where('is_active', true)
                     ->whereHas('gradeLevel', fn ($g) => $g->where('key', $studentGrade)),
@@ -58,12 +58,12 @@ class SearchController extends Controller
             ->whereHas('teachingAssignments', fn ($q) => $q
                 ->where('is_active', true)
                 ->whereHas('gradeLevel', fn ($grade) => $grade->where('is_active', true)
-                    ->when($user?->isStudent(), fn ($g) => $g->where('key', $studentGrade))))
+                    ->when(($user?->isStudent() && filled($user->grade_level)), fn ($g) => $g->where('key', $studentGrade))))
             ->with([
                 'teachingAssignments' => fn ($q) => $q
                     ->where('is_active', true)
                     ->whereHas('gradeLevel', fn ($grade) => $grade->where('is_active', true)
-                        ->when($user?->isStudent(), fn ($g) => $g->where('key', $studentGrade)))
+                        ->when(($user?->isStudent() && filled($user->grade_level)), fn ($g) => $g->where('key', $studentGrade)))
                     ->with('gradeLevel:id,key')
                     ->orderBy('id'),
             ])

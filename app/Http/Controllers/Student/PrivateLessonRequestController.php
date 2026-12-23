@@ -30,7 +30,7 @@ class PrivateLessonRequestController extends Controller
                     ->lockForUpdate()
                     ->findOrFail($assignmentId);
 
-                if ($assignment->gradeLevel?->key !== $student->grade_level) {
+                if (filled($student->grade_level) && $assignment->gradeLevel?->key !== $student->grade_level) {
                     throw new LogicException('لا يمكنك طلب حصص برايفت إلا لصفك الدراسي.');
                 }
 
