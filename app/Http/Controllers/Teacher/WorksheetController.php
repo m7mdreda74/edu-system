@@ -83,7 +83,7 @@ class WorksheetController extends Controller
 
         $validated['allow_late_submission'] = (bool) ($request->boolean('allow_late_submission'));
         $validated['max_attempts'] = (int) ($request->input('max_attempts', 1) ?: 1);
-        $validated['file_path'] = 'private://' . $request->file('file')->store('worksheets', 'local');
+        $validated['file_path'] = app(\App\Services\PrivateBlobStorage::class)->storePrivate($request->file('file'), 'worksheets');
 
         // Homework inherits its lesson's unit; reject a lesson belonging to a
         // different teacher before using its unit ID.

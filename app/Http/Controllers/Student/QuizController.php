@@ -184,10 +184,10 @@ class QuizController extends Controller
         abort_unless($question->allow_file_upload, 422, 'هذا السؤال لا يقبل رفع ملفات.');
 
         $file = $request->file('file');
-        $path = $file->store("quiz_essays/{$attempt->id}/q{$question->id}", 'local');
+        $path = app(\App\Services\PrivateBlobStorage::class)->storePrivate($file, "quiz_essays/{$attempt->id}/q{$question->id}");
 
         return response()->json([
-            'file_path' => 'private://' . $path,
+            'file_path' => $path,
             'file_name' => $file->getClientOriginalName(),
             'file_size' => $file->getSize(),
         ]);
@@ -217,11 +217,20 @@ class QuizController extends Controller
         abort_unless(is_string($storedPath) && filled($storedPath), 404, 'الملف غير موجود.');
 
         // H3: the stored path must belong to this attempt+question, and is
-        // served through the containment-checked responder.
-        $expectedPrefix = "private://quiz_essays/{$attempt->id}/q{$questionId}/";
-        abort_unless(str_starts_with($storedPath, $expectedPrefix), 404, 'الملف غير موجود.');
+        // served through the containment-checked responder / signed Blob URL.
+        $expectedPrefix = "quiz_essays/{$attempt->id}/q{$questionId}/";
+
+        if (str_starts_with($storedPath, 'https://')) {
+            $pathname = rawurldecode(ltrim((string) parse_url($storedPath, PHP_URL_PATH), '/'));
+            abort_unless(str_starts_with($pathname, $expectedPrefix), 404, 'الملف غير موجود.');
+            abort_if(str_contains(substr($pathname, strlen($expectedPrefix)), '/'), 404, 'الملف غير موجود.');
+
+            return redirect(app(\App\Services\CurriculumBlobUpload::class)->downloadUrlFor($storedPath, (int) $user->id));
+        }
+
+        abort_unless(str_starts_with($storedPath, 'private://'.$expectedPrefix), 404, 'الملف غير موجود.');
         $relativePath = substr($storedPath, strlen('private://'));
-        abort_if(str_contains(substr($relativePath, strlen("quiz_essays/{$attempt->id}/q{$questionId}/")), '/'), 404, 'الملف غير موجود.');
+        abort_if(str_contains(substr($relativePath, strlen($expectedPrefix)), '/'), 404, 'الملف غير موجود.');
 
         return app(\App\Services\SecureStoredFileResponse::class)->fromLocal($relativePath);
     }

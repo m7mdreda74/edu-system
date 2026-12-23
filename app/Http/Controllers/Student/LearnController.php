@@ -195,12 +195,12 @@ class LearnController extends Controller
             abort(403, 'تم تصحيح إجابتك بالفعل ولا يمكن إعادة التسليم وفقاً لإعدادات المعلم.');
         }
 
-        $path = $request->file('submitted_file')->store('submissions', 'local');
+        $path = app(\App\Services\PrivateBlobStorage::class)->storePrivate($request->file('submitted_file'), 'submissions');
 
         WorksheetSubmission::updateOrCreate(
             ['worksheet_id' => $worksheet->id, 'student_id' => $user->id],
             [
-                'submitted_file_path' => 'private://'.$path,
+                'submitted_file_path' => $path,
                 'submitted_at' => now(),
                 'is_late' => $isLate,
                 // Resubmitting clears the previous grade.

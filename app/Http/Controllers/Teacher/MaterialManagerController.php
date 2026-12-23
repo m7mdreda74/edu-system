@@ -68,7 +68,7 @@ class MaterialManagerController extends Controller
         $validated['is_free_preview'] = (bool) ($validated['is_free_preview'] ?? false);
 
         if ($request->hasFile('attachment')) {
-            $validated['attachment_path'] = 'private://'.$request->file('attachment')->store('materials', 'local');
+            $validated['attachment_path'] = app(\App\Services\PrivateBlobStorage::class)->storePrivate($request->file('attachment'), 'materials');
         }
 
         unset($validated['attachment']);

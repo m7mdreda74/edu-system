@@ -576,7 +576,20 @@ class UserController extends Controller
                 'video/quicktime' => 'mov',
             ][$file->getMimeType()] ?? abort(422, 'صيغة الفيديو غير مسموحة.');
             $filename = 'intro_video_' . \Illuminate\Support\Str::random(32) . '.' . $extension;
-            $storedPath = Storage::disk('public')->putFileAs('teacher-intro-videos', $file, $filename);
+            $blob = app(\App\Services\PrivateBlobStorage::class);
+
+            if ($blob->blobEnabled()) {
+                $blob->putBytes(
+                    (string) file_get_contents($file->getRealPath()),
+                    'images/teacher-intro-videos/'.$filename,
+                    (string) $file->getMimeType(),
+                );
+                $storedPath = 'teacher-intro-videos/'.$filename;
+            } elseif (filter_var(config('services.vercel_blob.serverless', false), FILTER_VALIDATE_BOOLEAN)) {
+                abort(422, 'التخزين الدائم غير مفعّل على الخادم.');
+            } else {
+                $storedPath = Storage::disk('public')->putFileAs('teacher-intro-videos', $file, $filename);
+            }
 
             // Clean previous stored video if locally uploaded
             $this->deleteStoredImage($user->intro_video_url);

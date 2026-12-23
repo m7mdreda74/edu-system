@@ -66,6 +66,8 @@ final class CurriculumBlobUpload
         'mov',
         'mp4',
         'webm',
+        'ogv',
+        'gif',
     ];
 
     /** @var list<string> */
@@ -394,8 +396,29 @@ final class CurriculumBlobUpload
 
         $this->assertPublicBlobHost(strtolower($parts['host']));
         $pathname = rawurldecode(ltrim((string) $parts['path'], '/'));
-        if (! str_starts_with($pathname, 'curriculum/')
-            && ! str_starts_with($pathname, 'payments/receipts/')) {
+
+        $allowedPrefixes = [
+            'curriculum/',
+            'payments/receipts/',
+            'payout-receipts/',
+            'chat_attachments/',
+            'submissions/',
+            'quiz_essays/',
+            'materials/',
+            'worksheets/',
+            'resources/',
+            'images/',
+        ];
+
+        $isAllowed = false;
+        foreach ($allowedPrefixes as $prefix) {
+            if (str_starts_with($pathname, $prefix)) {
+                $isAllowed = true;
+                break;
+            }
+        }
+
+        if (! $isAllowed) {
             throw new InvalidArgumentException('The stored Blob path is outside private storage.');
         }
         $this->assertSafePathname($pathname);

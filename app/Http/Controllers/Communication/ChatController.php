@@ -279,7 +279,7 @@ class ChatController extends Controller
         abort_unless($this->isParticipant($conversation, $user), 403);
 
         $attachmentPath = $request->hasFile('attachment')
-            ? 'private://' . $request->file('attachment')->store('chat_attachments', 'local')
+            ? app(\App\Services\PrivateBlobStorage::class)->storePrivate($request->file('attachment'), 'chat_attachments')
             : null;
 
         $message = ChatMessage::create([
