@@ -868,7 +868,7 @@ const otherTeachersUrl = computed(() => (
 
                                     <div class="flex items-center gap-3 p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-800 dark:text-emerald-300">
                                         <span class="text-lg">🛡️</span>
-                                        <span>ضمان الجودة وأمان الدفع عبر بوابات الدفع الإلكتروني المعتمدة (Stripe). يمكنك الإلغاء في أي وقت.</span>
+                                        <span>ضمان الجودة وأمان الدفع عبر بوابات الدفع الإلكتروني المعتمدة. يمكنك الإلغاء في أي وقت.</span>
                                     </div>
                                 </div>
 
