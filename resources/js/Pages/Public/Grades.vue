@@ -10,12 +10,18 @@ const props = defineProps({
 
 const selectedCurriculum = ref('all');
 
-const curriculums = [
+const allCurriculums = [
     { key: 'all',      label: 'جميع المناهج' },
     { key: 'qatari',   label: 'المنهج الوزاري القطري 🇶🇦' },
     { key: 'british',  label: 'المنهج البريطاني (IGCSE) 🇬🇧' },
     { key: 'american', label: 'المنهج الأمريكي 🇺🇸' },
 ];
+
+// Hide curriculum tabs that have no grades yet instead of showing empty pages.
+const curriculums = computed(() => allCurriculums.filter((curr) =>
+    curr.key === 'all'
+    || props.grades.some((g) => (g.curriculum || 'qatari') === curr.key),
+));
 
 const STAGE_ORDER = ['primary', 'preparatory', 'secondary'];
 
