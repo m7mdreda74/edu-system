@@ -286,14 +286,6 @@ onMounted(async () => {
     }
 });
 
-function handleCreateGroupClick() {
-    if (matchedCreateAssignment.value) {
-        openCreateGroupModal();
-        return;
-    }
-    document.getElementById('create-group-bar')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-}
-
 function submitCreateGroup() {
     createGroupForm.post(route('teacher.groups.store'), {
         preserveScroll: true,
@@ -388,14 +380,6 @@ async function fetchRoster(page = 1) {
                         إدارة مجموعاتك وحصص البرايفت، ومتابعة الطلاب المسجلين ومواعيد الحصص الأسبوعية.
                     </p>
                 </div>
-                <button
-                    type="button"
-                    class="btn-primary px-6 py-3 font-black flex items-center gap-2 w-full sm:w-auto justify-center"
-                    @click="handleCreateGroupClick"
-                >
-                    <span aria-hidden="true">+</span>
-                    <span>إنشاء مجموعة جديدة</span>
-                </button>
             </header>
 
             <!-- ── Create Group / Private Bar ── -->
