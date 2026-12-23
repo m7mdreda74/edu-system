@@ -210,9 +210,10 @@ class CheckoutController extends Controller
             }
         }
 
+        // Direct file uploads land on the ephemeral serverless filesystem
+        // and would be lost; receipts must go through Blob on serverless.
         if ($receiptFile
-            && (bool) config('services.vercel_blob.serverless', false)
-            && ! $blobUploads->enabled()) {
+            && (bool) config('services.vercel_blob.serverless', false)) {
             return $this->fail($request, 'رفع الإيصالات غير مهيأ على الخادم حاليًا.');
         }
 
