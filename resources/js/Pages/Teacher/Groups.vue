@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onMounted, nextTick } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import axios from 'axios';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
@@ -272,6 +272,28 @@ function openCreateGroupModal() {
     createGroupModalOpen.value = true;
 }
 
+// Preselect when the teacher has a single assignment so creation is one click.
+onMounted(async () => {
+    if (normalizedAssignments.value.length === 1) {
+        const only = normalizedAssignments.value[0];
+        createBar.value.subject_id = only.subject_id;
+        await nextTick();
+        createBar.value.stage = only.stage_key;
+        await nextTick();
+        createBar.value.grade = only.base_grade_key;
+        await nextTick();
+        createBar.value.track = only.track_key;
+    }
+});
+
+function handleCreateGroupClick() {
+    if (matchedCreateAssignment.value) {
+        openCreateGroupModal();
+        return;
+    }
+    document.getElementById('create-group-bar')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
 function submitCreateGroup() {
     createGroupForm.post(route('teacher.groups.store'), {
         preserveScroll: true,
@@ -366,7 +388,62 @@ async function fetchRoster(page = 1) {
                         إدارة مجموعاتك وحصص البرايفت، ومتابعة الطلاب المسجلين ومواعيد الحصص الأسبوعية.
                     </p>
                 </div>
+                <button
+                    type="button"
+                    class="btn-primary px-6 py-3 font-black flex items-center gap-2 w-full sm:w-auto justify-center"
+                    @click="handleCreateGroupClick"
+                >
+                    <span aria-hidden="true">+</span>
+                    <span>إنشاء مجموعة جديدة</span>
+                </button>
             </header>
+
+            <!-- ── Create Group / Private Bar ── -->
+            <section id="create-group-bar" class="card p-4 space-y-3">
+                <h2 class="text-base font-black text-surface-900 dark:text-white">إنشاء مجموعة أو برايفت جديد</h2>
+                <div class="flex flex-wrap items-center gap-3">
+                    <select v-model="createBar.subject_id" aria-label="المادة" class="input text-sm w-auto min-w-[160px]">
+                        <option value="">اختر المادة</option>
+                        <option v-for="subject in createSubjects" :key="subject.id" :value="subject.id">{{ subject.name }}</option>
+                    </select>
+                    <select v-model="createBar.stage" aria-label="المرحلة" class="input text-sm w-auto min-w-[150px]" :disabled="!createBar.subject_id">
+                        <option value="">اختر المرحلة</option>
+                        <option v-for="stage in createStages" :key="stage.key" :value="stage.key">{{ stage.name }}</option>
+                    </select>
+                    <select v-model="createBar.grade" aria-label="الصف" class="input text-sm w-auto min-w-[170px]" :disabled="!createBar.stage">
+                        <option value="">اختر الصف</option>
+                        <option v-for="grade in createGrades" :key="grade.key" :value="grade.key">{{ grade.name }}</option>
+                    </select>
+                    <select
+                        v-if="createRequiresTrack || createTracks.length"
+                        v-model="createBar.track"
+                        aria-label="المسار"
+                        class="input text-sm w-auto min-w-[170px]"
+                        :disabled="!createBar.grade"
+                    >
+                        <option value="">اختر المسار</option>
+                        <option v-for="track in createTracks" :key="track.key" :value="track.key">{{ track.name }}</option>
+                    </select>
+                    <select v-model="createBar.type" aria-label="النوع" class="input text-sm w-auto min-w-[130px]">
+                        <option value="group">مجموعة</option>
+                        <option value="private">برايفت</option>
+                    </select>
+                    <button
+                        type="button"
+                        class="btn-primary btn-sm px-5 font-black disabled:opacity-50"
+                        :disabled="!matchedCreateAssignment"
+                        @click="openCreateGroupModal"
+                    >
+                        إنشاء مجموعة جديدة
+                    </button>
+                </div>
+                <p v-if="!assignments.length" class="text-xs font-bold text-amber-600 dark:text-amber-400">
+                    لا توجد مواد وصفوف مسندة إليك بعد؛ تواصل مع الإدارة لإسناد مادة وصف قبل إنشاء مجموعة.
+                </p>
+                <p v-else-if="!matchedCreateAssignment" class="text-xs text-surface-500 font-bold">
+                    اختر المادة والمرحلة والصف{{ createRequiresTrack ? ' والمسار' : '' }} لتفعيل زر الإنشاء.
+                </p>
+            </section>
 
             <!-- ── 1. Stats Grid: Groups + Private ── -->
             <section class="space-y-3">
