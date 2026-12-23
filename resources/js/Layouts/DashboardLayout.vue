@@ -346,7 +346,7 @@ const studentMobileLinks = computed(() => [
             </header>
 
             <!-- Flash and validation messages -->
-            <div class="fixed top-20 end-6 z-[55] w-full max-w-sm px-4 space-y-2 pointer-events-none">
+            <div class="fixed top-20 end-6 z-[55] w-[calc(100%-3rem)] max-w-sm px-4 space-y-2 pointer-events-none">
                 <ValidationErrorBanner />
                 <Transition enter-active-class="transition ease-out duration-300 transform"
                             enter-from-class="-translate-y-4 opacity-0 scale-95"

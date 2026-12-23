@@ -172,7 +172,7 @@ const statusLabel = payout => payout.status === 'paid' ? 'تم التحويل' :
             </form>
         </div>
 
-        <div v-if="selectedReceipt" class="modal-overlay z-50 bg-black/80" role="dialog" aria-modal="true" aria-label="إيصال التحويل" @click="selectedReceipt = null"><img loading="lazy" decoding="async" :src="selectedReceipt" alt="إيصال التحويل" class="max-h-[85vh] max-w-3xl rounded-2xl object-contain" /></div>
+        <div v-if="selectedReceipt" class="modal-overlay z-50 bg-black/80" role="dialog" aria-modal="true" aria-label="إيصال التحويل" @click="selectedReceipt = null"><img loading="lazy" decoding="async" :src="selectedReceipt" alt="إيصال التحويل" class="max-h-[85vh] max-w-full sm:max-w-3xl rounded-2xl object-contain" /></div>
     </DashboardLayout>
 </template>
 

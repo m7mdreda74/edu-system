@@ -117,7 +117,7 @@ const gatewayName = computed(() => {
                         <p class="text-surface-600 dark:text-surface-300">
                             نوع الباقة: <span class="font-semibold text-surface-900 dark:text-white">{{ payment.billing_period }}</span>
                         </p>
-                        <p v-if="payment.gateway_ref" class="text-surface-500 font-mono text-[10px]" dir="ltr">
+                        <p v-if="payment.gateway_ref" class="text-surface-500 font-mono text-[10px] break-all" dir="ltr">
                             Ref: {{ payment.gateway_ref }}
                         </p>
                         <p class="text-surface-500">
@@ -127,8 +127,8 @@ const gatewayName = computed(() => {
                 </div>
 
                 <!-- Line Items Table -->
-                <div class="py-6">
-                    <table class="w-full text-xs">
+                <div class="py-6 overflow-x-auto">
+                    <table class="w-full min-w-[28rem] text-xs">
                         <thead>
                             <tr class="border-b border-surface-200 dark:border-surface-700 text-surface-400">
                                 <th class="text-start py-3 font-bold">البيان / الخدمة التعليمية</th>

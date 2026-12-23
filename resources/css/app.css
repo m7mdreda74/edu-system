@@ -507,9 +507,10 @@
     }
 
     .teacher-card {
-        width: 17.5rem;
-        min-width: 17.5rem;
+        width: min(17.5rem, 100%);
+        min-width: min(17.5rem, 100%);
     }
+.teacher-card-row > .teacher-card { flex: 0 0 17.5rem; width: 17.5rem; }
 
     .teacher-card-row {
         @apply flex flex-nowrap gap-5 overflow-x-auto pb-3;
@@ -989,3 +990,14 @@ html.dark .text-\[9px\] {
         scroll-behavior: auto !important;
     }
 }
+
+
+/* ─── Responsive safety net (2026-12-23) ────────────────────────────────
+   No page may scroll sideways on small screens; wide rich-text content
+   scrolls inside its own box instead of breaking the layout. */
+html, body { overflow-x: clip; }
+img, video, iframe { max-width: 100%; }
+.prose { overflow-wrap: anywhere; }
+.prose table { display: block; overflow-x: auto; max-width: 100%; }
+.prose img, .prose pre, .prose video, .prose iframe { max-width: 100%; height: auto; }
+.prose pre { overflow-x: auto; }

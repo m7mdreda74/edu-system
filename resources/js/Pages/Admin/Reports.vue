@@ -788,7 +788,7 @@ const activeCategoryTitle = computed(() => {
 .empty-cell { @apply py-8 text-center text-surface-400; }
 .print-only { display: none; }
 @media (min-width: 1280px) {
-    .table-wrap { overflow-x: clip; }
+    .table-wrap { overflow-x: auto; }
 }
 @media print {
     .print-hidden, aside, header, nav { display: none !important; }
