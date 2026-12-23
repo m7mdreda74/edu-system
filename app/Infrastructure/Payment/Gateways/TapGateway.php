@@ -20,7 +20,7 @@ class TapGateway implements PaymentGatewayInterface
 
     public function __construct()
     {
-        $dbSecret = \App\Domain\Settings\Models\PlatformSetting::where('key', 'tap_secret_key')->value('value');
+        $dbSecret = \App\Domain\Settings\Models\PlatformSetting::getSecret('tap_secret_key');
         $dbPub = \App\Domain\Settings\Models\PlatformSetting::where('key', 'tap_publishable_key')->value('value');
 
         $this->secretKey = (string) ($dbSecret ?: config('services.tap.secret_key', ''));

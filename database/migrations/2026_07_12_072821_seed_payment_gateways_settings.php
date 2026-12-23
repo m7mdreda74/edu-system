@@ -28,7 +28,7 @@ return new class extends Migration
             ],
             [
                 'key'   => 'fatora_api_key',
-                'value' => env('FATORA_API_KEY', 'E4B73FEE-F492-4607-A38D-852B0EBC91C9'),
+                'value' => env('FATORA_API_KEY', ''),
                 'type'  => 'string',
             ],
         ];

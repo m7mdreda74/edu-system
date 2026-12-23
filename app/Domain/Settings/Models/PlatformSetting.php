@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Domain\Settings\Models;
 
 use App\Support\PlatformSettingRegistry;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 
 class PlatformSetting extends Model
 {
@@ -18,6 +21,16 @@ class PlatformSetting extends Model
         'manual_payment_methods',
     ];
 
+    /**
+     * Setting keys whose values are credentials. They are encrypted at rest
+     * with the application key and only ever decrypted server-side; they are
+     * also hidden from client payloads (see HIDDEN_FROM_CLIENT_KEYS).
+     */
+    public const SECRET_KEYS = [
+        'tap_secret_key',
+        'fatora_api_key',
+    ];
+
     protected $fillable = [
         'key',
         'value',
@@ -26,6 +39,60 @@ class PlatformSetting extends Model
 
     /** @var array<string, mixed>|null */
     private static ?array $runtimeCache = null;
+
+    /**
+     * Transparently encrypt secret values on write and decrypt on read.
+     * Legacy plaintext rows (written before encryption existed) still read
+     * back as-is so nothing breaks before the encrypting migration runs.
+     */
+    protected function value(): Attribute
+    {
+        return Attribute::make(
+            get: function (?string $value): ?string {
+                if ($value === null || $value === '' || ! $this->isSecretKey()) {
+                    return $value;
+                }
+
+                try {
+                    return Crypt::decryptString($value);
+                } catch (DecryptException) {
+                    return $value;
+                }
+            },
+            set: function (?string $value): ?string {
+                if ($value === null || $value === '' || ! $this->isSecretKey()) {
+                    return $value;
+                }
+
+                // Avoid double-encrypting a value that is already ciphertext
+                // (e.g. re-saving a row read through the raw query builder).
+                try {
+                    Crypt::decryptString($value);
+
+                    return $value;
+                } catch (DecryptException) {
+                    return Crypt::encryptString($value);
+                }
+            },
+        );
+    }
+
+    private function isSecretKey(): bool
+    {
+        return in_array($this->attributes['key'] ?? null, self::SECRET_KEYS, true);
+    }
+
+    /**
+     * Read a secret setting decrypted. Query-builder reads such as
+     * ->value('value') bypass the accessor and would return ciphertext,
+     * so credential consumers must go through here.
+     */
+    public static function getSecret(string $key): ?string
+    {
+        $setting = self::query()->where('key', $key)->first();
+
+        return $setting?->value;
+    }
 
     /**
      * Get all settings as a key-value pair and cache them forever until updated.
