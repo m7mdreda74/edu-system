@@ -540,7 +540,7 @@ refreshAllStagePreview();
                                 </span>
                                 <div dir="rtl" class="flex items-center gap-2 text-right">
                                     <Icon name="certificate" class="w-6 h-6 shrink-0 text-accent-500" />
-                                    <h3 class="font-bold text-surface-900 dark:text-white text-sm whitespace-nowrap">
+                                    <h3 class="font-bold text-surface-900 dark:text-white text-sm truncate min-w-0">
                                         {{ result.name }}
                                     </h3>
                                 </div>
@@ -551,7 +551,7 @@ refreshAllStagePreview();
                             </p>
                         </div>
 
-                        <div dir="rtl" class="w-full mt-4 pt-3 border-t border-surface-100 dark:border-surface-700 text-[10px] text-surface-400 flex items-center justify-between gap-2">
+                        <div dir="rtl" class="w-full mt-4 pt-3 border-t border-surface-100 dark:border-surface-700 text-[10px] text-surface-400 flex flex-wrap items-center justify-between gap-2">
                             <span class="result-chip">
                                 {{ result.grade || 'الصف الدراسي غير محدد' }}
                             </span>

@@ -1066,8 +1066,8 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                 <h2 class="font-black text-lg text-surface-900 dark:text-white">طلاب {{ group.name }}</h2>
                 <div v-if="groupPanels.students.length" class="divide-y divide-surface-100 dark:divide-surface-800">
                     <div v-for="student in groupPanels.students" :key="student.id" class="flex items-center justify-between gap-3 py-3">
-                        <span class="font-bold text-surface-900 dark:text-white">{{ student.name }}</span>
-                        <span class="text-xs text-surface-400" dir="ltr">{{ student.email }}</span>
+                        <span class="font-bold text-surface-900 dark:text-white min-w-0 truncate">{{ student.name }}</span>
+                        <span class="text-xs text-surface-400 min-w-0 truncate" dir="ltr">{{ student.email }}</span>
                     </div>
                 </div>
                 <p v-else class="text-sm text-surface-400">لا يوجد طلاب في هذه المجموعة بعد.</p>

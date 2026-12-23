@@ -107,7 +107,7 @@ const filteredResults = computed(() => {
                                 </span>
                                 <div dir="rtl" class="flex items-center gap-2 text-right">
                                     <Icon name="certificate" class="w-6 h-6 shrink-0 text-accent-500" />
-                                    <h3 class="font-bold text-surface-900 dark:text-white text-base whitespace-nowrap">
+                                    <h3 class="font-bold text-surface-900 dark:text-white text-base truncate min-w-0">
                                         {{ student.name }}
                                     </h3>
                                 </div>

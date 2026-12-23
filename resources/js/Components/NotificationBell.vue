@@ -134,7 +134,7 @@ onUnmounted(() => {
             leave-to-class="opacity-0 translate-y-2 scale-95"
         >
             <div v-if="isOpen" id="notification-bell-menu"
-                 class="absolute end-0 mt-2 w-80 md:w-96 bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-800 rounded-2xl shadow-xl z-50 overflow-hidden"
+                 class="absolute end-0 mt-2 w-[calc(100vw-2rem)] max-w-80 md:w-96 bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-800 rounded-2xl shadow-xl z-50 overflow-hidden"
                  dir="rtl"
             >
                 <!-- Dropdown Header -->

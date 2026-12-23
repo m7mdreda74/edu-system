@@ -401,7 +401,7 @@ onUnmounted(() => {
                                 <p v-if="loadOlderError" class="text-[11px] text-red-500">{{ loadOlderError }}</p>
                             </div>
                             <div v-for="msg in chatMessages" :key="msg.id" 
-                                 class="flex flex-col max-w-[75%]"
+                                 class="flex flex-col max-w-[85%] sm:max-w-[75%] [overflow-wrap:anywhere]"
                                  :class="msg.sender_id === currentUser.id ? 'self-end items-end' : 'self-start items-start'">
                                 <!-- Message Text -->
                                 <div v-if="msg.message" class="px-4 py-2.5 rounded-2xl text-sm"

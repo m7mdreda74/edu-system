@@ -89,6 +89,86 @@ Route::get('/up', HealthController::class)
     ->name('up')
     ->middleware('throttle:60,1');
 
+// ─── SEO: robots.txt + sitemap.xml ─────────────────────────────────────────
+// Served through Laravel because the Vercel routing sends every non-asset
+// path to the PHP function, so public/robots.txt is never reached live.
+Route::get('/robots.txt', function () {
+    $lines = [
+        'User-agent: *',
+        'Allow: /',
+        'Disallow: /admin/',
+        'Disallow: /teacher/',
+        'Disallow: /student/',
+        'Disallow: /parent/',
+        'Disallow: /dashboard',
+        'Disallow: /login',
+        'Disallow: /register',
+        'Disallow: /checkout/',
+        'Disallow: /chat/',
+        'Disallow: /profile/',
+        'Disallow: /live-sessions/',
+        'Disallow: /forgot-password',
+        'Disallow: /reset-password',
+        'Disallow: /confirm-password',
+        'Disallow: /verify-email',
+        'Disallow: /api/',
+        'Disallow: /cron/',
+        'Disallow: /storage/',
+        'Disallow: /my-*/',
+        'Disallow: /quiz/',
+        'Disallow: /certificate/',
+        'Disallow: /notifications/',
+        'Disallow: /payments/',
+        'Disallow: /subscriptions/',
+        'Disallow: /free-recordings/',
+        'Disallow: /search-autocomplete',
+        'Disallow: /health',
+        '',
+        'Sitemap: https://almagd-gate.vercel.app/sitemap.xml',
+        '',
+    ];
+
+    return response(implode("\n", $lines), 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
+})->name('robots');
+
+Route::get('/favicon.ico', fn () => redirect('/images/logo-icon-192.png', 301))->name('favicon');
+
+Route::get('/sitemap.xml', function () {
+    $base = 'https://almagd-gate.vercel.app';
+    $urls = [
+        ['/', '1.0', 'daily'],
+        ['/teachers', '0.9', 'daily'],
+        ['/grades', '0.9', 'weekly'],
+        ['/about', '0.7', 'monthly'],
+        ['/contact', '0.6', 'monthly'],
+        ['/our-apps', '0.5', 'monthly'],
+        ['/students-results', '0.6', 'weekly'],
+    ];
+
+    try {
+        $gradeKeys = \App\Domain\Academic\Models\GradeLevel::where('is_active', true)
+            ->pluck('key')
+            ->filter()
+            ->unique();
+        foreach ($gradeKeys as $key) {
+            $urls[] = ['/grades/'.$key, '0.8', 'weekly'];
+        }
+    } catch (\Throwable) {
+        // Sitemap must never 500 because of a data hiccup; static pages suffice.
+    }
+
+    $xml = '<?xml version="1.0" encoding="UTF-8"?>'."\n"
+        .'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'."\n";
+    foreach ($urls as [$path, $priority, $frequency]) {
+        $xml .= '  <url><loc>'.e($base.$path).'</loc>'
+            .'<changefreq>'.$frequency.'</changefreq>'
+            .'<priority>'.$priority.'</priority></url>'."\n";
+    }
+    $xml .= '</urlset>'."\n";
+
+    return response($xml, 200, ['Content-Type' => 'application/xml; charset=UTF-8']);
+})->name('sitemap');
+
 Route::get('/api/cron/subscription-renewal-reminders', SubscriptionRenewalReminderController::class)
     ->name('cron.subscription-renewal-reminders')
     ->middleware(['throttle:10,1', 'cron.secret']);
