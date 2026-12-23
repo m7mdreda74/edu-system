@@ -111,6 +111,27 @@ return [
         'timeout' => (int) env('TURNSTILE_TIMEOUT', 5),
     ],
 
+    'otp' => [
+        // Legacy generic delivery webhook; WhatsApp below is preferred when
+        // enabled. Secrets come from env only.
+        'webhook_url' => env('OTP_DELIVERY_WEBHOOK_URL'),
+        'webhook_token' => env('OTP_DELIVERY_WEBHOOK_TOKEN'),
+    ],
+
+    'whatsapp_otp' => [
+        // Official WhatsApp Cloud API (Meta) Authentication template.
+        // Disabled by default: nothing is sent until WHATSAPP_OTP_ENABLED
+        // is true AND the token, phone number id and approved template
+        // name are set in the Vercel Dashboard (Production), followed by
+        // a redeploy so the build-time config cache picks them up.
+        'enabled' => filter_var(env('WHATSAPP_OTP_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+        'access_token' => env('WHATSAPP_ACCESS_TOKEN'),
+        'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
+        'template_name' => env('WHATSAPP_OTP_TEMPLATE_NAME'),
+        'template_language' => env('WHATSAPP_OTP_TEMPLATE_LANGUAGE', 'ar'),
+        'graph_version' => env('WHATSAPP_GRAPH_VERSION', 'v21.0'),
+    ],
+
     'jitsi' => [
         // Use a self-hosted/private Jitsi domain in production. There is no
         // public-deployment fallback in production: an unset JITSI_DOMAIN
