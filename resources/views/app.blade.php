@@ -80,6 +80,7 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="description" content="{{ $seoDescription }}">
+        <meta name="google-site-verification" content="3iUCJ6nXrbwPJHgl_FsRVKqfG2KI3RRiPImLt8pCTfY">
                 <meta name="theme-color" content="#05080f">
         <meta name="color-scheme" content="dark">
         @if ($isNoIndex)
