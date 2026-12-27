@@ -234,8 +234,9 @@ class GroupGradingController extends Controller
         foreach ($attempt->quiz->questions as $question) {
             $max = max(1, (int) $question->points);
             $totalMax += $max;
-            $awarded = min($max, max(0.0, round((float) ($validated['scores'][$question->id] ?? 0), 2)));
             $existing = is_array($answers[$question->id] ?? null) ? $answers[$question->id] : ['type' => $question->type];
+            // A missing score keeps the auto-graded points instead of wiping them.
+            $awarded = min($max, max(0.0, round((float) ($validated['scores'][$question->id] ?? $existing['earned_points'] ?? 0), 2)));
             $existing['earned_points'] = $awarded;
             $existing['max_points'] = $max;
             $existing['feedback'] = trim((string) ($validated['question_feedback'][$question->id] ?? '')) ?: null;
