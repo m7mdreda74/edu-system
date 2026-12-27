@@ -20,9 +20,9 @@ class TeacherCacheInvalidationTest extends TestCase
         $admin->assignRole('admin');
         $teacher = User::factory()->create();
         $teacher->assignRole('teacher');
-        GradeLevel::query()->create(['key' => 'grade_9', 'name' => 'الصف التاسع']);
+        GradeLevel::query()->firstOrCreate(['key' => 'grade_10'], ['name' => 'الصف العاشر']);
 
-        foreach (['home.featured_teachers', 'public.teacher_directory', 'home.featured_teachers.grade_9', 'public.teacher_directory.grade_9'] as $key) {
+        foreach (['home.featured_teachers', 'public.teacher_directory', 'home.featured_teachers.grade_10', 'public.teacher_directory.grade_10'] as $key) {
             Cache::put($key, ['stale'], 900);
         }
 
@@ -31,7 +31,7 @@ class TeacherCacheInvalidationTest extends TestCase
             ->delete(route('admin.users.destroy', $teacher->id))
             ->assertRedirect();
 
-        foreach (['home.featured_teachers', 'public.teacher_directory', 'home.featured_teachers.grade_9', 'public.teacher_directory.grade_9'] as $key) {
+        foreach (['home.featured_teachers', 'public.teacher_directory', 'home.featured_teachers.grade_10', 'public.teacher_directory.grade_10'] as $key) {
             $this->assertNull(Cache::get($key), $key);
         }
     }
