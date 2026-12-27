@@ -124,3 +124,86 @@ it('grades a worksheet submission inside the group and blocks other teachers', f
         ->getJson(route('teacher.groups.grading.index', $group->id))
         ->assertNotFound();
 });
+
+it('blocks grading on the server until the assessment is published', function (): void {
+    [$teacher, $student, $group, $unit] = gradingFixture();
+
+    $quiz = Quiz::create(['curriculum_unit_id' => $unit->id, 'title' => 'تقييم غير منشور', 'passing_score' => 50, 'is_active' => false]);
+    $question = QuizQuestion::create([
+        'quiz_id' => $quiz->id, 'question_text' => 'سؤال', 'type' => 'essay',
+        'points' => 2, 'order' => 1, 'model_answer' => 'إجابة',
+    ]);
+    $attempt = QuizAttempt::factory()->create([
+        'quiz_id' => $quiz->id, 'user_id' => $student->id, 'status' => 'needs_grading',
+        'submitted_at' => now(), 'earned_points' => 0, 'total_points' => 2,
+        'answers' => [$question->id => ['type' => 'essay', 'text' => 'محاولة', 'earned_points' => null]],
+    ]);
+
+    $sheet = Worksheet::create([
+        'curriculum_unit_id' => $unit->id, 'file_path' => 'private://worksheets/hw.pdf',
+        'title' => 'تقييم ورقي غير منشور', 'type' => Worksheet::TYPE_PAPER_EXAM,
+        'requires_submission' => true, 'max_score' => 10, 'is_active' => false,
+    ]);
+    $sub = WorksheetSubmission::create([
+        'worksheet_id' => $sheet->id, 'student_id' => $student->id,
+        'submitted_file_path' => 'private://submissions/hw.pdf', 'submitted_at' => now(),
+    ]);
+
+    // The list stays open so the teacher can see and publish the assessment.
+    $this->actingAs($teacher)
+        ->getJson(route('teacher.groups.grading.index', $group->id))
+        ->assertOk();
+
+    // Every grading endpoint is closed while unpublished, even for the owner.
+    $this->actingAs($teacher)
+        ->getJson(route('teacher.groups.grading.submissions', ['groupId' => $group->id, 'kind' => 'quiz', 'assessmentId' => $quiz->id]))
+        ->assertForbidden();
+    $this->actingAs($teacher)
+        ->getJson(route('teacher.groups.grading.submissions', ['groupId' => $group->id, 'kind' => 'worksheet', 'assessmentId' => $sheet->id]))
+        ->assertForbidden();
+    $this->actingAs($teacher)
+        ->getJson(route('teacher.groups.grading.attempt', ['groupId' => $group->id, 'attemptId' => $attempt->id]))
+        ->assertForbidden();
+    $this->actingAs($teacher)
+        ->postJson(route('teacher.groups.grading.attempt.grade', ['groupId' => $group->id, 'attemptId' => $attempt->id]), [
+            'scores' => [$question->id => 2],
+        ])
+        ->assertForbidden();
+    $this->actingAs($teacher)
+        ->getJson(route('teacher.groups.grading.submission', ['groupId' => $group->id, 'submissionId' => $sub->id]))
+        ->assertForbidden();
+    $this->actingAs($teacher)
+        ->postJson(route('teacher.groups.grading.submission.grade', ['groupId' => $group->id, 'submissionId' => $sub->id]), [
+            'score' => 7,
+        ])
+        ->assertForbidden();
+
+    expect($attempt->refresh()->status)->toBe('needs_grading')
+        ->and($sub->refresh()->score)->toBeNull();
+
+    // Publishing through settings opens grading again.
+    $this->actingAs($teacher)
+        ->patchJson(route('teacher.groups.grading.settings', ['groupId' => $group->id, 'kind' => 'quiz', 'assessmentId' => $quiz->id]), [
+            'is_active' => true,
+        ])
+        ->assertOk()->assertJsonPath('is_active', true);
+    $this->actingAs($teacher)
+        ->patchJson(route('teacher.groups.grading.settings', ['groupId' => $group->id, 'kind' => 'worksheet', 'assessmentId' => $sheet->id]), [
+            'is_active' => true,
+        ])
+        ->assertOk()->assertJsonPath('is_active', true);
+
+    $this->actingAs($teacher)
+        ->getJson(route('teacher.groups.grading.submissions', ['groupId' => $group->id, 'kind' => 'quiz', 'assessmentId' => $quiz->id]))
+        ->assertOk();
+    $this->actingAs($teacher)
+        ->postJson(route('teacher.groups.grading.attempt.grade', ['groupId' => $group->id, 'attemptId' => $attempt->id]), [
+            'scores' => [$question->id => 2],
+        ])
+        ->assertOk()->assertJsonPath('earned', 2);
+    $this->actingAs($teacher)
+        ->postJson(route('teacher.groups.grading.submission.grade', ['groupId' => $group->id, 'submissionId' => $sub->id]), [
+            'score' => 7,
+        ])
+        ->assertOk()->assertJsonPath('earned', 7);
+});
