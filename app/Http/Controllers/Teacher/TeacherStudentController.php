@@ -91,6 +91,8 @@ class TeacherStudentController extends Controller
                     'avatar' => $student->avatar,
                     'groups' => [],
                     'subjects' => [],
+                    'grades' => [],
+                    'grades' => [],
                     'has_group' => false,
                     'has_private' => false,
                     'joined_at' => $booking->booked_at?->toIso8601String() ?? $booking->created_at?->toIso8601String(),
@@ -102,6 +104,9 @@ class TeacherStudentController extends Controller
                 $studentMap[$id]['groups'][$booking->group->id] = $booking->group->name;
                 if ($booking->group->assignment?->subject) {
                     $studentMap[$id]['subjects'][$booking->group->assignment->subject->id] = $booking->group->assignment->subject->name;
+                }
+                if ($booking->group->assignment?->gradeLevel) {
+                    $studentMap[$id]['grades'][$booking->group->assignment->gradeLevel->id] = $booking->group->assignment->gradeLevel->name;
                 }
             }
         }
@@ -121,6 +126,8 @@ class TeacherStudentController extends Controller
                     'avatar' => $student->avatar,
                     'groups' => [],
                     'subjects' => [],
+                    'grades' => [],
+                    'grades' => [],
                     'has_group' => false,
                     'has_private' => false,
                     'joined_at' => $sub->period_start?->toIso8601String() ?? $sub->created_at?->toIso8601String(),
@@ -132,6 +139,9 @@ class TeacherStudentController extends Controller
                 $studentMap[$id]['groups'][$sub->group->id] = $sub->group->name;
                 if ($sub->group->assignment?->subject) {
                     $studentMap[$id]['subjects'][$sub->group->assignment->subject->id] = $sub->group->assignment->subject->name;
+                }
+                if ($sub->group->assignment?->gradeLevel) {
+                    $studentMap[$id]['grades'][$sub->group->assignment->gradeLevel->id] = $sub->group->assignment->gradeLevel->name;
                 }
             }
         }
@@ -151,6 +161,8 @@ class TeacherStudentController extends Controller
                     'avatar' => $student->avatar,
                     'groups' => [],
                     'subjects' => [],
+                    'grades' => [],
+                    'grades' => [],
                     'has_group' => false,
                     'has_private' => true,
                     'joined_at' => $booking->booked_at?->toIso8601String() ?? $booking->created_at?->toIso8601String(),
@@ -161,6 +173,9 @@ class TeacherStudentController extends Controller
 
             if ($booking->privateSlot?->assignment?->subject) {
                 $studentMap[$id]['subjects'][$booking->privateSlot->assignment->subject->id] = $booking->privateSlot->assignment->subject->name;
+            }
+            if ($booking->privateSlot?->assignment?->gradeLevel) {
+                $studentMap[$id]['grades'][$booking->privateSlot->assignment->gradeLevel->id] = $booking->privateSlot->assignment->gradeLevel->name;
             }
         }
 
@@ -179,6 +194,8 @@ class TeacherStudentController extends Controller
         $allStudents = collect($studentMap)->map(function ($s) use ($attendanceCounts) {
             $s['groups'] = array_values($s['groups']);
             $s['subjects'] = array_values($s['subjects']);
+            $s['grades'] = array_values($s['grades'] ?? []);
+            $s['grade_label'] = implode('، ', $s['grades']);
             $s['attended_sessions'] = (int) ($attendanceCounts[$s['id']] ?? 0);
 
             return $s;
