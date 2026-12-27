@@ -19,6 +19,7 @@ const questionFeedback = ref({});
 const overallFeedback = ref('');
 const worksheetScore = ref('');
 const saving = ref(false);
+const settingsFor = ref(null); const settingsForm = ref({});
 const savedMsg = ref('');
 
 const fmt = (v) => v ? new Date(v).toLocaleString('ar-QA-u-nu-latn', { timeZone: 'Asia/Qatar', dateStyle: 'medium', timeStyle: 'short' }) : '—';
@@ -89,6 +90,17 @@ async function save(next = false) {
     saving.value = false;
 }
 
+async function togglePublish(a) {
+    try { await axios.patch(route('teacher.groups.grading.settings', { groupId: props.groupId, kind: a.kind, assessmentId: a.id }), { is_active: !a.is_active }); await loadList(); savedMsg.value = a.is_active ? 'تم إلغاء النشر' : 'تم النشر ✓'; }
+    catch { error.value = 'تعذر تغيير حالة النشر.'; }
+}
+function openSettings(a) { settingsFor.value = a; settingsForm.value = { ...a.settings }; }
+async function saveSettings() {
+    saving.value = true;
+    try { await axios.patch(route('teacher.groups.grading.settings', { groupId: props.groupId, kind: settingsFor.value.kind, assessmentId: settingsFor.value.id }), settingsForm.value); settingsFor.value = null; await loadList(); savedMsg.value = 'تم حفظ الإعدادات ✓'; }
+    catch (e) { error.value = e.response?.data?.message ?? 'تعذر حفظ الإعدادات.'; }
+    saving.value = false;
+}
 onMounted(loadList);
 </script>
 
@@ -117,7 +129,11 @@ onMounted(loadList);
                             <td class="p-2">{{ a.submissions_count }}</td>
                             <td class="p-2"><span v-if="a.pending_count" class="text-amber-500 font-black">{{ a.pending_count }}</span><span v-else>0</span></td>
                             <td class="p-2">{{ a.graded_count }}</td>
-                            <td class="p-2 text-end"><button type="button" class="btn-primary btn-sm" @click="openSubmissions(a)">تصحيح</button></td>
+                            <td class="p-2 text-end whitespace-nowrap">
+                                <button type="button" class="btn-outline btn-sm" @click="togglePublish(a)">{{ a.is_active ? 'إلغاء النشر' : 'نشر' }}</button>
+                                <button type="button" class="btn-outline btn-sm" @click="openSettings(a)">⚙️ الإعدادات</button>
+                                <button v-if="a.is_active" type="button" class="btn-primary btn-sm" @click="openSubmissions(a)">تصحيح</button><span v-else class="text-xs text-surface-400 font-bold">انشر عشان تصحح</span>
+                            </td>
                         </tr>
                     </tbody>
                 </table>
@@ -246,5 +262,42 @@ onMounted(loadList);
                 </table>
             </section>
         </template>
+
+        <!-- إعدادات التقييم: نشر + وقت + سماح + خيارات -->
+        <div v-if="settingsFor" class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" @click.self="settingsFor = null">
+            <div class="card p-5 w-full max-w-lg max-h-[90vh] overflow-y-auto space-y-3">
+                <h3 class="font-black text-surface-900 dark:text-white">إعدادات: {{ settingsFor.title }}</h3>
+                <label class="block text-sm font-bold">العنوان<input v-model="settingsForm.title" class="input w-full mt-1" /></label>
+                <label class="flex items-center gap-2 text-sm font-bold"><input v-model="settingsForm.is_active" type="checkbox" class="rounded" /> منشور للطلاب</label>
+                <div class="grid sm:grid-cols-2 gap-3">
+                    <label class="text-sm font-bold">متاح من<input v-model="settingsForm.available_from" type="datetime-local" dir="ltr" class="input w-full mt-1" /></label>
+                    <label class="text-sm font-bold">متاح إلى / موعد التسليم<input v-model="settingsForm.available_until" :type="settingsFor.kind === 'quiz' ? 'datetime-local' : 'date'" dir="ltr" class="input w-full mt-1" /></label>
+                    <label class="text-sm font-bold">عدد المحاولات<input v-model.number="settingsForm.max_attempts" type="number" min="1" max="20" class="input w-full mt-1" /></label>
+                    <label class="text-sm font-bold">التصنيف<select v-model="settingsForm.category" class="input w-full mt-1"><option value="formative">تقييم بنائي</option><option value="unit_test">اختبار وحدة</option><option value="short">تقييم قصير</option></select></label>
+                </div>
+                <label class="flex items-center gap-2 text-sm font-bold"><input v-model="settingsForm.allow_late_submission" type="checkbox" class="rounded" /> السماح بالتسليم المتأخر</label>
+                <template v-if="settingsFor.kind === 'quiz'">
+                    <div class="grid sm:grid-cols-2 gap-3">
+                        <label class="text-sm font-bold">إصدار الدرجات<select v-model="settingsForm.grade_release" class="input w-full mt-1"><option value="instant">فوري</option><option value="manual">يدوي</option></select></label>
+                        <label class="text-sm font-bold">احتساب الدرجة<select v-model="settingsForm.aggregation" class="input w-full mt-1"><option value="last">آخر محاولة</option><option value="best">أفضل درجة</option></select></label>
+                        <label class="text-sm font-bold">مدة الاختبار (دقيقة)<input v-model.number="settingsForm.time_limit_minutes" type="number" min="1" max="600" class="input w-full mt-1" /></label>
+                        <label class="text-sm font-bold">درجة النجاح %<input v-model.number="settingsForm.passing_score" type="number" min="0" max="100" class="input w-full mt-1" /></label>
+                    </div>
+                    <div class="grid sm:grid-cols-2 gap-2 text-sm font-bold">
+                        <label class="flex gap-2"><input v-model="settingsForm.shuffle_questions" type="checkbox" class="rounded" /> ترتيب عشوائي</label>
+                        <label class="flex gap-2"><input v-model="settingsForm.allow_navigation" type="checkbox" class="rounded" /> تنقل بين الأسئلة</label>
+                        <label class="flex gap-2"><input v-model="settingsForm.allow_review" type="checkbox" class="rounded" /> مراجعة الإجابات</label>
+                        <label class="flex gap-2"><input v-model="settingsForm.show_correct_answer" type="checkbox" class="rounded" /> إظهار الإجابة الصحيحة</label>
+                        <label class="flex gap-2"><input v-model="settingsForm.instant_feedback" type="checkbox" class="rounded" /> تصحيح فوري</label>
+                        <label class="flex gap-2"><input v-model="settingsForm.skip_correct_on_retry" type="checkbox" class="rounded" /> تخطي الصحيح عند الإعادة</label>
+                    </div>
+                </template>
+                <label v-else class="block text-sm font-bold">الدرجة القصوى<input v-model.number="settingsForm.max_score" type="number" min="1" max="1000" class="input w-full mt-1" /></label>
+                <div class="flex gap-2 justify-end">
+                    <button type="button" class="btn-outline btn-sm" @click="settingsFor = null">إلغاء</button>
+                    <button type="button" class="btn-primary btn-sm" :disabled="saving" @click="saveSettings">حفظ الإعدادات</button>
+                </div>
+            </div>
+        </div>
     </div>
 </template>

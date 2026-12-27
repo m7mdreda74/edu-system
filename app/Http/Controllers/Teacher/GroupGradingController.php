@@ -53,7 +53,8 @@ class GroupGradingController extends Controller
                 'available_until' => $quiz->available_until?->toIso8601String(),
                 'max_score' => (int) $quiz->questions->sum(fn ($q) => max(1, (int) $q->points)),
                 'avg_percent' => $quiz->attempts->whereNotNull('submitted_at')->avg('score') !== null ? (int) round($quiz->attempts->whereNotNull('submitted_at')->avg('score')) : null,
-                'status_label' => $quiz->isOpen() ? 'مفتوح' : 'مغلق',
+                'status_label' => $quiz->isOpen() ? 'منشور' : 'غير منشور', 'is_active' => (bool) $quiz->is_active,
+                'settings' => ['title'=>$quiz->title,'is_active'=>(bool)$quiz->is_active,'available_from'=>$quiz->available_from?->format('Y-m-d\TH:i'),'available_until'=>$quiz->available_until?->format('Y-m-d\TH:i'),'max_attempts'=>$quiz->max_attempts,'allow_late_submission'=>(bool)$quiz->allow_late_submission,'category'=>$quiz->category ?? 'formative','grade_release'=>$quiz->grade_release ?? 'instant','aggregation'=>$quiz->aggregation ?? 'last','time_limit_minutes'=>$quiz->time_limit_minutes,'passing_score'=>$quiz->passing_score,'shuffle_questions'=>(bool)$quiz->shuffle_questions,'allow_review'=>$quiz->allow_review ?? true,'allow_navigation'=>$quiz->allow_navigation ?? true,'show_correct_answer'=>$quiz->show_correct_answer ?? true,'instant_feedback'=>(bool)$quiz->instant_feedback,'skip_correct_on_retry'=>(bool)$quiz->skip_correct_on_retry],
                 'submissions_count' => $quiz->submissions_count,
                 'pending_count' => $quiz->pending_count,
                 'graded_count' => $quiz->graded_count,
@@ -76,7 +77,8 @@ class GroupGradingController extends Controller
                 'available_from' => $sheet->available_from?->toIso8601String(),
                 'available_until' => $sheet->due_date?->toIso8601String(),
                 'avg_percent' => $sheet->submissions->whereNotNull('score')->avg('score') !== null && ($sheet->max_score ?? 100) > 0 ? (int) round($sheet->submissions->whereNotNull('score')->avg('score') / ($sheet->max_score ?? 100) * 100) : null,
-                'status_label' => ($sheet->is_active ?? true) ? 'مفتوح' : 'مغلق',
+                'status_label' => ($sheet->is_active ?? true) ? 'منشور' : 'غير منشور', 'is_active' => (bool) ($sheet->is_active ?? true),
+                'settings' => ['title'=>$sheet->title,'is_active'=>(bool)($sheet->is_active ?? true),'available_from'=>$sheet->available_from?->format('Y-m-d\TH:i'),'available_until'=>$sheet->due_date?->format('Y-m-d'),'max_attempts'=>$sheet->max_attempts,'allow_late_submission'=>(bool)$sheet->allow_late_submission,'category'=>$sheet->category ?? 'formative','max_score'=>$sheet->max_score ?? 100],
                 'submissions_count' => $sheet->submissions_count,
                 'pending_count' => $sheet->pending_count,
                 'graded_count' => $sheet->graded_count,
@@ -297,6 +299,38 @@ class GroupGradingController extends Controller
             . ($feedback ? " ملاحظات المعلم: {$feedback}" : ''));
 
         return response()->json(['ok' => true, 'earned' => $validated['score'], 'maximum' => $max]);
+    }
+
+    /** Publish toggle + details/settings edit from the assessments tab. */
+    public function updateSettings(Request $request, int $groupId, string $kind, int $assessmentId): JsonResponse
+    {
+        $group = $this->group($groupId);
+        $data = $request->validate([
+            'title' => ['sometimes','string','min:3','max:255'],
+            'is_active' => ['sometimes','boolean'],
+            'available_from' => ['nullable','date'], 'available_until' => ['nullable','date'],
+            'max_attempts' => ['nullable','integer','min:1','max:20'],
+            'allow_late_submission' => ['sometimes','boolean'],
+            'category' => ['sometimes','in:formative,unit_test,short'],
+            'grade_release' => ['sometimes','in:instant,manual'], 'aggregation' => ['sometimes','in:last,best'],
+            'time_limit_minutes' => ['nullable','integer','min:1','max:600'],
+            'passing_score' => ['sometimes','integer','min:0','max:100'],
+            'max_score' => ['sometimes','integer','min:1','max:1000'],
+            'shuffle_questions' => ['sometimes','boolean'], 'allow_review' => ['sometimes','boolean'],
+            'allow_navigation' => ['sometimes','boolean'], 'show_correct_answer' => ['sometimes','boolean'],
+            'instant_feedback' => ['sometimes','boolean'], 'skip_correct_on_retry' => ['sometimes','boolean'],
+        ]);
+        if ($kind === 'quiz') {
+            $quiz = $this->quizInGroup($group, $assessmentId);
+            $quiz->update(collect($data)->except('max_score')->all());
+            return response()->json(['ok'=>true,'is_active'=>(bool)$quiz->is_active]);
+        }
+        abort_unless($kind === 'worksheet', 404);
+        $sheet = $this->worksheetInGroup($group, $assessmentId);
+        $update = collect($data)->only(['title','is_active','available_from','max_attempts','allow_late_submission','category','max_score'])->all();
+        if (array_key_exists('available_until', $data)) $update['due_date'] = $data['available_until'];
+        $sheet->update($update);
+        return response()->json(['ok'=>true,'is_active'=>(bool)($sheet->is_active ?? true)]);
     }
 
     private function quizInGroup(TeachingGroup $group, int $quizId): Quiz
