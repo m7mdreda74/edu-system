@@ -367,7 +367,7 @@ class LiveSessionRoomController extends Controller
     {
         $fingerprint = substr(hash_hmac('sha256', (string) $session->id, (string) config('app.key')), 0, 24);
 
-        return "altafawwuq-{$session->id}-{$fingerprint}";
+        return "almagd-{$session->id}-{$fingerprint}";
     }
 
     private function jitsiDomain(): string

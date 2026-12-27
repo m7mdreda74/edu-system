@@ -39,7 +39,7 @@ class FatoraGateway implements PaymentGatewayInterface
 
             return [
                 'gateway_ref'  => $mockRef,
-                'redirect_url' => route('checkout.mock_gateway', ['ref' => $mockRef]),
+                'redirect_url' => GatewayReturnUrl::mock($mockRef),
             ];
         }
 
@@ -62,8 +62,8 @@ class FatoraGateway implements PaymentGatewayInterface
                 'email' => 'student@almagd.com',
             ],
             'language'     => 'ar',
-            'success_url'  => route('checkout.success', ['payment_id' => $paymentId]),
-            'failure_url'  => route('checkout.cancel'),
+            'success_url'  => GatewayReturnUrl::success($paymentId),
+            'failure_url'  => GatewayReturnUrl::cancel(),
             'note'         => 'Payment ID: ' . $paymentId,
         ]);
 

@@ -5,6 +5,7 @@ import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
 import { useConfirm } from '@/composables/useConfirm';
 import { useTeacherGroupReturn } from '@/composables/useTeacherGroupReturn';
+import { uploadDirectToBlob, contentTypeForFile, fileExtension, directUploadErrorMessage } from '@/lib/directBlobUpload';
 
 const props = defineProps({
     worksheets: { type: Array, default: () => [] },
@@ -16,6 +17,10 @@ const props = defineProps({
     libraryResources: { type: Array, default: () => [] },
     selectedGroupId: { type: Number, default: null },
     initialTab: { type: String, default: 'assessments' }, // assessments | quizzes | submissions
+    directUploads: {
+        type: Object,
+        default: () => ({ enabled: false, handle_url: '/api/blob-upload', max_bytes: 10 * 1024 * 1024 }),
+    },
 });
 
 const { confirm } = useConfirm();
@@ -183,6 +188,8 @@ const assessmentForm = useForm({
     curriculum_unit_id: '',
     lesson_id: '',
     file: null,
+    blob_url: '',
+    blob_pathname: '',
     resource_id: '',
     available_from: '',
     due_date: '',
@@ -232,26 +239,78 @@ function openEditAssessmentModal(item) {
     isAssessmentModalOpen.value = true;
 }
 
+const ASSESSMENT_MIME_TYPES = {
+    pdf: 'application/pdf',
+    doc: 'application/msword',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    odt: 'application/vnd.oasis.opendocument.text',
+    ppt: 'application/vnd.ms-powerpoint',
+    pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    zip: 'application/zip',
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+};
+const assessmentUploading = ref(false);
+
 function handleFileUpload(e) {
     const file = e.target.files?.[0] || null;
+    assessmentForm.clearErrors('file');
+    if (file && file.size > props.directUploads.max_bytes) {
+        assessmentForm.file = null;
+        e.target.value = '';
+        assessmentForm.setError('file', 'حجم الملف يجب ألا يتجاوز 10 ميجابايت.');
+        return;
+    }
+    if (file && !ASSESSMENT_MIME_TYPES[fileExtension(file)]) {
+        assessmentForm.file = null;
+        e.target.value = '';
+        assessmentForm.setError('file', 'صيغة الملف غير مسموحة. الصيغ المسموحة: PDF أو Word أو PowerPoint أو ZIP أو صورة.');
+        return;
+    }
     assessmentForm.file = file;
+    assessmentForm.blob_url = '';
+    assessmentForm.blob_pathname = '';
 }
 
-function submitAssessmentForm() {
+async function submitAssessmentForm() {
+    // Direct-to-Blob in production so 10MB files are not capped by the
+    // serverless request body limit; multipart stays for local dev.
+    if (assessmentForm.file && props.directUploads.enabled) {
+        assessmentUploading.value = true;
+        assessmentForm.clearErrors('file');
+        try {
+            const blob = await uploadDirectToBlob({
+                authorizeUrl: route('teacher.assessments.authorize-upload'),
+                handleUrl: props.directUploads.handle_url,
+                authorizePayload: {
+                    extension: fileExtension(assessmentForm.file),
+                    content_type: contentTypeForFile(assessmentForm.file, ASSESSMENT_MIME_TYPES),
+                    file_size: assessmentForm.file.size,
+                },
+                file: assessmentForm.file,
+            });
+            assessmentForm.blob_url = blob.url;
+            assessmentForm.blob_pathname = blob.pathname;
+            assessmentForm.file = null;
+        } catch (error) {
+            assessmentForm.setError('file', directUploadErrorMessage(error));
+            assessmentUploading.value = false;
+            return;
+        }
+        assessmentUploading.value = false;
+    }
+
+    const options = {
+        onSuccess: () => {
+            isAssessmentModalOpen.value = false;
+            assessmentForm.reset();
+        },
+    };
     if (editingAssessmentId.value) {
-        assessmentForm.put(route('teacher.assessments.update', { worksheet: editingAssessmentId.value }), {
-            onSuccess: () => {
-                isAssessmentModalOpen.value = false;
-                assessmentForm.reset();
-            },
-        });
+        assessmentForm.put(route('teacher.assessments.update', { worksheet: editingAssessmentId.value }), options);
     } else {
-        assessmentForm.post(route('teacher.assessments.store'), {
-            onSuccess: () => {
-                isAssessmentModalOpen.value = false;
-                assessmentForm.reset();
-            },
-        });
+        assessmentForm.post(route('teacher.assessments.store'), options);
     }
 }
 
@@ -956,10 +1015,14 @@ function formatDateTime(val) {
                         <label class="block font-bold text-surface-300 mb-1">ملف الأسئلة / ورقة التقييم (PDF أو Word)</label>
                         <input
                             type="file"
-                            accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
+                            accept=".pdf,.doc,.docx,.odt,.ppt,.pptx,.zip,.png,.jpg,.jpeg"
                             @change="handleFileUpload"
                             class="w-full rounded-xl bg-surface-800 border border-surface-700 px-3 py-2 text-surface-300"
                         />
+                        <p class="text-[10px] text-surface-500 mt-1">بحد أقصى 10 ميجابايت.</p>
+                        <p v-if="assessmentForm.errors.file" class="text-[11px] text-red-400 font-bold mt-1">
+                            {{ assessmentForm.errors.file }}
+                        </p>
                     </div>
 
                     <!-- Timing and Deadlines -->
@@ -1031,6 +1094,14 @@ function formatDateTime(val) {
                         </label>
                     </div>
 
+                    <div
+                        v-if="Object.keys(assessmentForm.errors).length"
+                        class="rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-[11px] leading-relaxed text-red-200"
+                        role="alert"
+                    >
+                        <p v-for="(message, field) in assessmentForm.errors" :key="field">{{ message }}</p>
+                    </div>
+
                     <div class="flex justify-end gap-2 pt-3">
                         <button
                             type="button"
@@ -1041,10 +1112,10 @@ function formatDateTime(val) {
                         </button>
                         <button
                             type="submit"
-                            :disabled="assessmentForm.processing"
+                            :disabled="assessmentForm.processing || assessmentUploading"
                             class="btn-primary btn-sm font-bold"
                         >
-                            {{ editingAssessmentId ? 'حفظ التعديلات' : 'إنشاء وإسناد التقييم' }}
+                            {{ assessmentUploading ? 'جارٍ رفع الملف...' : (editingAssessmentId ? 'حفظ التعديلات' : 'إنشاء وإسناد التقييم') }}
                         </button>
                     </div>
                 </form>

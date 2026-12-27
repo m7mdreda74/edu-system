@@ -56,8 +56,22 @@ function decodeToken(token) {
     const blobUrl = payload?.blob_url ? String(payload.blob_url) : null;
     const expiresAt = Number(payload?.expires_at_ms ?? 0);
 
+    // Mirrors CurriculumBlobUpload::downloadUrlFor() allowed prefixes; the
+    // token is APP_KEY-signed, so this is defence in depth, not the gate.
+    const allowedPrefixes = [
+        'curriculum/',
+        'payments/receipts/',
+        'payout-receipts/',
+        'chat_attachments/',
+        'submissions/',
+        'quiz_essays/',
+        'materials/',
+        'worksheets/',
+        'resources/',
+        'images/',
+    ];
     if (
-        (!pathname.startsWith('curriculum/') && !pathname.startsWith('payments/receipts/'))
+        !allowedPrefixes.some((prefix) => pathname.startsWith(prefix))
         || pathname.includes('//')
         || pathname.includes('..')
         || pathname.includes('\\')

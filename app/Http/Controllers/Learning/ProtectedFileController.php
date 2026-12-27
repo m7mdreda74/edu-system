@@ -89,13 +89,17 @@ class ProtectedFileController extends Controller
 
     private function canAccessWorksheet(User $user, Worksheet $worksheet): bool
     {
+        if ($user->isAdmin()) {
+            return true;
+        }
+
         $assignment = $worksheet->unit?->assignment;
 
         if (! $assignment) {
             return false;
         }
 
-        if ($user->isAdmin() || $assignment->teacher_id === $user->id) {
+        if ($assignment->teacher_id === $user->id) {
             return true;
         }
 
@@ -119,7 +123,8 @@ class ProtectedFileController extends Controller
 
     private function serve(?string $storedPath): Response
     {
-        abort_unless(filled($storedPath), 404);
+        abort_unless(filled($storedPath), 404, 'لا يوجد ملف مرفق لتنزيله.');
+        abort_if($storedPath === 'private://placeholder', 404, 'لا يوجد ملف مرفق لهذا التقييم بعد.');
 
         if (str_starts_with($storedPath, 'https://')) {
             return redirect($this->blobUploads->downloadUrlFor($storedPath, (int) Auth::id()));

@@ -79,8 +79,8 @@ class StripeGateway implements PaymentGatewayInterface
                 'user_id'    => (string) ($metadata['user_id'] ?? ''),
                 'subscription_id' => (string) ($metadata['subscription_id'] ?? ''),
             ],
-            'success_url' => route('checkout.success', ['payment_id' => $paymentId]),
-            'cancel_url'  => route('checkout.cancel'),
+            'success_url' => GatewayReturnUrl::success($paymentId),
+            'cancel_url'  => GatewayReturnUrl::cancel(),
         ]);
 
         Log::info('Stripe Checkout Session created', [
@@ -170,7 +170,7 @@ class StripeGateway implements PaymentGatewayInterface
 
         return [
             'gateway_ref'  => $mockRef,
-            'redirect_url' => route('checkout.mock_gateway', ['ref' => $mockRef]),
+            'redirect_url' => GatewayReturnUrl::mock($mockRef),
         ];
     }
 }

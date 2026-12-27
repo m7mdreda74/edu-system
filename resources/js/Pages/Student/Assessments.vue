@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
+import { uploadDirectToBlob, contentTypeForFile, fileExtension, directUploadErrorMessage } from '@/lib/directBlobUpload';
 
 const props = defineProps({
     items: { type: Array, default: () => [] },
@@ -10,6 +11,10 @@ const props = defineProps({
     assignments: { type: Array, default: () => [] },
     assignmentSummary: { type: Object, default: () => ({}) },
     initialTab: { type: String, default: 'all' },
+    directUploads: {
+        type: Object,
+        default: () => ({ enabled: false, handle_url: '/api/blob-upload', max_bytes: 10 * 1024 * 1024 }),
+    },
 });
 
 // Filters: 'all' | 'homework' | 'electronic' | 'paper'
@@ -22,12 +27,29 @@ const submitFiles = ref({});
 const uploadingSheet = ref(null);
 const uploadNotices = ref({});
 
+const SUBMISSION_MIME_TYPES = {
+    pdf: 'application/pdf',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+};
+
 function onFileChange(event, sheetId) {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 10 * 1024 * 1024) {
+    if (file.size > props.directUploads.max_bytes) {
+        submitFiles.value[sheetId] = null;
+        event.target.value = '';
         uploadNotices.value[sheetId] = 'حجم الملف يتجاوز الحد الأقصى (10 ميجابايت).';
+        return;
+    }
+
+    if (!SUBMISSION_MIME_TYPES[fileExtension(file)]) {
+        submitFiles.value[sheetId] = null;
+        event.target.value = '';
+        uploadNotices.value[sheetId] = 'صيغة الملف غير مسموحة. الصيغ المسموحة: PDF أو Word أو صورة.';
         return;
     }
 
@@ -35,20 +57,48 @@ function onFileChange(event, sheetId) {
     uploadNotices.value[sheetId] = '';
 }
 
-function uploadAnswer(sheetId) {
+async function uploadAnswer(sheetId) {
     const file = submitFiles.value[sheetId];
     if (!file) {
         uploadNotices.value[sheetId] = 'الرجاء اختيار ملف الحل أولاً.';
         return;
     }
 
-    const formData = new FormData();
-    formData.append('submitted_file', file);
-
     uploadingSheet.value = sheetId;
+    uploadNotices.value[sheetId] = '';
 
-    router.post(route('student.assessments.submit-paper', { worksheetId: sheetId }), formData, {
+    // Direct-to-Blob in production so 10MB files are not capped by the
+    // serverless request body limit; multipart stays for local dev.
+    let payload;
+    if (props.directUploads.enabled) {
+        try {
+            const blob = await uploadDirectToBlob({
+                authorizeUrl: route('student.assessments.authorize-upload', { worksheetId: sheetId }),
+                handleUrl: props.directUploads.handle_url,
+                authorizePayload: {
+                    extension: fileExtension(file),
+                    content_type: contentTypeForFile(file, SUBMISSION_MIME_TYPES),
+                    file_size: file.size,
+                },
+                file,
+            });
+            payload = { blob_url: blob.url, blob_pathname: blob.pathname };
+        } catch (error) {
+            uploadNotices.value[sheetId] = directUploadErrorMessage(error, 'تعذر رفع الملف. حاول مرة أخرى.');
+            uploadingSheet.value = null;
+            return;
+        }
+    } else {
+        payload = new FormData();
+        payload.append('submitted_file', file);
+    }
+
+    router.post(route('student.assessments.submit-paper', { worksheetId: sheetId }), payload, {
         preserveScroll: true,
+        onError: (errors) => {
+            uploadNotices.value[sheetId] = Object.values(errors).flat()[0]
+                ?? 'تعذر تسليم الملف. حاول مرة أخرى.';
+        },
         onFinish: () => {
             uploadingSheet.value = null;
             submitFiles.value[sheetId] = null;

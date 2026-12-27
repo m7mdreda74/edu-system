@@ -219,6 +219,7 @@ Route::post('/webhooks/cloudflare-stream', [VideoWebhookController::class, 'clou
 // ─── Public Browse Flow: grade → subject → teachers → profile ─────────────────
 Route::get('/', [HomeController::class,             'index'])->name('home');
 Route::get('/grades', [HomeController::class,      'grades'])->name('grades.index');
+Route::redirect('/subjects', '/grades', 301)->name('subjects.index');
 Route::get('/grades/{key}', [GradeLevelBrowseController::class, 'show'])->name('grades.show');
 Route::get('/grades/{gradeKey}/subjects/{subject}', [SubjectTeachersController::class,  'show'])->name('subjects.teachers');
 Route::get('/teachers', [TeacherDirectoryController::class, 'index'])->name('teachers.index');
@@ -329,6 +330,10 @@ Route::middleware(['auth', 'active', 'role:student'])->group(function () {
     Route::get('/my-assignments', [AssignmentController::class, 'index'])->name('student.assignments');
     Route::get('/my-assessments', [AssessmentController::class, 'index'])->name('student.assessments');
     Route::post('/my-assessments/worksheets/{worksheetId}/submit', [AssessmentController::class, 'submitPaperExam'])->name('student.assessments.submit-paper');
+    Route::post('/my-assessments/worksheets/{worksheetId}/authorize-upload', [AssessmentController::class, 'authorizeUpload'])
+        ->name('student.assessments.authorize-upload')
+        ->whereNumber('worksheetId')
+        ->middleware('throttle:20,1');
     Route::get('/my-resources', [StudentResourceLibraryController::class, 'index'])->name('student.resources');
     Route::post('/subscribe/group/{groupId}', [SubscriptionController::class, 'subscribeToGroup'])->name('student.subscribe.group')->middleware('throttle:15,1');
     Route::post('/subscribe/private/{assignmentId}', [SubscriptionController::class, 'subscribeToPrivate'])->name('student.subscribe.private')->middleware('throttle:15,1');
@@ -417,6 +422,9 @@ Route::middleware(['auth', 'active', 'role:teacher'])->prefix('teacher')->name('
     Route::get('/my-students', [TeacherStudentController::class, 'index'])->name('students.index');
     Route::get('/assessments', [TeacherAssessmentController::class, 'index'])->name('assessments.index');
     Route::post('/assessments', [TeacherAssessmentController::class, 'store'])->name('assessments.store');
+    Route::post('/assessments/authorize-upload', [TeacherAssessmentController::class, 'authorizeUpload'])
+        ->name('assessments.authorize-upload')
+        ->middleware('throttle:20,1');
     Route::put('/assessments/{worksheet}', [TeacherAssessmentController::class, 'update'])->name('assessments.update');
     Route::post('/assessments/{worksheet}/toggle-status', [TeacherAssessmentController::class, 'toggleStatus'])->name('assessments.toggle-status');
     Route::delete('/assessments/{worksheet}', [TeacherAssessmentController::class, 'destroy'])->name('assessments.destroy');

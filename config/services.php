@@ -76,6 +76,11 @@ return [
         'oidc_token' => env('VERCEL_OIDC_TOKEN'),
         'handle_url' => env('BLOB_UPLOAD_HANDLE_URL', '/api/blob-upload'),
         'download_handle_url' => env('BLOB_DOWNLOAD_HANDLE_URL', '/api/blob-download'),
+        // Server-to-server Node handlers used when the Blob store is
+        // OIDC-only (no BLOB_READ_WRITE_TOKEN): PHP signs a short-lived
+        // APP_KEY token and the Node function uses Vercel OIDC credentials.
+        'put_handle_url' => env('BLOB_PUT_HANDLE_URL', '/api/blob-put'),
+        'verify_handle_url' => env('BLOB_VERIFY_HANDLE_URL', '/api/blob-verify'),
         'serverless' => filter_var(env('VERCEL', false), FILTER_VALIDATE_BOOLEAN),
     ],
 

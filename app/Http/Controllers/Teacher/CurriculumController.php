@@ -682,7 +682,7 @@ class CurriculumController extends Controller
             'description' => ['nullable', 'string', 'max:2000'],
             'is_free_preview' => ['nullable', 'boolean'],
             'booklet' => ['nullable', 'file', 'mimes:pdf', 'max:25600'],
-            'homework' => ['nullable', 'file', 'mimes:pdf,doc,docx,png,jpg,jpeg', 'max:25600'],
+            'homework' => ['nullable', 'file', 'mimes:pdf,doc,docx,odt,png,jpg,jpeg', 'max:25600'],
             'academic_term_id' => ['nullable', 'integer'],
         ]);
 

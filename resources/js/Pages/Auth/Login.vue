@@ -35,7 +35,6 @@ const otpRole = ref('parent');
 const otpLoading = ref(false);
 const otpError = ref('');
 const otpSuccessMsg = ref('');
-const devCode = ref('');
 const resendSeconds = ref(0);
 let timerInterval = null;
 
@@ -79,10 +78,6 @@ async function handleSendOtp() {
         if (response.data.success) {
             otpStep.value = 2;
             otpSuccessMsg.value = response.data.message || 'تم إرسال رمز التحقق.';
-            if (response.data.dev_code) {
-                devCode.value = response.data.dev_code;
-                otpCode.value = response.data.dev_code;
-            }
             startTimer();
         }
     } catch (err) {
@@ -198,6 +193,7 @@ function resetToPhoneStep() {
                 <!-- Mode Switcher Tabs -->
                 <div class="bg-white/10 p-1 rounded-2xl flex items-center border border-white/10 text-xs font-bold shadow-inner">
                     <button
+                        v-if="otpAvailable"
                         id="tab-otp"
                         data-testid="tab-otp"
                         type="button"
@@ -231,7 +227,7 @@ function resetToPhoneStep() {
                 </div>
 
                 <!-- ══════════════ TAB 1: OTP AUTH (MOBILE NUMBER) ══════════════ -->
-                <div v-if="authMode === 'otp'" class="space-y-6 bg-white/5 backdrop-blur-md p-6 sm:p-8 rounded-3xl border border-white/10 shadow-xl">
+                <div v-if="otpAvailable && authMode === 'otp'" class="space-y-6 bg-white/5 backdrop-blur-md p-6 sm:p-8 rounded-3xl border border-white/10 shadow-xl">
                     
                     <div class="border-b border-white/10 pb-4 text-center">
                         <h3 class="text-lg font-black text-white">تسجيل الدخول السريع برقم الجوال</h3>

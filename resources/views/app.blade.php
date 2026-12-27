@@ -11,7 +11,7 @@
     $canonicalBase = 'https://almagd-gate.vercel.app';
     $canonicalPath = trim(request()->path(), '/');
     $canonicalUrl = $canonicalBase.($canonicalPath === '' ? '/' : '/'.$canonicalPath);
-    $ogImage = $canonicalBase.'/images/logo-icon-192.png';
+    $ogImage = $canonicalBase.'/images/logo-icon.png';
     // Server-rendered per-page SEO so crawlers that do not run JS still see a
     // distinct Arabic title/description for every public page.
     $seoPages = [
@@ -24,16 +24,19 @@
         'students-results' => ['نتائج الطلاب | بوابة المجد التعليمية', 'نتائج وإنجازات طلاب بوابة المجد التعليمية في مختلف الصفوف والمواد.'],
         'login' => ['تسجيل الدخول | بوابة المجد التعليمية', 'سجّل دخولك إلى حسابك في بوابة المجد التعليمية لمتابعة حصصك ودروسك.'],
         'register' => ['إنشاء حساب | بوابة المجد التعليمية', 'أنشئ حسابك في بوابة المجد التعليمية وابدأ التعلم مع أفضل المعلمين للمناهج الوزارية والدولية.'],
+        'forgot-password' => ['نسيت كلمة المرور | بوابة المجد التعليمية', 'استعد الوصول إلى حسابك في بوابة المجد التعليمية عبر رابط إعادة تعيين كلمة المرور.'],
     ];
     $seoTitle = $appName;
     $seoDescription = $metaDescription;
     if (isset($seoPages[$canonicalPath])) {
         [$seoTitle, $seoDescription] = $seoPages[$canonicalPath];
     } elseif (str_starts_with($canonicalPath, 'grades/')) {
-        $seoTitle = 'مواد ومعلمو الصف | بوابة المجد التعليمية';
+        $gradeName = trim((string) data_get($page, 'props.grade.name', ''));
+        $seoTitle = ($gradeName !== '' ? "مواد ومعلمو {$gradeName}" : 'مواد ومعلمو الصف').' | بوابة المجد التعليمية';
         $seoDescription = 'تصفّح مواد هذا الصف ومعلميه في بوابة المجد التعليمية: حصص شرح وبث مباشر ومتابعة مستمرة.';
     } elseif (str_starts_with($canonicalPath, 'teachers/')) {
-        $seoTitle = 'ملف معلم | بوابة المجد التعليمية';
+        $teacherName = trim((string) data_get($page, 'props.teacher.name', ''));
+        $seoTitle = ($teacherName !== '' ? $teacherName : 'ملف معلم').' | بوابة المجد التعليمية';
         $seoDescription = 'تعرّف على خبرة هذا المعلم ومواده وصفوفه في بوابة المجد التعليمية واحجز حصتك.';
     }
     $structuredData = [
@@ -99,7 +102,11 @@
         <meta property="og:description" content="{{ $seoDescription }}">
         <meta property="og:url" content="{{ $canonicalUrl }}">
         <meta property="og:image" content="{{ $ogImage }}">
-        <meta name="twitter:card" content="summary_large_image">
+        <meta property="og:image:width" content="512">
+        <meta property="og:image:height" content="512">
+        <meta property="og:image:type" content="image/png">
+        <meta property="og:image:alt" content="بوابة المجد التعليمية">
+        <meta name="twitter:card" content="summary">
         <meta name="twitter:title" content="{{ $seoTitle }}">
         <meta name="twitter:description" content="{{ $seoDescription }}">
         <meta name="twitter:image" content="{{ $ogImage }}">

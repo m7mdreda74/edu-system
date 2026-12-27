@@ -105,7 +105,7 @@ it('exports formatted excel spreadsheet with all sheets, RTL, and UTF-8 encoding
         ->assertOk();
 
     expect($response->headers->get('content-type'))->toContain('application/vnd.ms-excel')
-        ->and($response->headers->get('content-disposition'))->toContain('attachment; filename="altafawwuq-report-all-');
+        ->and($response->headers->get('content-disposition'))->toContain('attachment; filename="almagd-report-all-');
 
     $content = $response->streamedContent();
 
@@ -127,7 +127,7 @@ it('exports formatted excel spreadsheet for students category specifically', fun
         ->assertOk();
 
     expect($response->headers->get('content-type'))->toContain('application/vnd.ms-excel')
-        ->and($response->headers->get('content-disposition'))->toContain('attachment; filename="altafawwuq-report-students-');
+        ->and($response->headers->get('content-disposition'))->toContain('attachment; filename="almagd-report-students-');
 
     $content = $response->streamedContent();
 
