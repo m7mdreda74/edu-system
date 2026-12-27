@@ -673,6 +673,11 @@ class UserController extends Controller
     private function forgetTeacherCaches(): void
     {
         Cache::forget('home.featured_teachers');
+        Cache::forget('public.teacher_directory');
+        foreach (\App\Domain\Academic\Models\GradeLevel::query()->pluck('key') as $gradeKey) {
+            Cache::forget('home.featured_teachers.' . $gradeKey);
+            Cache::forget('public.teacher_directory.' . $gradeKey);
+        }
     }
 
     /** QA-M13: soft-delete a user (recoverable; related records retained). */
