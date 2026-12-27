@@ -35,13 +35,40 @@ it('uploads private files to Blob and returns the Blob URL', function () {
         && $request->header('access') === ['private']);
 });
 
-it('fails closed on serverless when Blob has no read-write token', function () {
-    config()->set('services.vercel_blob.token', '');
+it('uploads through the signed Node handler when the Blob store is OIDC-only', function () {
+    config()->set([
+        'services.vercel_blob.token' => '',
+        'app.url' => 'https://almagd-gate.vercel.app',
+    ]);
+    Http::fake([
+        'almagd-gate.vercel.app/api/blob-put' => Http::response([
+            'url' => 'https://teststore123.private.blob.vercel-storage.com/payout-receipts/receipt.png',
+            'pathname' => 'payout-receipts/receipt.png',
+        ], 200),
+    ]);
+
+    $file = UploadedFile::fake()->create('receipt.png', 10, 'image/png');
+    $stored = app(PrivateBlobStorage::class)->store($file, 'payout-receipts');
+
+    expect($stored)->toBe('https://teststore123.private.blob.vercel-storage.com/payout-receipts/receipt.png');
+    Http::assertSent(fn ($request) => $request->method() === 'POST'
+        && $request->url() === 'https://almagd-gate.vercel.app/api/blob-put'
+        && $request->header('X-Blob-Put-Token') !== []);
+});
+
+it('fails with an Arabic validation error instead of a 500 when OIDC upload is unavailable', function () {
+    config()->set([
+        'services.vercel_blob.token' => '',
+        'app.url' => 'https://almagd-gate.vercel.app',
+    ]);
+    Http::fake([
+        'almagd-gate.vercel.app/api/blob-put' => Http::response(['error' => 'nope'], 400),
+    ]);
 
     $file = UploadedFile::fake()->create('receipt.png', 10, 'image/png');
 
     expect(fn () => app(PrivateBlobStorage::class)->store($file, 'payout-receipts'))
-        ->toThrow(RuntimeException::class);
+        ->toThrow(\Illuminate\Validation\ValidationException::class);
 });
 
 it('keeps the legacy local formats outside serverless', function () {

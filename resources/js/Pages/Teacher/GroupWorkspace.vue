@@ -8,6 +8,7 @@ import Icon from '@/Components/Icon.vue';
 import { formatTime12 } from '@/lib/money';
 import { useConfirm } from '@/composables/useConfirm';
 import { rememberTeacherGroup } from '@/composables/useTeacherGroupReturn';
+import { uploadDirectToBlob, directUploadErrorMessage } from '@/lib/directBlobUpload';
 
 const props = defineProps({
     group: { type: Object, required: true },
@@ -328,26 +329,21 @@ async function uploadDirect(kind, targetId, file, finalizeUrl, key, maxBytes = d
     delete rowErrors.value[key];
     try {
         const pathname = directUploadPath(kind, targetId, file.name);
-        const { data: auth } = await axios.post(directUploads.value.authorize_url, {
-            kind,
-            target_id: targetId,
-            pathname,
-            file_size: file.size,
-        });
-        const { upload } = await import('@vercel/blob/client');
-        const blob = await upload(pathname, file, {
-            access: 'private',
-            handleUploadUrl: directUploads.value.handle_url,
-            clientPayload: JSON.stringify({ token: auth.token }),
-            multipart: file.size > 4 * 1024 * 1024,
+        const blob = await uploadDirectToBlob({
+            authorizeUrl: directUploads.value.authorize_url,
+            handleUrl: directUploads.value.handle_url,
+            authorizePayload: {
+                kind,
+                target_id: targetId,
+                pathname,
+                file_size: file.size,
+            },
+            file,
         });
         send('post', finalizeUrl, { blob_url: blob.url, blob_pathname: blob.pathname }, key, { onSuccess });
     } catch (error) {
-        const validationErrors = error.response?.data?.errors;
         rowErrors.value[key] = {
-            upload: (validationErrors ? Object.values(validationErrors).flat()[0] : null)
-                ?? error.response?.data?.message
-                ?? 'تعذر رفع الملف. حاول مرة أخرى.',
+            upload: directUploadErrorMessage(error),
         };
         busy.value = null;
     }
@@ -877,7 +873,7 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                                                     @keyup.enter="saveVideo(lesson)"
                                                 />
                                                 <label class="btn-ghost btn-sm mt-2 cursor-pointer inline-flex w-full justify-center">
-                                                    <input type="file" accept=".mp4,.webm,.mov,.m4v,video/*" class="hidden" @change="uploadVideo(lesson, $event)" />
+                                                    <input type="file" accept=".mp4,.webm,.mov,.m4v" class="hidden" @change="uploadVideo(lesson, $event)" />
                                                     <span>أو ارفع فيديو من الجهاز</span>
                                                 </label>
                                                 <input
@@ -909,7 +905,7 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                                                     <span class="text-xs font-bold text-white">أضف رابط الفيديو</span>
                                                 </button>
                                                 <label class="text-xs font-bold text-primary-300 cursor-pointer hover:underline">
-                                                    <input type="file" accept=".mp4,.webm,.mov,.m4v,video/*" class="hidden" @change="uploadVideo(lesson, $event)" />
+                                                    <input type="file" accept=".mp4,.webm,.mov,.m4v" class="hidden" @change="uploadVideo(lesson, $event)" />
                                                     أو ارفع فيديو من الجهاز
                                                 </label>
                                             </div>

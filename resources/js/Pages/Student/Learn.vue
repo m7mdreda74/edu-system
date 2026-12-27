@@ -6,6 +6,7 @@ import axios from 'axios';
 import Plyr from 'plyr';
 import 'plyr/dist/plyr.css';
 import Icon from '@/Components/Icon.vue';
+import { uploadDirectToBlob, contentTypeForFile, fileExtension, directUploadErrorMessage } from '@/lib/directBlobUpload';
 
 const props = defineProps({
     group:        { type: Object, required: true },
@@ -15,6 +16,10 @@ const props = defineProps({
     progress:     { type: Object, required: true },
     initialLessonId: { type: Number, default: null },
     showProgressModal: { type: Boolean, default: false },
+    directUploads: {
+        type: Object,
+        default: () => ({ enabled: false, handle_url: '/api/blob-upload', max_bytes: 10 * 1024 * 1024 }),
+    },
 });
 
 // ── State ──────────────────────────────────────────────────────
@@ -527,20 +532,56 @@ function onFileChange(e, sheetId) {
     uploadNotices.value[sheetId] = '';
 }
 
-function uploadAnswer(sheetId) {
+const SUBMISSION_MIME_TYPES = {
+    pdf: 'application/pdf',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+};
+
+async function uploadAnswer(sheetId) {
     const file = submitFiles.value[sheetId];
     if (!file) {
         uploadNotices.value[sheetId] = 'الرجاء اختيار ملف الحل أولاً.';
         return;
     }
 
-    const formData = new FormData();
-    formData.append('submitted_file', file);
-
     uploadingSheet.value = sheetId;
+    uploadNotices.value[sheetId] = '';
 
-    router.post(route('student.worksheets.submit', { groupId: props.group.id, worksheetId: sheetId }), formData, {
+    // Direct-to-Blob in production so 10MB files are not capped by the
+    // serverless request body limit; multipart stays for local dev.
+    let payload;
+    if (props.directUploads.enabled) {
+        try {
+            const blob = await uploadDirectToBlob({
+                authorizeUrl: route('student.assessments.authorize-upload', { worksheetId: sheetId }),
+                handleUrl: props.directUploads.handle_url,
+                authorizePayload: {
+                    extension: fileExtension(file),
+                    content_type: contentTypeForFile(file, SUBMISSION_MIME_TYPES),
+                    file_size: file.size,
+                },
+                file,
+            });
+            payload = { blob_url: blob.url, blob_pathname: blob.pathname };
+        } catch (error) {
+            uploadNotices.value[sheetId] = directUploadErrorMessage(error, 'تعذر رفع الملف. حاول مرة أخرى.');
+            uploadingSheet.value = null;
+            return;
+        }
+    } else {
+        payload = new FormData();
+        payload.append('submitted_file', file);
+    }
+
+    router.post(route('student.worksheets.submit', { groupId: props.group.id, worksheetId: sheetId }), payload, {
         preserveScroll: true,
+        onError: (errors) => {
+            uploadNotices.value[sheetId] = Object.values(errors).flat()[0]
+                ?? 'تعذر تسليم الملف. حاول مرة أخرى.';
+        },
         onFinish: () => {
             uploadingSheet.value      = null;
             submitFiles.value[sheetId] = null;

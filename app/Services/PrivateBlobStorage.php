@@ -8,6 +8,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Throwable;
 
@@ -23,9 +24,11 @@ use Throwable;
  *
  * Outside serverless (local development and tests) uploads keep using the
  * local disk with the exact stored-value formats the callers already use,
- * so nothing changes off Vercel. On serverless with Blob enabled but no
- * read-write token the upload fails closed instead of silently writing to
- * a disk that disappears, matching the curriculum/receipt behaviour.
+ * so nothing changes off Vercel. When the Blob store is OIDC-only (no
+ * read-write token) small server-side uploads go through the signed
+ * api/blob-put.js Node handler, which holds the Vercel OIDC credentials.
+ * Any remaining failure surfaces as an Arabic validation error instead of
+ * an uncaught 500, and never silently writes to a disk that disappears.
  */
 final class PrivateBlobStorage
 {
@@ -54,7 +57,9 @@ final class PrivateBlobStorage
     {
         if (! $this->blobEnabled()) {
             if ($this->serverless()) {
-                throw new RuntimeException('Durable Blob storage is not configured on serverless.');
+                throw ValidationException::withMessages([
+                    'file' => 'تخزين الملفات غير مهيأ على الخادم حاليًا. تواصل مع الإدارة.',
+                ]);
             }
 
             $stored = $file->store($directory, 'local');
@@ -91,12 +96,15 @@ final class PrivateBlobStorage
      * Upload raw bytes to private Blob and return the Blob URL.
      * Used for generated files such as converted WebP images.
      */
+    /** Serverless request bodies are capped (~4.5MB) on the Node handler too. */
+    private const MAX_NODE_PUT_BYTES = 4 * 1024 * 1024;
+
     public function putBytes(string $bytes, string $pathname, string $contentType): string
     {
         $token = $this->token();
 
         if ($token === '') {
-            throw new RuntimeException('BLOB_READ_WRITE_TOKEN is required for durable uploads on serverless.');
+            return $this->putBytesViaNodeHandler($bytes, $pathname, $contentType);
         }
 
         try {
@@ -112,16 +120,70 @@ final class PrivateBlobStorage
                 ->withBody($bytes, $contentType)
                 ->put(self::API_BASE.'/?pathname='.rawurlencode($pathname));
         } catch (Throwable $e) {
-            throw new RuntimeException('Could not upload the file to durable storage.', previous: $e);
+            throw ValidationException::withMessages([
+                'file' => 'تعذر رفع الملف إلى التخزين الدائم. حاول مرة أخرى.',
+            ]);
         }
 
         $url = $response->json('url');
 
         if (! $response->successful() || ! is_string($url) || $url === '') {
-            throw new RuntimeException('Durable storage rejected the upload (HTTP '.$response->status().').');
+            throw ValidationException::withMessages([
+                'file' => 'تعذر رفع الملف إلى التخزين الدائم. حاول مرة أخرى.',
+            ]);
         }
 
         return $url;
+    }
+
+    /**
+     * OIDC-only store: hand the bytes to api/blob-put.js with a short-lived
+     * APP_KEY-signed token; the Node function uploads with Vercel OIDC.
+     */
+    private function putBytesViaNodeHandler(string $bytes, string $pathname, string $contentType): string
+    {
+        $failure = static fn (): ValidationException => ValidationException::withMessages([
+            'file' => 'تعذر رفع الملف إلى التخزين الدائم. حاول مرة أخرى أو تواصل مع الإدارة.',
+        ]);
+
+        if (! $this->blobEnabled() || strlen($bytes) > self::MAX_NODE_PUT_BYTES) {
+            throw $failure();
+        }
+
+        $handle = (string) config('services.vercel_blob.put_handle_url', '/api/blob-put');
+        $url = str_starts_with($handle, 'http')
+            ? $handle
+            : rtrim((string) config('app.url', ''), '/').'/'.ltrim($handle, '/');
+        $key = config('app.key');
+
+        if (! str_starts_with($url, 'http') || ! is_string($key) || trim($key) === '') {
+            throw $failure();
+        }
+
+        $encodedPayload = rtrim(strtr(base64_encode(json_encode([
+            'pathname' => $pathname,
+            'content_type' => $contentType,
+            'expires_at_ms' => now()->getTimestampMs() + 300_000,
+        ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)), '+/', '-_'), '=');
+        $signedToken = $encodedPayload.'.'.hash_hmac('sha256', $encodedPayload, $key);
+
+        try {
+            $response = Http::timeout(30)
+                ->connectTimeout(5)
+                ->withHeaders(['X-Blob-Put-Token' => $signedToken])
+                ->withBody($bytes, $contentType)
+                ->post($url);
+        } catch (Throwable) {
+            throw $failure();
+        }
+
+        $blobUrl = $response->json('url');
+
+        if (! $response->successful() || ! is_string($blobUrl) || $blobUrl === '') {
+            throw $failure();
+        }
+
+        return $blobUrl;
     }
 
     /**

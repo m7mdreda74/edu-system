@@ -16,9 +16,12 @@ use App\Domain\Subscription\Models\Subscription;
 use App\Domain\User\Models\User;
 use App\Http\Controllers\Controller;
 use App\Notifications\GenericDatabaseNotification;
+use App\Services\CurriculumBlobUpload;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -98,7 +101,7 @@ class TeacherAssessmentController extends Controller
                     'requires_submission' => (bool) $sheet->requires_submission,
                     'is_active' => $isActive,
                     'status_label' => $isActive ? 'منشور' : 'معلق / مسودة',
-                    'file_url' => filled($sheet->file_path) ? route('learning.worksheet.download', $sheet->id) : null,
+                    'file_url' => filled($sheet->file_path) && $sheet->file_path !== 'private://placeholder' ? route('learning.worksheet.download', $sheet->id) : null,
                     'total_submissions' => $sheet->total_submissions,
                     'graded_submissions' => $sheet->graded_submissions,
                     'pending_submissions' => max(0, $sheet->total_submissions - $sheet->graded_submissions),
@@ -219,7 +222,74 @@ class TeacherAssessmentController extends Controller
             'libraryResources' => $libraryResources,
             'selectedGroupId' => $selectedGroupId,
             'initialTab' => $request->query('tab', 'assessments'),
+            'directUploads' => [
+                'enabled' => app(CurriculumBlobUpload::class)->enabled(),
+                'handle_url' => (string) config('services.vercel_blob.handle_url', '/api/blob-upload'),
+                'max_bytes' => CurriculumBlobUpload::MAX_ASSESSMENT_BYTES,
+            ],
         ]);
+    }
+
+    /**
+     * Authorize a direct browser-to-Blob upload of the assessment file so
+     * files up to 10MB are not capped by the serverless request body limit.
+     */
+    public function authorizeUpload(Request $request, CurriculumBlobUpload $blobUploads): JsonResponse
+    {
+        abort_unless($blobUploads->enabled(), 503, 'رفع الملفات غير متاح حاليًا.');
+
+        $data = $request->validate([
+            'extension' => ['required', 'string', 'in:pdf,doc,docx,odt,ppt,pptx,zip,png,jpg,jpeg'],
+            'content_type' => ['required', 'string', 'max:120'],
+            'file_size' => ['required', 'integer', 'min:1', 'max:'.CurriculumBlobUpload::MAX_ASSESSMENT_BYTES],
+        ], [
+            'file_size.max' => 'حجم الملف يجب ألا يتجاوز 10 ميجابايت.',
+            'extension.in' => 'صيغة الملف غير مسموحة.',
+        ]);
+
+        try {
+            return response()->json($blobUploads->issueAssessmentAuthorization(
+                (int) Auth::id(),
+                CurriculumBlobUpload::KIND_TEACHER_ASSESSMENT,
+                null,
+                (string) $data['extension'],
+                (string) $data['content_type'],
+                (int) $data['file_size'],
+            ));
+        } catch (\InvalidArgumentException) {
+            throw ValidationException::withMessages([
+                'file' => 'صيغة الملف غير مسموحة أو حجمه يتجاوز 10 ميجابايت.',
+            ]);
+        }
+    }
+
+    /**
+     * Resolve the stored file path from either a completed direct Blob
+     * upload (production) or a multipart file (local development).
+     */
+    private function resolveUploadedFilePath(Request $request, array $validated): ?string
+    {
+        if (! empty($validated['blob_url'])) {
+            try {
+                return app(CurriculumBlobUpload::class)->validateCompletedAssessment(
+                    (string) $validated['blob_url'],
+                    (string) ($validated['blob_pathname'] ?? ''),
+                    (int) Auth::id(),
+                    CurriculumBlobUpload::KIND_TEACHER_ASSESSMENT,
+                    null,
+                );
+            } catch (\Throwable) {
+                throw ValidationException::withMessages([
+                    'file' => 'تعذر التحقق من الملف المرفوع. حاول مرة أخرى.',
+                ]);
+            }
+        }
+
+        if ($request->hasFile('file')) {
+            return app(\App\Services\PrivateBlobStorage::class)->storePrivate($request->file('file'), 'worksheets');
+        }
+
+        return null;
     }
 
     public function store(Request $request): RedirectResponse
@@ -233,7 +303,9 @@ class TeacherAssessmentController extends Controller
             'teaching_group_id' => ['nullable', 'integer', 'exists:teaching_groups,id'],
             'curriculum_unit_id' => ['nullable', 'integer', 'exists:curriculum_units,id'],
             'lesson_id' => ['nullable', 'integer', 'exists:group_materials,id'],
-            'file' => ['nullable', 'file', 'mimes:pdf,doc,docx,ppt,pptx,zip,png,jpg,jpeg', 'max:10240'],
+            'file' => ['nullable', 'file', 'mimes:pdf,doc,docx,odt,ppt,pptx,zip,png,jpg,jpeg', 'max:10240'],
+            'blob_url' => ['nullable', 'string', 'max:2048'],
+            'blob_pathname' => ['nullable', 'required_with:blob_url', 'string', 'max:950'],
             'resource_id' => ['nullable', 'integer', 'exists:learning_resources,id'],
             'available_from' => ['nullable', 'date'],
             'due_date' => ['nullable', 'date'],
@@ -246,11 +318,9 @@ class TeacherAssessmentController extends Controller
         // H2: every referenced ID must belong to this teacher.
         $this->assertOwnedReferences($teacher, $validated);
 
-        $filePath = null;
+        $filePath = $this->resolveUploadedFilePath($request, $validated);
 
-        if ($request->hasFile('file')) {
-            $filePath = app(\App\Services\PrivateBlobStorage::class)->storePrivate($request->file('file'), 'worksheets');
-        } elseif (! empty($validated['resource_id'])) {
+        if (! $filePath && ! empty($validated['resource_id'])) {
             $resource = LearningResource::findOrFail($validated['resource_id']);
             abort_unless($teacher->can('view', $resource), 403, 'غير مصرح لك باستخدام هذا المورد.');
             $filePath = $resource->file_path;
@@ -307,7 +377,9 @@ class TeacherAssessmentController extends Controller
             'type' => ['required', 'string', 'in:homework,paper_exam,study'],
             'teaching_group_id' => ['nullable', 'integer', 'exists:teaching_groups,id'],
             'lesson_id' => ['nullable', 'integer', 'exists:group_materials,id'],
-            'file' => ['nullable', 'file', 'mimes:pdf,doc,docx,ppt,pptx,zip,png,jpg,jpeg', 'max:10240'],
+            'file' => ['nullable', 'file', 'mimes:pdf,doc,docx,odt,ppt,pptx,zip,png,jpg,jpeg', 'max:10240'],
+            'blob_url' => ['nullable', 'string', 'max:2048'],
+            'blob_pathname' => ['nullable', 'required_with:blob_url', 'string', 'max:950'],
             'available_from' => ['nullable', 'date'],
             'due_date' => ['nullable', 'date'],
             'allow_late_submission' => ['nullable', 'boolean'],
@@ -318,11 +390,12 @@ class TeacherAssessmentController extends Controller
 
         $this->assertOwnedReferences(Auth::user(), $validated);
 
-        if ($request->hasFile('file')) {
-            $validated['file_path'] = app(\App\Services\PrivateBlobStorage::class)->storePrivate($request->file('file'), 'worksheets');
+        $filePath = $this->resolveUploadedFilePath($request, $validated);
+        if ($filePath) {
+            $validated['file_path'] = $filePath;
         }
 
-        unset($validated['file']);
+        unset($validated['file'], $validated['blob_url'], $validated['blob_pathname']);
         $worksheet->update($validated);
 
         return back()->with('success', 'تم تعديل بيانات التقييم بنجاح.');

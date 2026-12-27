@@ -22,7 +22,7 @@ class ReportExporter
     public function downloadExcel(string $reportType, array $data, array $filters): StreamedResponse
     {
         $today = now()->format('Y-m-d');
-        $filename = "altafawwuq-report-{$reportType}-{$today}.xls";
+        $filename = "almagd-report-{$reportType}-{$today}.xls";
 
         return new StreamedResponse(function () use ($reportType, $data, $filters): void {
             echo $this->buildSpreadsheetXml($reportType, $data, $filters);

@@ -22,7 +22,7 @@ function assertConfiguration() {
     throw new Error('QA_BASE_URL must use http or https.');
   }
 
-  if (target.hostname === 'altafawwuq-one.vercel.app' && process.env.QA_ALLOW_PRODUCTION !== 'true') {
+  if (['almagd-gate.vercel.app', 'altafawwuq-one.vercel.app'].includes(target.hostname) && process.env.QA_ALLOW_PRODUCTION !== 'true') {
     throw new Error('Refusing the known production host. Set QA_ALLOW_PRODUCTION=true only with explicit approval.');
   }
 }

@@ -8,6 +8,7 @@ import StatCard from '@/Components/StatCard.vue';
 import Icon from '@/Components/Icon.vue';
 import { useConfirm } from '@/composables/useConfirm';
 import { useTeacherGroupReturn } from '@/composables/useTeacherGroupReturn';
+import { uploadDirectToBlob, directUploadErrorMessage } from '@/lib/directBlobUpload';
 
 const { backHref, backLabel } = useTeacherGroupReturn({
     defaultHref: () => route('teacher.dashboard'),
@@ -888,46 +889,25 @@ async function uploadDirect(kind, targetId, file, finalizeUrl, key, maxBytes = p
 
     try {
         const pathname = directUploadPath(kind, targetId, file.name);
-        const { data } = await axios.post(props.directUploads.authorize_url, {
-            kind,
-            target_id: targetId,
-            pathname,
-            file_size: file.size,
+        const blob = await uploadDirectToBlob({
+            authorizeUrl: props.directUploads.authorize_url,
+            handleUrl: props.directUploads.handle_url,
+            authorizePayload: {
+                kind,
+                target_id: targetId,
+                pathname,
+                file_size: file.size,
+            },
+            file,
         });
-
-        const { data: presigned } = await axios.post(props.directUploads.handle_url, {
-            pathname,
-            authorization: data.authorization,
-        });
-        const uploadResponse = await fetch(presigned.upload_url, {
-            method: 'PUT',
-            body: file,
-        });
-
-        if (!uploadResponse.ok) {
-            throw new Error('Blob upload failed.');
-        }
-
-        const blob = await uploadResponse.json();
-
-        if (!blob?.url || !blob?.pathname) {
-            throw new Error('Blob upload returned an invalid response.');
-        }
 
         send('post', finalizeUrl, {
             blob_url: blob.url,
             blob_pathname: blob.pathname,
         }, key, { onSuccess });
     } catch (error) {
-        const validationErrors = error.response?.data?.errors;
-        const firstValidationError = validationErrors
-            ? Object.values(validationErrors).flat()[0]
-            : null;
-
         rowErrors.value[key] = {
-            upload: firstValidationError
-                ?? error.response?.data?.message
-                ?? 'تعذر رفع الملف. حاول مرة أخرى.',
+            upload: directUploadErrorMessage(error),
         };
         busy.value = null;
     }

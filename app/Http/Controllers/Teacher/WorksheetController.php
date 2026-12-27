@@ -72,7 +72,7 @@ class WorksheetController extends Controller
         $validated = $request->validate([
             'lesson_id'           => ['nullable', 'integer', 'min:1', 'exists:group_materials,id'],
             'title'               => ['required', 'string', 'min:3', 'max:255'],
-            'file'                => ['required', 'file', 'mimes:pdf,doc,docx,ppt,pptx,zip,png,jpg,jpeg', 'max:10240'],
+            'file'                => ['required', 'file', 'mimes:pdf,doc,docx,odt,ppt,pptx,zip,png,jpg,jpeg', 'max:10240'],
             'type'                => ['required', 'string', 'in:study,homework'],
             'requires_submission' => ['required', 'boolean'],
             'due_date'            => ['nullable', 'date'],

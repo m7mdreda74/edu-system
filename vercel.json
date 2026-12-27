@@ -82,6 +82,14 @@
             "src": "/api/blob-download"
         },
         {
+            "dest": "/api/blob-put.js",
+            "src": "/api/blob-put"
+        },
+        {
+            "dest": "/api/blob-verify.js",
+            "src": "/api/blob-verify"
+        },
+        {
             "dest": "/api/index.php",
             "src": "/(.*)"
         }

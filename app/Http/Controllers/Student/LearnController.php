@@ -73,6 +73,11 @@ class LearnController extends Controller
                 'percent' => $progress['percent'],
                 'certificate_ready' => $progress['certificate_ready'],
             ],
+            'directUploads' => [
+                'enabled' => app(\App\Services\CurriculumBlobUpload::class)->enabled(),
+                'handle_url' => (string) config('services.vercel_blob.handle_url', '/api/blob-upload'),
+                'max_bytes' => \App\Services\CurriculumBlobUpload::MAX_ASSESSMENT_BYTES,
+            ],
         ]);
     }
 
@@ -166,8 +171,13 @@ class LearnController extends Controller
     /** Handles both "الواجب" and the answers to a unit's paper exam. */
     public function submitHomework(Request $request, int $groupId, int $worksheetId): RedirectResponse
     {
-        $request->validate([
-            'submitted_file' => ['required', 'file', 'mimes:pdf,docx,png,jpg,jpeg', 'max:10240'],
+        $validated = $request->validate([
+            'submitted_file' => ['nullable', 'required_without:blob_url', 'file', 'mimes:pdf,docx,png,jpg,jpeg', 'max:10240'],
+            'blob_url' => ['nullable', 'required_without:submitted_file', 'string', 'max:2048'],
+            'blob_pathname' => ['nullable', 'required_with:blob_url', 'string', 'max:950'],
+        ], [
+            'submitted_file.max' => 'حجم الملف يجب ألا يتجاوز 10 ميجابايت.',
+            'submitted_file.mimes' => 'صيغة الملف غير مسموحة. الصيغ المسموحة: PDF أو Word أو صورة.',
         ]);
 
         /** @var User $user */
@@ -195,7 +205,23 @@ class LearnController extends Controller
             abort(403, 'تم تصحيح إجابتك بالفعل ولا يمكن إعادة التسليم وفقاً لإعدادات المعلم.');
         }
 
-        $path = app(\App\Services\PrivateBlobStorage::class)->storePrivate($request->file('submitted_file'), 'submissions');
+        if (! empty($validated['blob_url'])) {
+            try {
+                $path = app(\App\Services\CurriculumBlobUpload::class)->validateCompletedAssessment(
+                    (string) $validated['blob_url'],
+                    (string) ($validated['blob_pathname'] ?? ''),
+                    (int) $user->id,
+                    \App\Services\CurriculumBlobUpload::KIND_STUDENT_SUBMISSION,
+                    (int) $worksheet->id,
+                );
+            } catch (\Throwable) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'submitted_file' => 'تعذر التحقق من الملف المرفوع. حاول مرة أخرى.',
+                ]);
+            }
+        } else {
+            $path = app(\App\Services\PrivateBlobStorage::class)->storePrivate($request->file('submitted_file'), 'submissions');
+        }
 
         WorksheetSubmission::updateOrCreate(
             ['worksheet_id' => $worksheet->id, 'student_id' => $user->id],

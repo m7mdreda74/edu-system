@@ -539,7 +539,7 @@ onUnmounted(() => {
                                 <div v-else class="relative">
                                     <input
                                         type="file"
-                                        accept="image/*,application/pdf"
+                                        accept=".pdf,.jpg,.jpeg,.png,.webp"
                                         class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                                         :disabled="uploadingQuestionId === currentQuestion.id"
                                         @change="handleEssayFileUpload($event, currentQuestion.id)"

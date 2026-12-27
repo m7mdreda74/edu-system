@@ -90,7 +90,7 @@ it('serves Jitsi details and advertises server attendance endpoints', function (
             ->where('jitsi.whiteboard.collabServerBaseUrl', 'https://meet.jit.si')
             ->where('jitsi.recording.enabled', true)
             ->where('jitsi.recording.mode', 'file')
-            ->where('roomName', fn ($roomName) => str_starts_with($roomName, "altafawwuq-{$this->session->id}-")));
+            ->where('roomName', fn ($roomName) => str_starts_with($roomName, "almagd-{$this->session->id}-")));
 
     expect(Route::has('live-sessions.attendance.join'))->toBeTrue()
         ->and(Route::has('live-sessions.attendance.leave'))->toBeTrue();

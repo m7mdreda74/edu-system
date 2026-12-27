@@ -973,7 +973,7 @@ function setWhiteboardBg(bg) {
 function exportWhiteboardImage() {
     if (!whiteboardCanvas.value) return;
     const link = document.createElement('a');
-    link.download = `altafawwuq-whiteboard-${props.session.id}.png`;
+    link.download = `almagd-whiteboard-${props.session.id}.png`;
     link.href = whiteboardCanvas.value.toDataURL('image/png');
     link.click();
 }
@@ -997,7 +997,7 @@ function broadcastWhiteboardMessage(message) {
     if (!jitsiApi || !isJoined.value) return;
     try {
         jitsiApi.executeCommand('sendEndpointTextMessage', '', JSON.stringify({
-            source: 'altafawwuq_whiteboard',
+            source: 'almagd_whiteboard',
             ...message,
         }));
     } catch (e) {
@@ -1010,7 +1010,7 @@ function handleEndpointTextMessage(event) {
         const text = event?.data?.eventData?.text || event?.text || '';
         if (!text) return;
         const payload = JSON.parse(text);
-        if (payload.source !== 'altafawwuq_whiteboard') return;
+        if (payload.source !== 'almagd_whiteboard') return;
 
         if (payload.action === 'stroke' && payload.stroke) {
             strokes.value.push(payload.stroke);

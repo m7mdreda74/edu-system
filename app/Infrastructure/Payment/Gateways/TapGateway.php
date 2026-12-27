@@ -42,7 +42,7 @@ class TapGateway implements PaymentGatewayInterface
 
             return [
                 'gateway_ref'  => $mockRef,
-                'redirect_url' => route('checkout.mock_gateway', ['ref' => $mockRef]),
+                'redirect_url' => GatewayReturnUrl::mock($mockRef),
             ];
         }
 
@@ -83,7 +83,7 @@ class TapGateway implements PaymentGatewayInterface
                 'id' => 'src_all',
             ],
             'redirect' => [
-                'url' => route('checkout.success', ['payment_id' => $paymentId]),
+                'url' => GatewayReturnUrl::success($paymentId),
             ],
         ]);
 

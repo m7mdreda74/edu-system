@@ -68,7 +68,7 @@ class SkipCashGateway implements PaymentGatewayInterface
             'Phone'           => $studentPhone,
             'Email'           => $studentEmail,
             'TransactionId'   => $transactionId,
-            'ReturnUrl'       => route('checkout.success', ['payment_id' => $paymentId]),
+            'ReturnUrl'       => GatewayReturnUrl::success($paymentId),
         ];
 
         // Generate SkipCash HMAC-SHA256 signature

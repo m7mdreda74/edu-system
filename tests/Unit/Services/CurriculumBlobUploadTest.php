@@ -302,3 +302,87 @@ it('binds private download tokens to the original Blob URL', function () {
     expect($payload['pathname'])->toBe($pathname)
         ->and($payload['blob_url'])->toBe($url);
 });
+
+it('issues and validates teacher assessment and student submission uploads', function () {
+    $teacher = $this->uploads->issueAssessmentAuthorization(
+        42,
+        CurriculumBlobUpload::KIND_TEACHER_ASSESSMENT,
+        null,
+        'pdf',
+        'application/pdf',
+        6 * 1024 * 1024,
+    );
+    $teacherUrl = "https://1sxstfwepd7zn41q.private.blob.vercel-storage.com/{$teacher['pathname']}";
+
+    expect($teacher['pathname'])->toStartWith('worksheets/42/')
+        ->and($teacher['max_bytes'])->toBe(CurriculumBlobUpload::MAX_ASSESSMENT_BYTES)
+        ->and($this->uploads->validateCompletedAssessment(
+            $teacherUrl,
+            $teacher['pathname'],
+            42,
+            CurriculumBlobUpload::KIND_TEACHER_ASSESSMENT,
+            null,
+        ))->toBe($teacherUrl)
+        // Another teacher cannot claim the file.
+        ->and(fn () => $this->uploads->validateCompletedAssessment(
+            $teacherUrl,
+            $teacher['pathname'],
+            43,
+            CurriculumBlobUpload::KIND_TEACHER_ASSESSMENT,
+            null,
+        ))->toThrow(InvalidArgumentException::class);
+
+    $student = $this->uploads->issueAssessmentAuthorization(
+        17,
+        CurriculumBlobUpload::KIND_STUDENT_SUBMISSION,
+        99,
+        'docx',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        9 * 1024 * 1024,
+    );
+    $studentUrl = "https://1sxstfwepd7zn41q.private.blob.vercel-storage.com/{$student['pathname']}";
+
+    expect($student['pathname'])->toStartWith('submissions/17/99/')
+        ->and($this->uploads->validateCompletedAssessment(
+            $studentUrl,
+            $student['pathname'],
+            17,
+            CurriculumBlobUpload::KIND_STUDENT_SUBMISSION,
+            99,
+        ))->toBe($studentUrl)
+        // Wrong worksheet target is rejected.
+        ->and(fn () => $this->uploads->validateCompletedAssessment(
+            $studentUrl,
+            $student['pathname'],
+            17,
+            CurriculumBlobUpload::KIND_STUDENT_SUBMISSION,
+            100,
+        ))->toThrow(InvalidArgumentException::class);
+});
+
+it('rejects assessment uploads over 10MB or with mismatched types', function () {
+    expect(fn () => $this->uploads->issueAssessmentAuthorization(
+        42,
+        CurriculumBlobUpload::KIND_TEACHER_ASSESSMENT,
+        null,
+        'pdf',
+        'application/pdf',
+        CurriculumBlobUpload::MAX_ASSESSMENT_BYTES + 1,
+    ))->toThrow(InvalidArgumentException::class)
+        ->and(fn () => $this->uploads->issueAssessmentAuthorization(
+            17,
+            CurriculumBlobUpload::KIND_STUDENT_SUBMISSION,
+            99,
+            'zip',
+            'application/zip',
+            1024,
+        ))->toThrow(InvalidArgumentException::class)
+        ->and(fn () => $this->uploads->issueAssessmentAuthorization(
+            42,
+            CurriculumBlobUpload::KIND_TEACHER_ASSESSMENT,
+            null,
+            'pdf',
+            'image/png',
+            1024,
+        ))->toThrow(InvalidArgumentException::class);
+});

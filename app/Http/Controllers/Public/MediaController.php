@@ -50,6 +50,13 @@ class MediaController extends Controller
             ]);
         }
 
+        // OIDC-only Blob store: bytes cannot be fetched server-side without
+        // a token, so hand the browser a short-lived signed download URL.
+        $blobUrl = $blob->blobUrlForPathname('images/'.$path);
+        if ($blobUrl !== null && $blob->blobEnabled()) {
+            return redirect(app(CurriculumBlobUpload::class)->downloadUrlFor($blobUrl, 0));
+        }
+
         $disk = Storage::disk('public');
         abort_unless($disk->exists($path), 404);
 

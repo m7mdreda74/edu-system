@@ -586,7 +586,7 @@ class ResourceLibraryService
                     }
 
                     foreach ($lesson->worksheets as $ws) {
-                        if (filled($ws->file_path)) {
+                        if (filled($ws->file_path) && $ws->file_path !== 'private://placeholder') {
                             $ext = strtolower(pathinfo($ws->file_path, PATHINFO_EXTENSION) ?: 'pdf');
                             $isWord = in_array($ext, ['doc', 'docx']);
                             $typeLabel = $ws->type === 'study'
@@ -678,7 +678,7 @@ class ResourceLibraryService
 
                 $unitBooklets = [];
                 foreach ($unit->worksheets as $uWs) {
-                    if (filled($uWs->file_path)) {
+                    if (filled($uWs->file_path) && $uWs->file_path !== 'private://placeholder') {
                         $ext = strtolower(pathinfo($uWs->file_path, PATHINFO_EXTENSION) ?: 'pdf');
                         $isWord = in_array($ext, ['doc', 'docx']);
                         $unitBooklets[] = [

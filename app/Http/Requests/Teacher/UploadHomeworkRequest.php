@@ -34,7 +34,7 @@ class UploadHomeworkRequest extends FormRequest
             'file' => [
                 $alreadyExists ? 'nullable' : 'required_without:blob_url',
                 'file',
-                'mimes:pdf,doc,docx,ppt,pptx,zip,png,jpg,jpeg',
+                'mimes:pdf,doc,docx,odt,ppt,pptx,zip,png,jpg,jpeg',
                 'max:'.UploadBookletRequest::MAX_KILOBYTES,
             ],
             'blob_url' => [$alreadyExists ? 'nullable' : 'required_without:file', 'nullable', 'url:https', 'max:2048'],

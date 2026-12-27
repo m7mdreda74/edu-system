@@ -324,7 +324,7 @@ class StudentAssessmentService
             'lesson_id' => $exam->lesson_id,
             'allow_late_submission' => $allowLate,
             'max_attempts' => $maxAttempts,
-            'file_url' => filled($exam->file_path) ? route('learning.worksheet.download', $exam->id) : null,
+            'file_url' => filled($exam->file_path) && $exam->file_path !== 'private://placeholder' ? route('learning.worksheet.download', $exam->id) : null,
             'available_from' => $exam->available_from?->toIso8601String(),
             'due_date' => $exam->due_date?->toDateString(),
             'max_score' => (int) ($exam->max_score ?? 100),

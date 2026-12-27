@@ -34,11 +34,46 @@ final class CurriculumBlobUpload
 
     public const KIND_RECEIPT = 'receipt';
 
+    public const KIND_TEACHER_ASSESSMENT = 'teacher-assessment';
+
+    public const KIND_STUDENT_SUBMISSION = 'student-submission';
+
     public const MAX_BYTES = 25 * 1024 * 1024;
 
     public const MAX_VIDEO_BYTES = 512 * 1024 * 1024;
 
     public const MAX_RECEIPT_BYTES = 8 * 1024 * 1024;
+
+    /** Teacher assessment files and student paper submissions (UI promise). */
+    public const MAX_ASSESSMENT_BYTES = 10 * 1024 * 1024;
+
+    /**
+     * Extension => MIME map per assessment kind. Mirrors the multipart
+     * validation rules so direct uploads accept exactly the same files.
+     *
+     * @var array<string, array<string, string>>
+     */
+    public const ASSESSMENT_TYPES = [
+        self::KIND_TEACHER_ASSESSMENT => [
+            'pdf' => 'application/pdf',
+            'doc' => 'application/msword',
+            'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'odt' => 'application/vnd.oasis.opendocument.text',
+            'ppt' => 'application/vnd.ms-powerpoint',
+            'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            'zip' => 'application/zip',
+            'png' => 'image/png',
+            'jpg' => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+        ],
+        self::KIND_STUDENT_SUBMISSION => [
+            'pdf' => 'application/pdf',
+            'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'png' => 'image/png',
+            'jpg' => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+        ],
+    ];
 
     public const AUTHORIZATION_TTL_SECONDS = 300;
 
@@ -78,6 +113,7 @@ final class CurriculumBlobUpload
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         'application/vnd.openxmlformats-officedocument.presentationml.presentation',
         'application/zip',
+        'application/vnd.ms-powerpoint',
         'image/jpeg',
         'image/png',
         'video/mp4',
@@ -229,6 +265,25 @@ final class CurriculumBlobUpload
             'webp' => 'image/webp', 'pdf' => 'application/pdf',
         ][$extension];
 
+        if (trim((string) config('services.vercel_blob.token', '')) === '') {
+            $verified = $this->nodeBlobVerify($pathname, $url, true);
+            $size = (int) ($verified['size'] ?? 0);
+            $contentType = strtolower(trim(explode(';', (string) ($verified['content_type'] ?? ''))[0]));
+            $hash = (string) ($verified['sha256'] ?? '');
+
+            if ($verified !== null) {
+                if ($size < 1
+                    || $size > self::MAX_RECEIPT_BYTES
+                    || ($contentType !== '' && $contentType !== $expectedMime)
+                    || preg_match('/^[a-f0-9]{64}$/', $hash) !== 1) {
+                    throw new InvalidArgumentException('The uploaded receipt could not be verified.');
+                }
+
+                return $hash;
+            }
+            // Node handler unreachable: fall through to the direct fetch.
+        }
+
         try {
             $response = $this->blobHttp()->get($url);
         } catch (Throwable $e) {
@@ -264,20 +319,85 @@ final class CurriculumBlobUpload
             return;
         }
 
-        try {
-            $response = $this->blobHttp()->head($url);
-        } catch (Throwable $e) {
-            throw new RuntimeException('Could not verify the uploaded Blob object.', previous: $e);
+        $verified = null;
+        if (trim((string) config('services.vercel_blob.token', '')) === '') {
+            $pathname = rawurldecode(ltrim((string) parse_url($url, PHP_URL_PATH), '/'));
+            $verified = $this->nodeBlobVerify($pathname, $url, false);
         }
 
-        $size = (int) $response->header('Content-Length');
-        $contentType = strtolower(trim(explode(';', (string) $response->header('Content-Type'))[0]));
+        if ($verified !== null) {
+            $size = (int) ($verified['size'] ?? 0);
+            $contentType = strtolower(trim(explode(';', (string) ($verified['content_type'] ?? ''))[0]));
+        } else {
+            try {
+                $response = $this->blobHttp()->head($url);
+            } catch (Throwable $e) {
+                throw new RuntimeException('Could not verify the uploaded Blob object.', previous: $e);
+            }
 
-        if (! $response->successful()
-            || ($size > 0 && $size > $maxBytes)
+            if (! $response->successful()) {
+                throw new InvalidArgumentException('The uploaded Blob object could not be verified.');
+            }
+
+            $size = (int) $response->header('Content-Length');
+            $contentType = strtolower(trim(explode(';', (string) $response->header('Content-Type'))[0]));
+        }
+
+        if (($size > 0 && $size > $maxBytes)
             || ($contentType !== '' && ! in_array($contentType, $allowedContentTypes, true))) {
             throw new InvalidArgumentException('The uploaded Blob object could not be verified.');
         }
+    }
+
+    /**
+     * Ask api/blob-verify.js (OIDC credentials) to head/hash a private Blob
+     * object. Used only when no BLOB_READ_WRITE_TOKEN is configured.
+     *
+     * @return array{size: int, content_type: string, sha256?: string}|null
+     */
+    private function nodeBlobVerify(string $pathname, ?string $blobUrl, bool $withHash): ?array
+    {
+        $handle = (string) config('services.vercel_blob.verify_handle_url', '/api/blob-verify');
+        $url = str_starts_with($handle, 'http')
+            ? $handle
+            : rtrim((string) config('app.url', ''), '/').'/'.ltrim($handle, '/');
+
+        if (! str_starts_with($url, 'http')) {
+            return null;
+        }
+
+        $token = $this->signPayload([
+            'pathname' => $pathname,
+            'blob_url' => $blobUrl,
+            'hash' => $withHash,
+            'expires_at_ms' => now()->getTimestampMs() + (self::AUTHORIZATION_TTL_SECONDS * 1000),
+        ]);
+
+        try {
+            $response = Http::timeout(25)->connectTimeout(5)
+                ->acceptJson()
+                ->post($url, ['token' => $token]);
+        } catch (Throwable) {
+            return null;
+        }
+
+        if (! $response->successful() || ! is_array($response->json())) {
+            return null;
+        }
+
+        return $response->json();
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function signPayload(array $payload): string
+    {
+        $encodedPayload = $this->base64UrlEncode(json_encode(
+            $payload,
+            JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
+        ));
+        $signature = hash_hmac('sha256', $encodedPayload, $this->signingKey());
+
+        return "{$encodedPayload}.{$signature}";
     }
 
     private function blobHttp(): \Illuminate\Http\Client\PendingRequest
@@ -375,6 +495,109 @@ final class CurriculumBlobUpload
         $this->assertBlobUrlMatchesPathname($url, $pathname);
 
         return $url;
+    }
+
+    /**
+     * Issue a direct-upload authorization for a teacher assessment file or a
+     * student paper submission. These bypass the 4.5MB serverless request
+     * body cap while keeping the promised 10MB limit. Callers must check
+     * ownership/subscription before issuing.
+     *
+     * @return array{authorization: string, pathname: string, max_bytes: int, expires_at_ms: int}
+     */
+    public function issueAssessmentAuthorization(
+        int $userId,
+        string $kind,
+        ?int $targetId,
+        string $extension,
+        string $contentType,
+        int $fileSize,
+    ): array {
+        $this->assertEnabled();
+        $this->assertPositiveId($userId, 'user');
+        $types = $this->assessmentTypes($kind);
+
+        if ($kind === self::KIND_STUDENT_SUBMISSION) {
+            $this->assertPositiveId((int) $targetId, 'target');
+        }
+
+        $extension = strtolower(trim($extension));
+
+        if (! isset($types[$extension]) || $types[$extension] !== $contentType) {
+            throw new InvalidArgumentException('The assessment file type is not allowed.');
+        }
+
+        if ($fileSize < 1 || $fileSize > self::MAX_ASSESSMENT_BYTES) {
+            throw new InvalidArgumentException('The assessment file is too large.');
+        }
+
+        $pathname = $this->assessmentPrefix($userId, $kind, $targetId).Str::uuid().".{$extension}";
+        $expiresAtMs = now()->getTimestampMs() + (self::AUTHORIZATION_TTL_SECONDS * 1000);
+        $payload = [
+            'pathname' => $pathname,
+            'kind' => $kind,
+            'user_id' => $userId,
+            'target_id' => $targetId,
+            'max_bytes' => self::MAX_ASSESSMENT_BYTES,
+            'allowed_content_types' => [$contentType],
+            'expires_at_ms' => $expiresAtMs,
+        ];
+
+        return [
+            'authorization' => $this->signPayload($payload),
+            'pathname' => $pathname,
+            'max_bytes' => self::MAX_ASSESSMENT_BYTES,
+            'expires_at_ms' => $expiresAtMs,
+        ];
+    }
+
+    /** Validate the private Blob URL returned after an assessment upload. */
+    public function validateCompletedAssessment(
+        string $url,
+        string $pathname,
+        int $userId,
+        string $kind,
+        ?int $targetId,
+    ): string {
+        $this->assertEnabled();
+        $this->assertPositiveId($userId, 'user');
+        $types = $this->assessmentTypes($kind);
+
+        if ($kind === self::KIND_STUDENT_SUBMISSION) {
+            $this->assertPositiveId((int) $targetId, 'target');
+        }
+
+        if (! str_starts_with($pathname, $this->assessmentPrefix($userId, $kind, $targetId))) {
+            throw new InvalidArgumentException('The assessment path is outside the expected prefix.');
+        }
+
+        $extension = strtolower((string) pathinfo($pathname, PATHINFO_EXTENSION));
+        if (! isset($types[$extension])) {
+            throw new InvalidArgumentException('The assessment file type is not allowed.');
+        }
+
+        $this->assertSafePathname($pathname);
+        $this->assertBlobUrlMatchesPathname($url, $pathname);
+        $this->verifyObjectExists($url, self::MAX_ASSESSMENT_BYTES, array_values(array_unique($types)));
+
+        return $url;
+    }
+
+    private function assessmentPrefix(int $userId, string $kind, ?int $targetId): string
+    {
+        return $kind === self::KIND_TEACHER_ASSESSMENT
+            ? "worksheets/{$userId}/"
+            : "submissions/{$userId}/{$targetId}/";
+    }
+
+    /** @return array<string, string> */
+    private function assessmentTypes(string $kind): array
+    {
+        if (! isset(self::ASSESSMENT_TYPES[$kind])) {
+            throw new InvalidArgumentException('The assessment upload kind is invalid.');
+        }
+
+        return self::ASSESSMENT_TYPES[$kind];
     }
 
     /**
