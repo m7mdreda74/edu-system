@@ -34,7 +34,12 @@ class Quiz extends Model
         'allow_late_submission',
         'max_attempts',
         'is_active',
+        'category', 'grade_release', 'aggregation', 'instant_feedback',
+        'shuffle_questions', 'allow_review', 'allow_navigation',
+        'show_correct_answer', 'skip_correct_on_retry',
     ];
+
+    public const CATEGORIES = ['formative' => 'تقييم بنائي', 'unit_test' => 'اختبار وحدة', 'short' => 'تقييم قصير'];
 
     protected function casts(): array
     {
@@ -46,6 +51,9 @@ class Quiz extends Model
             'allow_late_submission' => 'boolean',
             'max_attempts'          => 'integer',
             'is_active'             => 'boolean',
+            'instant_feedback' => 'boolean', 'shuffle_questions' => 'boolean',
+            'allow_review' => 'boolean', 'allow_navigation' => 'boolean',
+            'show_correct_answer' => 'boolean', 'skip_correct_on_retry' => 'boolean',
             'teaching_group_id'     => 'integer',
         ];
     }

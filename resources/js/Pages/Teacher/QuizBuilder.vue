@@ -40,6 +40,15 @@ const settings = useForm({
     max_attempts:          props.quiz.max_attempts ?? 3,
     lesson_id:             props.quiz.lesson_id ?? null,
     is_active:             props.quiz.is_active,
+    category:              props.quiz.category ?? 'formative',
+    grade_release:         props.quiz.grade_release ?? 'instant',
+    aggregation:           props.quiz.aggregation ?? 'last',
+    instant_feedback:      Boolean(props.quiz.instant_feedback),
+    shuffle_questions:     Boolean(props.quiz.shuffle_questions),
+    allow_review:          props.quiz.allow_review ?? true,
+    allow_navigation:      props.quiz.allow_navigation ?? true,
+    show_correct_answer:   props.quiz.show_correct_answer ?? true,
+    skip_correct_on_retry: Boolean(props.quiz.skip_correct_on_retry),
 });
 
 const availableUntilMin = computed(() => settings.available_from || undefined);
@@ -558,6 +567,37 @@ function optionError(draft, index) {
                         <p class="text-xs text-surface-500 dark:text-surface-400 ms-6">
                             عند التفعيل، يمكن للطلاب بدء وحل الاختبار حتى بعد انتهاء نافذة الإتاحة، وسيتم وسم محاولتهم بـ "تسليم متأخر".
                         </p>
+                    </div>
+
+                    <div>
+                        <label class="input-label">تصنيف التقييم</label>
+                        <select v-model="settings.category" class="input">
+                            <option value="formative">تقييم بنائي</option>
+                            <option value="unit_test">اختبار وحدة</option>
+                            <option value="short">تقييم قصير</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="input-label">إصدار الدرجات</label>
+                        <select v-model="settings.grade_release" class="input">
+                            <option value="instant">فوري (ذاتي التصحيح)</option>
+                            <option value="manual">يدوي (بعد تصحيح المعلم)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="input-label">احتساب الدرجة عند تعدد المحاولات</label>
+                        <select v-model="settings.aggregation" class="input">
+                            <option value="last">آخر محاولة</option>
+                            <option value="best">أفضل درجة</option>
+                        </select>
+                    </div>
+                    <div class="sm:col-span-2 grid sm:grid-cols-2 gap-2 text-sm font-bold text-surface-800 dark:text-surface-100">
+                        <label class="flex items-center gap-2 cursor-pointer"><input v-model="settings.shuffle_questions" type="checkbox" class="rounded text-primary-600" /> ترتيب الأسئلة عشوائيًا</label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input v-model="settings.allow_navigation" type="checkbox" class="rounded text-primary-600" /> السماح بالتنقل بين الأسئلة</label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input v-model="settings.allow_review" type="checkbox" class="rounded text-primary-600" /> السماح بمراجعة الإجابات</label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input v-model="settings.show_correct_answer" type="checkbox" class="rounded text-primary-600" /> إظهار الإجابة الصحيحة في النتيجة</label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input v-model="settings.instant_feedback" type="checkbox" class="rounded text-primary-600" /> التصحيح الفوري للسؤال</label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input v-model="settings.skip_correct_on_retry" type="checkbox" class="rounded text-primary-600" /> تخطي الأسئلة الصحيحة عند إعادة المحاولة</label>
                     </div>
 
                     <label class="sm:col-span-2 flex items-center gap-2 text-sm text-surface-600 dark:text-surface-300">

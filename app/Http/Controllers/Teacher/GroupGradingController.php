@@ -1,0 +1,346 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Teacher;
+
+use App\Domain\Learning\Models\Worksheet;
+use App\Domain\Learning\Models\WorksheetSubmission;
+use App\Domain\Quiz\Models\Quiz;
+use App\Domain\Quiz\Models\QuizAttempt;
+use App\Domain\Scheduling\Models\TeachingGroup;
+use App\Http\Controllers\Controller;
+use App\Notifications\GenericDatabaseNotification;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+/**
+ * Grading inside the group workspace (تفاصيل المجموعة) — the teacher never
+ * leaves the group: assessments list → submissions → per-student grading
+ * screen with prev/next and results history, Qatar qeducation style.
+ */
+class GroupGradingController extends Controller
+{
+    private function group(int $groupId): TeachingGroup
+    {
+        return TeachingGroup::query()
+            ->whereKey($groupId)
+            ->whereHas('assignment', fn ($q) => $q->where('teacher_id', Auth::id()))
+            ->firstOrFail();
+    }
+
+    /** Assessments of this group with submission/grading counts. */
+    public function index(int $groupId): JsonResponse
+    {
+        $group = $this->group($groupId);
+
+        $quizzes = $group->quizzes()
+            ->when(\Illuminate\Support\Facades\Schema::hasColumn('quizzes', 'teaching_group_id'),
+                fn ($q) => $q->where(fn ($w) => $w->where('teaching_group_id', $group->id)->orWhereNull('teaching_group_id')))
+            ->withCount([
+                'questions',
+                'attempts as submissions_count' => fn ($q) => $q->whereNotNull('submitted_at'),
+                'attempts as pending_count' => fn ($q) => $q->whereNotNull('submitted_at')->where('status', 'needs_grading'),
+                'attempts as graded_count' => fn ($q) => $q->whereNotNull('submitted_at')->where('status', 'graded'),
+            ])
+            ->latest('id')->limit(100)->get()
+            ->map(fn (Quiz $quiz): array => [
+                'kind' => 'quiz', 'id' => $quiz->id, 'title' => $quiz->title,
+                'type_label' => 'اختبار إلكتروني', 'category_label' => Quiz::CATEGORIES[$quiz->category ?? 'formative'] ?? 'تقييم بنائي',
+                'questions_count' => $quiz->questions_count,
+                'submissions_count' => $quiz->submissions_count,
+                'pending_count' => $quiz->pending_count,
+                'graded_count' => $quiz->graded_count,
+            ])->values();
+
+        $worksheets = $group->worksheets()
+            ->when(\Illuminate\Support\Facades\Schema::hasColumn('worksheets', 'teaching_group_id'),
+                fn ($q) => $q->where(fn ($w) => $w->where('teaching_group_id', $group->id)->orWhereNull('teaching_group_id')))
+            ->where('requires_submission', true)
+            ->withCount([
+                'submissions as submissions_count',
+                'submissions as pending_count' => fn ($q) => $q->whereNull('graded_at'),
+                'submissions as graded_count' => fn ($q) => $q->whereNotNull('graded_at'),
+            ])
+            ->latest('id')->limit(100)->get()
+            ->map(fn (Worksheet $sheet): array => [
+                'kind' => 'worksheet', 'id' => $sheet->id, 'title' => $sheet->title,
+                'type_label' => $sheet->type === Worksheet::TYPE_PAPER_EXAM ? 'تقييم ورقي' : 'تقييم دوري', 'category_label' => Quiz::CATEGORIES[$sheet->category ?? 'formative'] ?? 'تقييم بنائي',
+                'max_score' => $sheet->max_score ?? 100,
+                'submissions_count' => $sheet->submissions_count,
+                'pending_count' => $sheet->pending_count,
+                'graded_count' => $sheet->graded_count,
+            ])->values();
+
+        return response()->json(['assessments' => $quizzes->concat($worksheets)->values()]);
+    }
+
+    /** Submissions list + per-student results history for one assessment. */
+    public function submissions(int $groupId, string $kind, int $assessmentId): JsonResponse
+    {
+        $group = $this->group($groupId);
+
+        if ($kind === 'quiz') {
+            $quiz = $this->quizInGroup($group, $assessmentId);
+            $attempts = QuizAttempt::query()
+                ->where('quiz_id', $quiz->id)->whereNotNull('submitted_at')
+                ->with('user:id,name,email')
+                ->orderBy('submitted_at')->get();
+
+            $counters = [];
+            $rows = $attempts->map(function (QuizAttempt $a) use (&$counters): array {
+                $counters[$a->user_id] = ($counters[$a->user_id] ?? 0) + 1;
+                return [
+                    'id' => $a->id, 'student_id' => $a->user_id,
+                    'student_name' => $a->user?->name ?? 'طالب',
+                    'attempt_number' => $counters[$a->user_id],
+                    'submitted_at' => $a->submitted_at?->toIso8601String(),
+                    'status' => $a->status ?? 'graded',
+                    'earned' => $a->earned_points, 'maximum' => $a->total_points,
+                    'score_percent' => $a->score,
+                ];
+            })->values();
+
+            return response()->json([
+                'assessment' => ['kind' => 'quiz', 'id' => $quiz->id, 'title' => $quiz->title],
+                'submissions' => $rows,
+            ]);
+        }
+
+        abort_unless($kind === 'worksheet', 404);
+        $sheet = $this->worksheetInGroup($group, $assessmentId);
+        $subs = WorksheetSubmission::query()
+            ->where('worksheet_id', $sheet->id)
+            ->with('student:id,name,email')
+            ->orderBy('submitted_at')->get();
+
+        $counters = [];
+        $rows = $subs->map(function (WorksheetSubmission $s) use (&$counters): array {
+            $counters[$s->student_id] = ($counters[$s->student_id] ?? 0) + 1;
+            return [
+                'id' => $s->id, 'student_id' => $s->student_id,
+                'student_name' => $s->student?->name ?? 'طالب',
+                'attempt_number' => $counters[$s->student_id],
+                'submitted_at' => $s->submitted_at?->toIso8601String(),
+                'status' => $s->graded_at ? 'graded' : 'needs_grading',
+                'earned' => $s->score, 'maximum' => $sheet->max_score ?? 100,
+                'is_late' => (bool) $s->is_late,
+            ];
+        })->values();
+
+        return response()->json([
+            'assessment' => ['kind' => 'worksheet', 'id' => $sheet->id, 'title' => $sheet->title, 'max_score' => $sheet->max_score ?? 100],
+            'submissions' => $rows,
+        ]);
+    }
+
+    /** Grading screen payload for one quiz attempt (+ prev/next + history). */
+    public function attempt(int $groupId, int $attemptId): JsonResponse
+    {
+        $group = $this->group($groupId);
+        $attempt = QuizAttempt::query()
+            ->with(['quiz.questions.options', 'user:id,name,email'])
+            ->whereNotNull('submitted_at')->findOrFail($attemptId);
+        $this->quizInGroup($group, (int) $attempt->quiz_id);
+
+        $answers = $attempt->answers ?? [];
+        $questions = $attempt->quiz->questions->map(function ($question) use ($answers, $attempt): array {
+            $raw = $answers[$question->id] ?? null;
+            $selected = is_array($raw) ? ($raw['selected_options'] ?? []) : [];
+            return [
+                'id' => $question->id, 'order' => $question->order,
+                'question_text' => $question->question_text, 'type' => $question->type,
+                'points' => max(1, (int) $question->points),
+                'model_answer' => $question->model_answer,
+                'options' => $question->options->map(fn ($o) => [
+                    'id' => $o->id, 'text' => $o->option_text,
+                    'is_correct' => (bool) $o->is_correct,
+                    'selected' => in_array($o->id, array_map('intval', (array) $selected), true),
+                ])->values(),
+                'student_text' => is_array($raw) ? ($raw['text'] ?? null) : null,
+                'file_download_url' => $question->type === 'essay' && is_array($raw) && filled($raw['file_path'] ?? null)
+                    ? route('quizzes.attempts.essay-file', ['attemptId' => $attempt->id, 'questionId' => $question->id]) : null,
+                'earned_points' => is_array($raw) ? ($raw['earned_points'] ?? null) : null,
+                'feedback' => is_array($raw) ? ($raw['feedback'] ?? null) : null,
+                'is_correct' => is_array($raw) ? ($raw['is_correct'] ?? null) : null,
+            ];
+        })->values();
+
+        return response()->json([
+            'kind' => 'quiz',
+            'assessment' => ['id' => $attempt->quiz_id, 'title' => $attempt->quiz?->title],
+            'submission' => [
+                'id' => $attempt->id, 'student_name' => $attempt->user?->name,
+                'submitted_at' => $attempt->submitted_at?->toIso8601String(),
+                'status' => $attempt->status ?? 'graded',
+                'earned' => $attempt->earned_points, 'maximum' => $attempt->total_points,
+                'teacher_feedback' => $attempt->teacher_feedback,
+            ],
+            'questions' => $questions,
+            'navigation' => $this->navigation(
+                QuizAttempt::query()->where('quiz_id', $attempt->quiz_id)->whereNotNull('submitted_at')
+                    ->orderBy('submitted_at')->pluck('id')->all(), $attempt->id),
+            'history' => $this->quizHistory($attempt),
+        ]);
+    }
+
+    public function gradeAttempt(Request $request, int $groupId, int $attemptId): JsonResponse
+    {
+        $group = $this->group($groupId);
+        $attempt = QuizAttempt::query()
+            ->with(['quiz.questions.options', 'user.parentLinks.parent'])
+            ->whereNotNull('submitted_at')->findOrFail($attemptId);
+        $this->quizInGroup($group, (int) $attempt->quiz_id);
+
+        $validated = $request->validate([
+            'scores' => ['required', 'array'],
+            'scores.*' => ['required', 'numeric', 'min:0'],
+            'teacher_feedback' => ['nullable', 'string', 'max:1000'],
+            'question_feedback' => ['nullable', 'array'],
+            'question_feedback.*' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $answers = $attempt->answers ?? [];
+        $totalEarned = 0.0;
+        $totalMax = 0;
+        foreach ($attempt->quiz->questions as $question) {
+            $max = max(1, (int) $question->points);
+            $totalMax += $max;
+            $awarded = min($max, max(0.0, round((float) ($validated['scores'][$question->id] ?? 0), 2)));
+            $existing = is_array($answers[$question->id] ?? null) ? $answers[$question->id] : ['type' => $question->type];
+            $existing['earned_points'] = $awarded;
+            $existing['max_points'] = $max;
+            $existing['feedback'] = trim((string) ($validated['question_feedback'][$question->id] ?? '')) ?: null;
+            $answers[$question->id] = $existing;
+            $totalEarned += $awarded;
+        }
+
+        $percent = (int) round(($totalEarned / max(1, $totalMax)) * 100);
+        $feedback = trim((string) ($validated['teacher_feedback'] ?? '')) ?: null;
+        $attempt->update([
+            'score' => $percent, 'earned_points' => (int) round($totalEarned),
+            'total_points' => $totalMax, 'passed' => $percent >= (int) $attempt->quiz->passing_score,
+            'status' => 'graded', 'graded_at' => now(),
+            'teacher_feedback' => $feedback, 'answers' => $answers,
+        ]);
+
+        $this->notify($attempt->user, $attempt->quiz->title,
+            "تم تصحيح اختبار '{$attempt->quiz->title}' وحصلت على {$attempt->earned_points}/{$totalMax} ({$percent}%)."
+            . ($feedback ? " ملاحظة المعلم: {$feedback}" : ''));
+
+        return response()->json(['ok' => true, 'earned' => $attempt->earned_points, 'maximum' => $totalMax, 'score_percent' => $percent]);
+    }
+
+    /** Grading screen payload for one worksheet submission. */
+    public function submission(int $groupId, int $submissionId): JsonResponse
+    {
+        $group = $this->group($groupId);
+        $sub = WorksheetSubmission::query()->with(['worksheet', 'student:id,name,email'])->findOrFail($submissionId);
+        $sheet = $this->worksheetInGroup($group, (int) $sub->worksheet_id);
+
+        $history = WorksheetSubmission::query()
+            ->where('worksheet_id', $sheet->id)->where('student_id', $sub->student_id)
+            ->orderBy('submitted_at')->get()
+            ->map(fn (WorksheetSubmission $s, int $i): array => [
+                'id' => $s->id, 'attempt_number' => $i + 1,
+                'submitted_at' => $s->submitted_at?->toIso8601String(),
+                'earned' => $s->score, 'maximum' => $sheet->max_score ?? 100,
+                'status' => $s->graded_at ? 'graded' : 'needs_grading',
+            ])->values();
+
+        return response()->json([
+            'kind' => 'worksheet',
+            'assessment' => ['id' => $sheet->id, 'title' => $sheet->title, 'max_score' => $sheet->max_score ?? 100,
+                'file_url' => filled($sheet->file_path) && $sheet->file_path !== 'private://placeholder'
+                    ? route('learning.worksheet.download', $sheet->id) : null],
+            'submission' => [
+                'id' => $sub->id, 'student_name' => $sub->student?->name,
+                'submitted_at' => $sub->submitted_at?->toIso8601String(),
+                'status' => $sub->graded_at ? 'graded' : 'needs_grading',
+                'earned' => $sub->score, 'maximum' => $sheet->max_score ?? 100,
+                'teacher_feedback' => $sub->teacher_feedback,
+                'file_url' => filled($sub->submitted_file_path) ? route('learning.submission.download', $sub->id) : null,
+            ],
+            'navigation' => $this->navigation(
+                WorksheetSubmission::query()->where('worksheet_id', $sheet->id)
+                    ->orderBy('submitted_at')->pluck('id')->all(), $sub->id),
+            'history' => $history,
+        ]);
+    }
+
+    public function gradeSubmission(Request $request, int $groupId, int $submissionId): JsonResponse
+    {
+        $group = $this->group($groupId);
+        $sub = WorksheetSubmission::query()->with(['worksheet', 'student.parentLinks.parent'])->findOrFail($submissionId);
+        $sheet = $this->worksheetInGroup($group, (int) $sub->worksheet_id);
+        $max = $sheet->max_score ?? 100;
+
+        $validated = $request->validate([
+            'score' => ['required', 'integer', 'min:0', 'max:'.$max],
+            'teacher_feedback' => ['nullable', 'string', 'max:1000'],
+        ]);
+        $feedback = trim((string) ($validated['teacher_feedback'] ?? '')) ?: null;
+        $sub->update(['score' => $validated['score'], 'teacher_feedback' => $feedback, 'graded_at' => now()]);
+
+        $this->notify($sub->student, $sheet->title,
+            "تم تقييم إجابتك في '{$sheet->title}' بدرجة {$validated['score']}/{$max}."
+            . ($feedback ? " ملاحظات المعلم: {$feedback}" : ''));
+
+        return response()->json(['ok' => true, 'earned' => $validated['score'], 'maximum' => $max]);
+    }
+
+    private function quizInGroup(TeachingGroup $group, int $quizId): Quiz
+    {
+        return $group->quizzes()->whereKey($quizId)->firstOrFail();
+    }
+
+    private function worksheetInGroup(TeachingGroup $group, int $sheetId): Worksheet
+    {
+        return $group->worksheets()->whereKey($sheetId)->firstOrFail();
+    }
+
+    /** @param array<int,int> $ids */
+    private function navigation(array $ids, int $current): array
+    {
+        $pos = array_search($current, $ids, true);
+        return [
+            'position' => $pos === false ? null : $pos + 1,
+            'total' => count($ids),
+            'prev_id' => $pos !== false && $pos > 0 ? $ids[$pos - 1] : null,
+            'next_id' => $pos !== false && $pos < count($ids) - 1 ? $ids[$pos + 1] : null,
+        ];
+    }
+
+    private function quizHistory(QuizAttempt $attempt): array
+    {
+        return QuizAttempt::query()
+            ->where('quiz_id', $attempt->quiz_id)->where('user_id', $attempt->user_id)
+            ->whereNotNull('submitted_at')->orderBy('submitted_at')->get()
+            ->map(fn (QuizAttempt $a, int $i): array => [
+                'id' => $a->id, 'attempt_number' => $i + 1,
+                'submitted_at' => $a->submitted_at?->toIso8601String(),
+                'earned' => $a->earned_points, 'maximum' => $a->total_points,
+                'status' => $a->status ?? 'graded',
+            ])->values()->all();
+    }
+
+    private function notify($student, string $title, string $message): void
+    {
+        if (! $student) {
+            return;
+        }
+        $student->notify(new GenericDatabaseNotification([
+            'title' => 'تم التصحيح ورصد الدرجة 📝', 'message' => $message,
+            'link' => route('student.assessments'),
+        ]));
+        foreach ($student->parentLinks ?? [] as $link) {
+            if ($link->verified_at && $link->parent) {
+                $link->parent->notify(new GenericDatabaseNotification([
+                    'title' => 'تقييم دراسي جديد للطالب', 'message' => $message,
+                    'link' => route('parent.dashboard', ['student_id' => $student->id]),
+                ]));
+            }
+        }
+    }
+}
