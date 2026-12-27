@@ -459,6 +459,13 @@ function resetToPhoneStep() {
                         </Link>
                     </div>
 
+                    <div class="rounded-xl bg-white/10 p-3 text-xs text-white/80 space-y-1">
+                        <p class="font-black text-white">دليل الدخول السريع</p>
+                        <p>👨‍🎓 الطالب: سجّل بنفس رقم ولي الأمر المسجل أولًا، ثم ادخل لحل التقييمات ومتابعة النتائج.</p>
+                        <p>👪 ولي الأمر: أنشئ حسابك برقمك، وسيُربط ابنك تلقائيًا عند تسجيله بنفس الرقم.</p>
+                        <p>👨‍🏫 المعلم: ادخل بحسابك لإدارة مجموعاتك وتصحيح التقييمات من داخل المجموعة.</p>
+                    </div>
+
                     <!-- Reset Password Link -->
                     <div v-if="canResetPassword" class="text-center">
                         <Link
