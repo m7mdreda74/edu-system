@@ -15,6 +15,7 @@ use App\Http\Controllers\Controller;
 use App\Notifications\GenericDatabaseNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -61,6 +62,12 @@ class WorksheetController extends Controller
             ],
             'worksheets'  => $worksheets,
             'materials'   => $group->materials()->get(['id', 'title']),
+            'lessons'     => $group->materials()->get(['id', 'title']),
+            'directUploads' => [
+                'enabled' => app(\App\Services\CurriculumBlobUpload::class)->enabled(),
+                'handle_url' => (string) config('services.vercel_blob.handle_url', '/api/blob-upload'),
+                'max_bytes' => \App\Services\CurriculumBlobUpload::MAX_ASSESSMENT_BYTES,
+            ],
             'submissions' => $submissions,
         ]);
     }
@@ -72,7 +79,9 @@ class WorksheetController extends Controller
         $validated = $request->validate([
             'lesson_id'           => ['nullable', 'integer', 'min:1', 'exists:group_materials,id'],
             'title'               => ['required', 'string', 'min:3', 'max:255'],
-            'file'                => ['required', 'file', 'mimes:pdf,doc,docx,odt,ppt,pptx,zip,png,jpg,jpeg', 'max:10240'],
+            'file'                => ['nullable', 'file', 'mimes:pdf,doc,docx,odt,ppt,pptx,zip,png,jpg,jpeg', 'max:10240'],
+            'blob_url'            => ['nullable', 'required_without:file', 'string', 'max:2048'],
+            'blob_pathname'       => ['nullable', 'required_with:blob_url', 'string', 'max:950'],
             'type'                => ['required', 'string', 'in:study,homework'],
             'requires_submission' => ['required', 'boolean'],
             'due_date'            => ['nullable', 'date'],
@@ -83,7 +92,25 @@ class WorksheetController extends Controller
 
         $validated['allow_late_submission'] = (bool) ($request->boolean('allow_late_submission'));
         $validated['max_attempts'] = (int) ($request->input('max_attempts', 1) ?: 1);
-        $validated['file_path'] = app(\App\Services\PrivateBlobStorage::class)->storePrivate($request->file('file'), 'worksheets');
+        // Production uploads go browser -> Blob directly (serverless has no
+        // Blob write token under OIDC); multipart stays for local dev.
+        if (! empty($validated['blob_url'])) {
+            try {
+                $validated['file_path'] = app(\App\Services\CurriculumBlobUpload::class)->validateCompletedAssessment(
+                    (string) $validated['blob_url'],
+                    (string) ($validated['blob_pathname'] ?? ''),
+                    (int) Auth::id(),
+                    \App\Services\CurriculumBlobUpload::KIND_TEACHER_ASSESSMENT,
+                    null,
+                );
+            } catch (\Throwable) {
+                throw ValidationException::withMessages([
+                    'file' => 'تعذر التحقق من الملف المرفوع. حاول مرة أخرى.',
+                ]);
+            }
+        } else {
+            $validated['file_path'] = app(\App\Services\PrivateBlobStorage::class)->storePrivate($request->file('file'), 'worksheets');
+        }
 
         // Homework inherits its lesson's unit; reject a lesson belonging to a
         // different teacher before using its unit ID.
@@ -102,7 +129,7 @@ class WorksheetController extends Controller
 
         $validated['curriculum_unit_id'] = $lessonUnitId ?? CurriculumUnit::firstFor($group)->id;
 
-        unset($validated['file']);
+        unset($validated['file'], $validated['blob_url'], $validated['blob_pathname']);
 
         Worksheet::create($validated);
 
