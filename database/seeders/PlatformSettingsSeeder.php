@@ -6,7 +6,6 @@ namespace Database\Seeders;
 
 use Database\Seeders\Concerns\GuardsProductionSeeding;
 
-use App\Domain\Academic\Models\GradeLevel;
 use App\Domain\Settings\Models\PlatformSetting;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Cache;
@@ -25,7 +24,10 @@ class PlatformSettingsSeeder extends Seeder
     public function run(): void
     {
         $this->guardProductionSeeding();
-        $this->seedVodafoneCashNumbers();
+        // Vodafone Cash receiving numbers are real money destinations: they
+        // are set per grade by the admin (المراحل الدراسية) and are never
+        // invented by a seeder. Checkout stays blocked for a grade until
+        // the admin enters the real number.
 
         // Forced: the demo will not behave correctly without these.
         $operational = [
@@ -61,25 +63,4 @@ class PlatformSettingsSeeder extends Seeder
         Cache::forget('home.featured_teachers');
     }
 
-    /**
-     * Checkout now receives its Vodafone Cash number from the student's grade,
-     * not from a global setting. Curriculum rows are owned by migrations, so
-     * only fill a missing number and never replace one configured by an admin.
-     */
-    private function seedVodafoneCashNumbers(): void
-    {
-        GradeLevel::query()
-            ->orderBy('id')
-            ->get()
-            ->each(function (GradeLevel $grade, int $index): void {
-                if (filled($grade->vodafone_cash_number)) {
-                    return;
-                }
-
-                // A deterministic Egyptian mobile-format demo number per grade.
-                $grade->update([
-                    'vodafone_cash_number' => sprintf('0109%07d', $index + 1),
-                ]);
-            });
-    }
 }

@@ -130,6 +130,12 @@ async function deleteGradeLevel(id) {
                 </button>
             </div>
 
+            <!-- Vodafone Cash receiving numbers must be real before delivery -->
+            <div v-if="gradeLevels.some(gl => !gl.vodafone_cash_number)" class="alert-warning text-sm mb-6">
+                تنبيه: {{ gradeLevels.filter(gl => !gl.vodafone_cash_number).length }} مرحلة بدون رقم فودافون كاش حقيقي لاستلام التحويلات.
+                الدفع مقفول لطلاب هذه المراحل حتى تضبط الرقم الحقيقي من تعديل المرحلة.
+            </div>
+
             <!-- Filter Tabs -->
             <div class="mb-6">
                 <div class="flex flex-wrap gap-2 mb-3">

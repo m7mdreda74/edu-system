@@ -94,10 +94,8 @@ class ComprehensiveDemoSeeder extends Seeder
                 ['key' => 'grade_10', 'order' => 10, 'is_active' => true]
             );
 
-        // Ensure Vodafone cash number for testing payments
-        if (Schema::hasColumn('grade_levels', 'vodafone_cash_number') && empty($grade10->vodafone_cash_number)) {
-            $grade10->update(['vodafone_cash_number' => '01012345678']);
-        }
+        // Vodafone Cash numbers are never seeded: the admin sets the real
+        // receiving number per grade before checkout can be used.
 
         $term = AcademicTerm::currentOrNext() ?? AcademicTerm::firstOrCreate(
             ['name' => 'الفصل الدراسي الأول 2026-2027'],
