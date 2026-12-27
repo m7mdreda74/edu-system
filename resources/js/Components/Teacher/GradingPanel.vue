@@ -132,7 +132,7 @@ onMounted(loadList);
                             <td class="p-2 text-end whitespace-nowrap">
                                 <button type="button" class="btn-outline btn-sm" @click="togglePublish(a)">{{ a.is_active ? 'إلغاء النشر' : 'نشر' }}</button>
                                 <button type="button" class="btn-outline btn-sm" @click="openSettings(a)">⚙️ الإعدادات</button>
-                                <button type="button" class="btn-primary btn-sm" @click="openSubmissions(a)">تصحيح</button>
+                                <button v-if="a.is_active" type="button" class="btn-primary btn-sm" @click="openSubmissions(a)">تصحيح</button><span v-else class="text-xs text-surface-400 font-bold">انشر عشان تصحح</span>
                             </td>
                         </tr>
                     </tbody>
