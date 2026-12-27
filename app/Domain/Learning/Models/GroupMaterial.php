@@ -71,7 +71,7 @@ class GroupMaterial extends Model
         return $this->hasMany(Worksheet::class, 'lesson_id');
     }
 
-    /** "الواجب" — a lesson carries at most one. */
+    /** "التقييم" — a lesson carries at most one. */
     public function homework(): HasOne
     {
         return $this->hasOne(Worksheet::class, 'lesson_id')

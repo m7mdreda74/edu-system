@@ -54,7 +54,7 @@ it('shows teacher-scoped analytics and explainable attention signals', function 
     $homework = Worksheet::create([
         'curriculum_unit_id' => $unit->id,
         'lesson_id' => $lesson->id,
-        'title' => 'واجب التحليل',
+        'title' => 'تقييم التحليل',
         'file_path' => 'private://worksheets/analytics.pdf',
         'type' => Worksheet::TYPE_HOMEWORK,
         'requires_submission' => true,

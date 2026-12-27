@@ -235,7 +235,7 @@ class EngagementSeeder extends Seeder
         $threads = [
             [
                 [$subscription->student_id, 'السلام عليكم أستاذ، هل ستكون حصة الأربعاء في موعدها؟', true],
-                [$teacher->id, 'وعليكم السلام، نعم في موعدها بإذن الله. جهّز أسئلة الواجب معك.', true],
+                [$teacher->id, 'وعليكم السلام، نعم في موعدها بإذن الله. جهّز أسئلة التقييم معك.', true],
                 [$subscription->student_id, 'تمام، شكراً جزيلاً.', false],
             ],
             [

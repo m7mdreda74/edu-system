@@ -201,7 +201,7 @@ onMounted(loadList);
                 </div>
             </template>
 
-            <!-- واجب / ورقي: ملف الطالب + درجة -->
+            <!-- تقييم / ورقي: ملف الطالب + درجة -->
             <template v-else>
                 <div class="rounded-2xl border border-surface-200 dark:border-surface-700 p-4 space-y-3">
                     <div class="flex flex-wrap gap-2">

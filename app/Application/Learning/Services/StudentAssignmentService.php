@@ -96,7 +96,7 @@ class StudentAssignmentService
                 'submitted_late' => $submittedLate,
                 'late_notice' => $submittedLate
                     ? 'تم التسليم بعد انتهاء الموعد المحدد (تأخر في التسليم)'
-                    : ($status === 'late' ? 'تأخرت في تسليم هذا الواجب عن الموعد المحدد' : null),
+                    : ($status === 'late' ? 'تأخرت في تسليم هذا التقييم عن الموعد المحدد' : null),
                 'worksheet_file' => filled($worksheet->file_path) && $worksheet->file_path !== 'private://placeholder'
                     ? route('learning.worksheet.download', $worksheet->id)
                     : null,

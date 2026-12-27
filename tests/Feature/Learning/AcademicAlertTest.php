@@ -84,7 +84,7 @@ it('sends homework alerts to the student and verified parent only, once per cool
     $fixture = academicAlertFixture();
     $worksheet = Worksheet::create([
         'curriculum_unit_id' => $fixture['unit']->id,
-        'title' => 'واجب المعادلات',
+        'title' => 'تقييم المعادلات',
         'file_path' => 'private://worksheets/equations.pdf',
         'type' => Worksheet::TYPE_HOMEWORK,
         'requires_submission' => true,
@@ -193,7 +193,7 @@ it('protects the academic alert cron endpoint with the configured secret', funct
     $fixture = academicAlertFixture();
     Worksheet::create([
         'curriculum_unit_id' => $fixture['unit']->id,
-        'title' => 'واجب cron',
+        'title' => 'تقييم cron',
         'file_path' => 'private://worksheets/cron.pdf',
         'type' => Worksheet::TYPE_HOMEWORK,
         'requires_submission' => true,

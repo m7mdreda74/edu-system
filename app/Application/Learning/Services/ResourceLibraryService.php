@@ -591,7 +591,7 @@ class ResourceLibraryService
                             $isWord = in_array($ext, ['doc', 'docx']);
                             $typeLabel = $ws->type === 'study'
                                 ? ($isWord ? 'ملزمة تدريب Word' : 'ملزمة تدريب PDF')
-                                : ($isWord ? 'شيت واجب Word' : 'شيت واجب PDF');
+                                : ($isWord ? 'شيت تقييم Word' : 'شيت تقييم PDF');
 
                             $booklets[] = [
                                 'id' => 'ws-' . $ws->id,

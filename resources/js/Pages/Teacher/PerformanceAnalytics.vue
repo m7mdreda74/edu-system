@@ -88,7 +88,7 @@ function barWidth(value, maximum) {
 
 function attentionLabel(reason) {
     return {
-        missing_assignments: `واجبات بلا تسليم (${reason.value})`,
+        missing_assignments: `تقييمات بلا تسليم (${reason.value})`,
         low_attendance: `حضور منخفض (${reason.value}%)`,
         declining_results: `انخفاض في النتائج (${reason.value}%)`,
     }[reason.code] || 'تحتاج متابعة';
@@ -128,7 +128,7 @@ function outcomeTargetLabel(outcome) {
                     </div>
                     <h1 class="text-2xl font-black text-surface-900 dark:text-white">تحليل أداء الطلاب</h1>
                     <p class="text-sm text-surface-500 dark:text-surface-400">
-                        مؤشرات قابلة للتفسير من الحضور والتقدم والواجبات والاختبارات الفعلية.
+                        مؤشرات قابلة للتفسير من الحضور والتقدم والتقييمات والاختبارات الفعلية.
                     </p>
                 </div>
                 <div class="text-xs text-surface-400">
@@ -201,11 +201,11 @@ function outcomeTargetLabel(outcome) {
                 </div>
                 <div class="card p-4">
                     <span class="block text-xl font-black text-accent-600">{{ summary.assignments_submitted ?? 0 }}</span>
-                    <span class="text-[11px] text-surface-500">واجبات مسلّمة</span>
+                    <span class="text-[11px] text-surface-500">تقييمات مسلّمة</span>
                 </div>
                 <div class="card p-4">
                     <span class="block text-xl font-black text-red-600">{{ summary.missing_assignments ?? 0 }}</span>
-                    <span class="text-[11px] text-surface-500">واجبات ناقصة</span>
+                    <span class="text-[11px] text-surface-500">تقييمات ناقصة</span>
                 </div>
                 <div class="card p-4">
                     <span class="block text-xl font-black text-surface-900 dark:text-white">{{ formatScore(summary.average_quiz_score) }}</span>
@@ -284,7 +284,7 @@ function outcomeTargetLabel(outcome) {
                                     <div class="h-2 flex-1 rounded-full bg-surface-100 dark:bg-surface-800"><div class="h-2 rounded-full bg-green-500" :style="{ width: barWidth(bucket.lessons_completed, maxTrend.lessons) }"></div></div>
                                 </div>
                                 <div class="flex items-center gap-2 text-[11px]">
-                                    <span class="w-20 text-surface-500">واجبات {{ bucket.assignments_submitted }}</span>
+                                    <span class="w-20 text-surface-500">تقييمات {{ bucket.assignments_submitted }}</span>
                                     <div class="h-2 flex-1 rounded-full bg-surface-100 dark:bg-surface-800"><div class="h-2 rounded-full bg-accent-500" :style="{ width: barWidth(bucket.assignments_submitted, maxTrend.assignments) }"></div></div>
                                 </div>
                                 <div class="flex items-center gap-2 text-[11px]">
@@ -314,7 +314,7 @@ function outcomeTargetLabel(outcome) {
                                 <tr>
                                     <th class="px-5 py-3 text-start font-bold">الطالب</th>
                                     <th class="px-5 py-3 text-start font-bold">التقدم</th>
-                                    <th class="px-5 py-3 text-start font-bold">الواجبات</th>
+                                    <th class="px-5 py-3 text-start font-bold">التقييمات</th>
                                     <th class="px-5 py-3 text-start font-bold">الاختبارات</th>
                                     <th class="px-5 py-3 text-start font-bold">الحضور</th>
                                     <th class="px-5 py-3 text-end font-bold">الحالة</th>

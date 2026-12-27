@@ -37,7 +37,7 @@ class NotificationPreference extends Model
     {
         return [
             ['key' => 'generic_database_notification', 'label' => 'الإشعارات العامة', 'description' => 'التنبيهات العامة ورسائل المنصة.', 'channels' => [self::CHANNEL_DATABASE]],
-            ['key' => 'academic_alert', 'label' => 'التنبيهات الأكاديمية', 'description' => 'الواجبات والحضور وتراجع الأداء والاشتراك.', 'channels' => [self::CHANNEL_DATABASE]],
+            ['key' => 'academic_alert', 'label' => 'التنبيهات الأكاديمية', 'description' => 'التقييمات والحضور وتراجع الأداء والاشتراك.', 'channels' => [self::CHANNEL_DATABASE]],
             ['key' => 'live_session_reminder', 'label' => 'تذكيرات الحصص المباشرة', 'description' => 'التذكير بالحصة القادمة ومواعيدها.', 'channels' => [self::CHANNEL_DATABASE]],
             ['key' => 'subscription_renewal_reminder', 'label' => 'تذكيرات تجديد الاشتراك', 'description' => 'التنبيه عند اقتراب انتهاء الحصص الحالية.', 'channels' => [self::CHANNEL_DATABASE]],
             ['key' => 'payment_success', 'label' => 'تأكيدات الدفع', 'description' => 'تأكيد نجاح عمليات الدفع والفواتير.', 'channels' => [self::CHANNEL_DATABASE, self::CHANNEL_MAIL]],

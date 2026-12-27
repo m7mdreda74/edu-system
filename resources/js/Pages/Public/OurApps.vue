@@ -76,7 +76,7 @@ const hasAnyAppUrl = computed(() => Boolean(winUrl.value || macUrl.value || iosU
                             </div>
                             <h3 class="text-lg font-black text-surface-900 dark:text-white mb-2">تطبيقات الهواتف الذكية والآيباد</h3>
                             <p class="text-xs text-surface-550 leading-relaxed mb-6">
-                                تابع شروحات معلميك وحل واجباتك وحصص الزووم التفاعلية أثناء التنقل بكل سهولة من جهاز الآيباد أو الهاتف الذكي.
+                                تابع شروحات معلميك وحل تقييماتك وحصص الزووم التفاعلية أثناء التنقل بكل سهولة من جهاز الآيباد أو الهاتف الذكي.
                             </p>
                         </div>
                         <div class="grid grid-cols-1 gap-2.5">

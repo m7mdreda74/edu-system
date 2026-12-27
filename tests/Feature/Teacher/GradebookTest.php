@@ -35,7 +35,7 @@ it('combines submitted homework and the latest submitted quiz attempt without ze
     $submitted = Worksheet::create([
         'curriculum_unit_id' => $unit->id,
         'file_path' => 'private://worksheets/algebra.pdf',
-        'title' => 'واجب الجبر',
+        'title' => 'تقييم الجبر',
         'type' => Worksheet::TYPE_HOMEWORK,
         'requires_submission' => true,
         'max_score' => 20,
@@ -43,7 +43,7 @@ it('combines submitted homework and the latest submitted quiz attempt without ze
     Worksheet::create([
         'curriculum_unit_id' => $unit->id,
         'file_path' => 'private://worksheets/missing.pdf',
-        'title' => 'واجب غير مسلّم',
+        'title' => 'تقييم غير مسلّم',
         'type' => Worksheet::TYPE_HOMEWORK,
         'requires_submission' => true,
         'max_score' => 10,

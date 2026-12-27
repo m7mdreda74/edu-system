@@ -149,14 +149,14 @@ class AcademicAlertService
 
                 $key = $alertType.':'.$worksheet->id.':'.$student->id.':'.$dueDate;
                 $message = $isMissing
-                    ? "تأخرت في تسليم واجب {$worksheet->title}{$subjectLabel} وكان آخر موعد هو {$dueDate}. يرجى إنجاز الواجب وتسليمه في أقرب وقت عبر مركز الواجبات."
-                    : "اقترب موعد تسليم واجب {$worksheet->title}{$subjectLabel} في {$dueDate}. افتح مركز الواجبات وخطط للتسليم في الوقت المناسب.";
+                    ? "تأخرت في تسليم تقييم {$worksheet->title}{$subjectLabel} وكان آخر موعد هو {$dueDate}. يرجى إنجاز التقييم وتسليمه في أقرب وقت عبر مركز التقييمات."
+                    : "اقترب موعد تسليم تقييم {$worksheet->title}{$subjectLabel} في {$dueDate}. افتح مركز التقييمات وخطط للتسليم في الوقت المناسب.";
 
                 $this->notifyStudentAndParents(
                     $student,
                     [
                         'alert_type' => $alertType,
-                        'title' => $isMissing ? '⚠️ تنبيه: تأخرت في تسليم الواجب' : 'موعد تسليم واجب قريب',
+                        'title' => $isMissing ? '⚠️ تنبيه: تأخرت في تسليم التقييم' : 'موعد تسليم تقييم قريب',
                         'message' => $message,
                         'link' => route('student.assignments'),
                         'parent_link' => route('parent.dashboard'),
@@ -210,13 +210,13 @@ class AcademicAlertService
             $subject = $worksheet->unit?->assignment?->subject?->name;
             $subjectLabel = $subject ? " في مادة {$subject}" : '';
             $key = self::ALERT_MISSING_ASSIGNMENT.':'.$worksheet->id.':'.$student->id.':'.$dueDate;
-            $message = "تأخرت في تسليم واجب {$worksheet->title}{$subjectLabel} وكان آخر موعد هو {$dueDate}. يرجى إنجاز الواجب وتسليمه في أقرب وقت عبر مركز الواجبات.";
+            $message = "تأخرت في تسليم تقييم {$worksheet->title}{$subjectLabel} وكان آخر موعد هو {$dueDate}. يرجى إنجاز التقييم وتسليمه في أقرب وقت عبر مركز التقييمات.";
 
             $this->notifyStudentAndParents(
                 $student,
                 [
                     'alert_type' => self::ALERT_MISSING_ASSIGNMENT,
-                    'title' => '⚠️ تنبيه: تأخرت في تسليم الواجب',
+                    'title' => '⚠️ تنبيه: تأخرت في تسليم التقييم',
                     'message' => $message,
                     'link' => route('student.assignments'),
                     'parent_link' => route('parent.dashboard'),

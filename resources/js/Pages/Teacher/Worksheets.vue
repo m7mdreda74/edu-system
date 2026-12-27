@@ -193,14 +193,14 @@ function applyFeedbackPreset(preset) {
                     </div>
                     <h1 class="text-3xl font-black text-surface-900 dark:text-white flex items-center gap-2">
                         <Icon name="courses" class="w-8 h-8 text-primary-500" />
-                        <span>أوراق العمل والواجبات</span>
+                        <span>أوراق العمل والتقييمات</span>
                     </h1>
                     <p class="text-surface-500">المجموعة: {{ group.name }} — {{ group.subject?.name }}</p>
                 </div>
                 <div class="flex gap-2">
                     <button type="button" @click="openAddModal" class="btn-primary flex items-center gap-2">
                         <Icon name="plus" class="w-4 h-4" />
-                        <span>رفع شيت/واجب جديد</span>
+                        <span>رفع شيت/تقييم جديد</span>
                     </button>
                 </div>
             </div>
@@ -217,7 +217,7 @@ function applyFeedbackPreset(preset) {
                         class="px-6 py-3 font-bold text-sm border-b-2 transition-all"
                         :class="activeTab === 'submissions' ? 'border-primary-500 text-primary-600 dark:text-primary-400' : 'border-transparent text-surface-500 hover:text-surface-700'"
                 >
-                    تسليمات الواجبات من الطلاب ({{ submissions.length }})
+                    تسليمات التقييمات من الطلاب ({{ submissions.length }})
                 </button>
             </div>
 
@@ -227,7 +227,7 @@ function applyFeedbackPreset(preset) {
                     <div>
                         <div class="flex items-center justify-between mb-4">
                             <span :class="sheet.type === 'homework' ? 'badge-accent' : 'badge-primary'">
-                                {{ sheet.type === 'homework' ? 'واجب منزلي' : 'شيت دراسي' }}
+                                {{ sheet.type === 'homework' ? 'تقييم' : 'شيت دراسي' }}
                             </span>
                             <span v-if="sheet.requires_submission" class="text-xs text-amber-600 bg-amber-50 dark:bg-amber-950/20 px-2 py-1 rounded">
                                 يتطلب تسليم
@@ -259,7 +259,7 @@ function applyFeedbackPreset(preset) {
                 <div v-if="worksheets.length === 0" class="col-span-full card p-16 text-center text-surface-400">
                     <Icon name="courses" class="w-16 h-16 mx-auto text-surface-300 dark:text-surface-700 mb-4" />
                     <h3 class="text-lg font-bold text-surface-800 dark:text-surface-200 mb-2">لا توجد أوراق عمل</h3>
-                    <p class="text-sm">ابدأ برفع أول شيت دراسي أو واجب منزلي لطلابك</p>
+                    <p class="text-sm">ابدأ برفع أول شيت دراسي أو تقييم لطلابك</p>
                 </div>
             </div>
 
@@ -270,7 +270,7 @@ function applyFeedbackPreset(preset) {
                         <thead class="bg-surface-50 dark:bg-surface-800 border-b border-surface-200 dark:border-surface-700">
                             <tr>
                                 <th class="text-start px-6 py-4 font-bold text-surface-700 dark:text-surface-300">الطالب</th>
-                                <th class="text-start px-6 py-4 font-bold text-surface-700 dark:text-surface-300">الواجب</th>
+                                <th class="text-start px-6 py-4 font-bold text-surface-700 dark:text-surface-300">التقييم</th>
                                 <th class="text-start px-6 py-4 font-bold text-surface-700 dark:text-surface-300">تاريخ التسليم</th>
                                 <th class="text-start px-6 py-4 font-bold text-surface-700 dark:text-surface-300">الدرجة</th>
                                 <th class="text-start px-6 py-4 font-bold text-surface-700 dark:text-surface-300">التعليق والتقييم</th>
@@ -336,10 +336,10 @@ function applyFeedbackPreset(preset) {
                 leave-from-class="opacity-100 scale-100"
                 leave-to-class="opacity-0 scale-95"
             >
-                <div v-if="isModalOpen" class="modal-overlay z-50 bg-black/55 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="رفع شيت أو واجب">
+                <div v-if="isModalOpen" class="modal-overlay z-50 bg-black/55 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="رفع شيت أو تقييم">
                     <div class="modal-panel-compact bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-800 rounded-3xl w-full max-w-lg p-6 shadow-2xl relative" dir="rtl">
                         <div class="flex items-center justify-between mb-6">
-                            <h3 class="text-xl font-black text-surface-900 dark:text-white">رفع شيت أو واجب جديد</h3>
+                            <h3 class="text-xl font-black text-surface-900 dark:text-white">رفع شيت أو تقييم جديد</h3>
                             <button type="button" @click="isModalOpen = false" class="btn-ghost p-1 rounded-full" aria-label="إغلاق النافذة">
                                 <Icon name="close" class="w-5 h-5 text-surface-500" />
                             </button>
@@ -348,7 +348,7 @@ function applyFeedbackPreset(preset) {
                         <form @submit.prevent="submitWorksheet" class="space-y-4">
                             <div>
                                 <label class="label mb-1">العنوان</label>
-                                <input v-model="form.title" type="text" minlength="3" maxlength="255" required class="input" placeholder="مثال: واجب الدرس الأول - المصفوفات" />
+                                <input v-model="form.title" type="text" minlength="3" maxlength="255" required class="input" placeholder="مثال: تقييم الدرس الأول - المصفوفات" />
                             </div>
 
                             <div>
@@ -363,7 +363,7 @@ function applyFeedbackPreset(preset) {
                                 <label class="label mb-1">نوع أوراق العمل</label>
                                 <select v-model="form.type" required class="input">
                                     <option value="study">شيت دراسي/ملخص (للقراءة فقط)</option>
-                                    <option value="homework">واجب منزلي (يتطلب حل من الطالب)</option>
+                                    <option value="homework">تقييم (يتطلب حل من الطالب)</option>
                                 </select>
                             </div>
 

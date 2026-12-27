@@ -196,7 +196,7 @@ class ContentSeeder extends Seeder
         Worksheet::create([
             'curriculum_unit_id'  => $unit->id,
             'lesson_id'           => $materials[1]->id ?? null,
-            'title'               => 'واجب الوحدة الأولى',
+            'title'               => 'تقييم الوحدة الأولى',
             'file_path'           => '/storage/worksheets/sample-homework.pdf',
             'type'                => Worksheet::TYPE_HOMEWORK,
             'requires_submission' => true,
@@ -207,7 +207,7 @@ class ContentSeeder extends Seeder
         Worksheet::create([
             'curriculum_unit_id'  => $unit->id,
             'lesson_id'           => null,
-            'title'               => 'واجب المراجعة النهائية',
+            'title'               => 'تقييم المراجعة النهائية',
             'file_path'           => '/storage/worksheets/sample-revision.pdf',
             'type'                => Worksheet::TYPE_HOMEWORK,
             'requires_submission' => true,

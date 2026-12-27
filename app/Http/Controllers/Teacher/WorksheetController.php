@@ -133,7 +133,7 @@ class WorksheetController extends Controller
 
         Worksheet::create($validated);
 
-        return back()->with('success', 'تم رفع ملف الشيت/الواجب بنجاح.');
+        return back()->with('success', 'تم رفع ملف الشيت/التقييم بنجاح.');
     }
 
     public function gradeSubmission(Request $request, int $submissionId): RedirectResponse
@@ -157,7 +157,7 @@ class WorksheetController extends Controller
         ]);
 
         $isPaperExam = $submission->worksheet->type === Worksheet::TYPE_PAPER_EXAM;
-        $assessment = $isPaperExam ? 'الاختبار الورقي' : 'الواجب';
+        $assessment = $isPaperExam ? 'الاختبار الورقي' : 'التقييم';
         $message = "تم تقييم {$assessment} '{$submission->worksheet->title}' بدرجة {$validated['score']}/{$submission->worksheet->max_score}.";
 
         if (! empty($validated['teacher_feedback'])) {
@@ -165,7 +165,7 @@ class WorksheetController extends Controller
         }
 
         $submission->student?->notify(new GenericDatabaseNotification([
-            'title'   => $isPaperExam ? 'تم تقييم الاختبار الورقي 📝' : 'تم تصحيح الواجب 📝',
+            'title'   => $isPaperExam ? 'تم تقييم الاختبار الورقي 📝' : 'تم تصحيح التقييم 📝',
             'message' => $message,
             'link'    => $this->learnLink($submission),
         ]));
@@ -173,7 +173,7 @@ class WorksheetController extends Controller
         foreach ($submission->student?->parentLinks ?? [] as $link) {
             if ($link->verified_at && $link->parent) {
                 $link->parent->notify(new GenericDatabaseNotification([
-                    'title' => $isPaperExam ? 'تقييم اختبار ورقي جديد' : 'تقييم واجب جديد',
+                    'title' => $isPaperExam ? 'تقييم اختبار ورقي جديد' : 'تصحيح تقييم جديد',
                     'message' => "ابنكم الطالب {$submission->student->name} حصل على {$validated['score']}/{$submission->worksheet->max_score} في '{$submission->worksheet->title}'."
                         .(! empty($validated['teacher_feedback']) ? " تقييم المدرس: {$validated['teacher_feedback']}" : ''),
                     'link' => route('parent.dashboard', ['student_id' => $submission->student_id]),
@@ -192,7 +192,7 @@ class WorksheetController extends Controller
 
         $worksheet->delete();
 
-        return back()->with('success', 'تم حذف ملف الشيت/الواجب بنجاح.');
+        return back()->with('success', 'تم حذف ملف الشيت/التقييم بنجاح.');
     }
 
     // ─── Internals ────────────────────────────────────────────────

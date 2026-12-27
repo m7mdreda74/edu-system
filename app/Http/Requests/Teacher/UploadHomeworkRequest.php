@@ -10,7 +10,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * "الواجب" attached to a lesson. Same open-format policy as the booklet.
+ * "التقييم" attached to a lesson. Same open-format policy as the booklet.
  *
  * The file is only required the first time: once homework exists the teacher
  * comes back to this endpoint to move the due date or change the score without
@@ -51,17 +51,17 @@ class UploadHomeworkRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'file.required' => 'اختر ملف الواجب أولاً.',
-            'file.required_without' => 'اختر ملف الواجب أولاً.',
-            'file.file' => 'الواجب يجب أن يكون ملفاً.',
-            'file.max' => 'حجم الواجب يجب ألا يتجاوز 25 ميجابايت.',
-            'blob_url.required_without' => 'اختر ملف الواجب أولاً.',
-            'blob_url.url' => 'تعذر التحقق من ملف الواجب المرفوع.',
-            'blob_pathname.required_with' => 'بيانات ملف الواجب المرفوع غير مكتملة.',
-            'title.max' => 'عنوان الواجب يجب ألا يتجاوز 255 حرفاً.',
-            'due_date.date' => 'تاريخ تسليم الواجب غير صحيح.',
-            'max_score.min' => 'الدرجة النهائية للواجب يجب أن تكون 1 على الأقل.',
-            'max_score.max' => 'الدرجة النهائية للواجب يجب ألا تتجاوز 1000.',
+            'file.required' => 'اختر ملف التقييم أولاً.',
+            'file.required_without' => 'اختر ملف التقييم أولاً.',
+            'file.file' => 'التقييم يجب أن يكون ملفاً.',
+            'file.max' => 'حجم التقييم يجب ألا يتجاوز 25 ميجابايت.',
+            'blob_url.required_without' => 'اختر ملف التقييم أولاً.',
+            'blob_url.url' => 'تعذر التحقق من ملف التقييم المرفوع.',
+            'blob_pathname.required_with' => 'بيانات ملف التقييم المرفوع غير مكتملة.',
+            'title.max' => 'عنوان التقييم يجب ألا يتجاوز 255 حرفاً.',
+            'due_date.date' => 'تاريخ تسليم التقييم غير صحيح.',
+            'max_score.min' => 'الدرجة النهائية للتقييم يجب أن تكون 1 على الأقل.',
+            'max_score.max' => 'الدرجة النهائية للتقييم يجب ألا تتجاوز 1000.',
         ];
     }
 

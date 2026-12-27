@@ -137,7 +137,7 @@ it('keeps gamification disabled by default and computes scoped non-repeat achiev
     $worksheet = Worksheet::create([
         'curriculum_unit_id' => $unit->id,
         'lesson_id' => $lesson->id,
-        'title' => 'واجب الإنجاز',
+        'title' => 'تقييم الإنجاز',
         'file_path' => '/storage/achievement-homework.pdf',
         'type' => Worksheet::TYPE_HOMEWORK,
         'max_score' => 10,

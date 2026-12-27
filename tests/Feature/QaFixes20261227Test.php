@@ -131,7 +131,7 @@ class QaFixes20261227Test extends TestCase
 
     public function test_teacher_homework_dialog_finalizes_direct_blob_upload(): void
     {
-        // Regression: «إدارة الواجبات» dialog posted multipart to server-side
+        // Regression: «إدارة التقييمات» dialog posted multipart to server-side
         // PrivateBlobStorage, which fails in production under OIDC
         // («تعذر رفع الملف إلى التخزين الدائم»). It must accept a completed
         // direct-to-Blob upload like the paper-assessment route.
@@ -162,7 +162,7 @@ class QaFixes20261227Test extends TestCase
 
         $this->actingAs($teacher)
             ->post(route('teacher.worksheets.store', ['groupId' => $group->id]), [
-                'title' => 'واجب منزلي تجريبي',
+                'title' => 'تقييم تجريبي',
                 'type' => 'homework',
                 'requires_submission' => true,
                 'blob_url' => $blobUrl,
@@ -172,7 +172,7 @@ class QaFixes20261227Test extends TestCase
             ->assertSessionHas('success');
 
         $this->assertDatabaseHas('worksheets', [
-            'title' => 'واجب منزلي تجريبي',
+            'title' => 'تقييم تجريبي',
             'type' => 'homework',
             'file_path' => $blobUrl,
         ]);
