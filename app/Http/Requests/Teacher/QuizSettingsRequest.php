@@ -37,6 +37,15 @@ class QuizSettingsRequest extends FormRequest
             'passing_score'         => ['required', 'integer', 'min:0', 'max:100'],
             'is_active'             => ['required', 'boolean'],
             'lesson_id'             => ['nullable', 'integer', 'min:1', 'exists:group_materials,id'],
+            'category'              => ['nullable', 'in:formative,unit_test,short'],
+            'grade_release'         => ['nullable', 'in:instant,manual'],
+            'aggregation'           => ['nullable', 'in:last,best'],
+            'instant_feedback'      => ['nullable', 'boolean'],
+            'shuffle_questions'     => ['nullable', 'boolean'],
+            'allow_review'          => ['nullable', 'boolean'],
+            'allow_navigation'      => ['nullable', 'boolean'],
+            'show_correct_answer'   => ['nullable', 'boolean'],
+            'skip_correct_on_retry' => ['nullable', 'boolean'],
         ];
 
         // `after:` falls back to reading its argument as a literal date when the
@@ -88,11 +97,13 @@ class QuizSettingsRequest extends FormRequest
             'allow_late_submission',
             'max_attempts',
             'passing_score',
-            'is_active',
+            'is_active', 'category', 'grade_release', 'aggregation',
+            'instant_feedback', 'shuffle_questions', 'allow_review',
+            'allow_navigation', 'show_correct_answer', 'skip_correct_on_retry',
         ]);
 
-        if ($this->has('allow_late_submission')) {
-            $data['allow_late_submission'] = $this->boolean('allow_late_submission');
+        foreach (['allow_late_submission','instant_feedback','shuffle_questions','allow_review','allow_navigation','show_correct_answer','skip_correct_on_retry'] as $flag) {
+            if ($this->has($flag)) $data[$flag] = $this->boolean($flag);
         }
 
         if ($this->has('lesson_id')) {

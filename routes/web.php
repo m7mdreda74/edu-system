@@ -62,6 +62,7 @@ use App\Http\Controllers\Teacher\AnnouncementController;
 use App\Http\Controllers\Teacher\CurriculumController;
 use App\Http\Controllers\Teacher\FreeIntroSessionController as TeacherFreeIntroSessionController;
 use App\Http\Controllers\Teacher\GradebookController;
+use App\Http\Controllers\Teacher\GroupGradingController;
 use App\Http\Controllers\Teacher\LiveSessionController;
 use App\Http\Controllers\Teacher\MaterialManagerController;
 use App\Http\Controllers\Teacher\PerformanceAnalyticsController;
@@ -420,6 +421,13 @@ Route::middleware(['auth', 'active', 'role:teacher'])->prefix('teacher')->name('
         ->name('groups.roster')
         ->middleware('throttle:60,1');
     Route::get('/my-students', [TeacherStudentController::class, 'index'])->name('students.index');
+    // Grading inside the group workspace — never leaves تفاصيل المجموعة.
+    Route::get('/groups/{groupId}/grading', [GroupGradingController::class, 'index'])->name('groups.grading.index')->whereNumber('groupId');
+    Route::get('/groups/{groupId}/grading/{kind}/{assessmentId}/submissions', [GroupGradingController::class, 'submissions'])->name('groups.grading.submissions')->whereNumber(['groupId', 'assessmentId']);
+    Route::get('/groups/{groupId}/grading/attempts/{attemptId}', [GroupGradingController::class, 'attempt'])->name('groups.grading.attempt')->whereNumber(['groupId', 'attemptId']);
+    Route::post('/groups/{groupId}/grading/attempts/{attemptId}/grade', [GroupGradingController::class, 'gradeAttempt'])->name('groups.grading.attempt.grade')->whereNumber(['groupId', 'attemptId']);
+    Route::get('/groups/{groupId}/grading/submissions/{submissionId}', [GroupGradingController::class, 'submission'])->name('groups.grading.submission')->whereNumber(['groupId', 'submissionId']);
+    Route::post('/groups/{groupId}/grading/submissions/{submissionId}/grade', [GroupGradingController::class, 'gradeSubmission'])->name('groups.grading.submission.grade')->whereNumber(['groupId', 'submissionId']);
     Route::get('/assessments', [TeacherAssessmentController::class, 'index'])->name('assessments.index');
     Route::post('/assessments', [TeacherAssessmentController::class, 'store'])->name('assessments.store');
     Route::post('/assessments/authorize-upload', [TeacherAssessmentController::class, 'authorizeUpload'])

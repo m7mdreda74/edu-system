@@ -5,6 +5,7 @@ import axios from 'axios';
 import { Upload } from 'tus-js-client';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
+import GradingPanel from '@/Components/Teacher/GradingPanel.vue';
 import { formatTime12 } from '@/lib/money';
 import { useConfirm } from '@/composables/useConfirm';
 import { rememberTeacherGroup } from '@/composables/useTeacherGroupReturn';
@@ -61,7 +62,7 @@ const internalTabs = [
     { key: 'analytics', label: 'التحليلات' },
     { key: 'announcements', label: 'الإعلانات' },
     { key: 'assessments', label: 'التقييمات والاختبارات' },
-    { key: 'worksheets', label: 'الواجبات' },
+    { key: 'grading', label: 'تصحيح التقييمات' },
 ];
 
 function formatPanelDate(value) {
@@ -627,11 +628,11 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                             <button
                                 type="button"
                                 class="rounded-2xl border border-surface-200 p-4 text-start hover:border-accent-500/60 dark:border-surface-700 bg-surface-900/40 transition-colors"
-                                @click="activeView = 'worksheets'"
+                                @click="activeView = 'grading'"
                             >
                                 <span class="flex items-center gap-2 font-black text-sm text-white">
                                     <Icon name="assignment" class="w-4 h-4 text-primary-400" />
-                                    <span>الواجبات والتسليمات</span>
+                                    <span>تصحيح التقييمات</span>
                                 </span>
                                 <span class="mt-1.5 block text-xs text-surface-400">
                                     متابعة أوراق العمل وتصحيح تسليمات الطلاب داخل المجموعة.
@@ -1070,7 +1071,10 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
             </section>
 
             <section v-else-if="activeView === 'gradebook'" class="card p-5 space-y-4">
-                <h2 class="font-black text-lg text-surface-900 dark:text-white">سجل درجات {{ group.name }}</h2>
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h2 class="font-black text-lg text-surface-900 dark:text-white">دفتر درجات {{ group.name }}</h2>
+                    <a :href="route('teacher.gradebook.export', { assignment: group.assignment_id })" class="btn-outline btn-sm font-bold">تصدير CSV / Excel</a>
+                </div>
                 <div v-if="groupPanels.gradebook.length" class="overflow-x-auto">
                     <table class="w-full text-sm">
                         <thead><tr class="text-surface-400 text-xs">
@@ -1144,16 +1148,11 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                 <p v-else class="text-sm text-surface-400">لا توجد اختبارات لهذه المجموعة بعد.</p>
             </section>
 
-            <section v-else-if="activeView === 'worksheets'" class="card p-5 space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <h2 class="font-black text-lg text-surface-900 dark:text-white">واجبات {{ group.name }}</h2>
-                    <Link :href="route('teacher.worksheets.index', { groupId: group.id, from_group: group.id })" class="btn-outline btn-sm font-bold">إدارة الواجبات والتسليمات</Link>
-                </div>
-                <div v-if="groupPanels.worksheets.length" class="divide-y divide-surface-100 dark:divide-surface-800">
-                    <div v-for="item in groupPanels.worksheets" :key="item.id" class="py-3 font-bold text-surface-900 dark:text-white">{{ item.title }}</div>
-                </div>
-                <p v-else class="text-sm text-surface-400">لا توجد واجبات لهذه المجموعة بعد.</p>
+            <section v-else-if="activeView === 'grading'" class="card p-5 space-y-4">
+                <h2 class="font-black text-lg text-surface-900 dark:text-white">تصحيح تقييمات {{ group.name }}</h2>
+                <GradingPanel :group-id="group.id" />
             </section>
+
         </div>
     </DashboardLayout>
 </template>

@@ -35,6 +35,7 @@ class Worksheet extends Model
         'max_attempts',
         'max_score',
         'is_active',
+        'category',
     ];
 
     protected function casts(): array

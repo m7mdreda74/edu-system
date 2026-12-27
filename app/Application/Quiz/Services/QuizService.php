@@ -168,7 +168,7 @@ class QuizService
             }
         }
 
-        $status = $hasEssay ? QuizAttempt::STATUS_NEEDS_GRADING : QuizAttempt::STATUS_GRADED;
+        $status = ($hasEssay || ($quiz->grade_release ?? 'instant') === 'manual') ? QuizAttempt::STATUS_NEEDS_GRADING : QuizAttempt::STATUS_GRADED;
         $scorePercent = $hasEssay ? 0 : (int) round(($earnedPoints / max(1, $totalPoints)) * 100);
         $passed = ! $hasEssay && ($scorePercent >= $quiz->passing_score);
 

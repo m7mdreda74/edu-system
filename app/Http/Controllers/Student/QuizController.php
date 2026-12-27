@@ -86,6 +86,12 @@ class QuizController extends Controller
                 // `is_correct` was not selected by the relationship above and
                 // is never serialized to the browser.
                 'questions'  => $this->presentQuestions($quiz),
+                'options' => [
+                    'allow_navigation' => $quiz->allow_navigation ?? true,
+                    'allow_review' => $quiz->allow_review ?? true,
+                    'instant_feedback' => (bool) $quiz->instant_feedback,
+                    'show_correct_answer' => $quiz->show_correct_answer ?? true,
+                ],
             ]);
         } catch (LogicException $e) {
             return response()->json(['error' => $e->getMessage()], 422);
@@ -284,7 +290,8 @@ class QuizController extends Controller
      */
     private function presentQuestions(Quiz $quiz): array
     {
-        return $quiz->questions->map(fn ($question): array => [
+        $questions = $quiz->shuffle_questions ? $quiz->questions->shuffle() : $quiz->questions;
+        return $questions->map(fn ($question): array => [
             'id'                => $question->id,
             'text'              => $question->question_text,
             'type'              => $question->type,
