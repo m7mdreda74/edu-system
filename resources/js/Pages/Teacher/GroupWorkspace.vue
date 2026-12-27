@@ -65,6 +65,13 @@ const internalTabs = [
     { key: 'grading', label: 'تصحيح التقييمات' },
 ];
 
+function messageStudent(student) {
+    router.post(route('chat.start'), {
+        teaching_assignment_id: props.group.assignment_id,
+        student_id: student.id,
+    });
+}
+
 function formatPanelDate(value) {
     return value
         ? new Date(value).toLocaleString('ar-QA-u-nu-latn', { timeZone: 'Asia/Qatar', dateStyle: 'medium', timeStyle: 'short' })
@@ -1065,6 +1072,7 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                     <div v-for="student in groupPanels.students" :key="student.id" class="flex items-center justify-between gap-3 py-3">
                         <span class="font-bold text-surface-900 dark:text-white min-w-0 truncate">{{ student.name }}</span>
                         <span class="text-xs text-surface-400 min-w-0 truncate" dir="ltr">{{ student.email }}</span>
+                        <button type="button" class="btn-primary btn-sm shrink-0" @click="messageStudent(student)">مراسلة مباشرة</button>
                     </div>
                 </div>
                 <p v-else class="text-sm text-surface-400">لا يوجد طلاب في هذه المجموعة بعد.</p>
