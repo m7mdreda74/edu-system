@@ -3,7 +3,8 @@ import { Head, Link } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import Icon from '@/Components/Icon.vue';
 
-defineProps({
+import { computed } from 'vue';
+const props = defineProps({
     stats:                { type: Object, default: () => ({}) },
     assignments:          { type: Array,  default: () => [] },
     groups:               { type: Array,  default: () => [] },
@@ -13,6 +14,17 @@ defineProps({
     pending_submissions:  { type: Array,  default: () => [] },
     at_risk_students:     { type: Array,  default: () => [] },
     terms:                { type: Array,  default: () => [] },
+});
+// تقويم الشهر الحالي — أيام الحصص القادمة مميزة
+const calendar = computed(() => {
+    const now = new Date(); const y = now.getFullYear(), m = now.getMonth();
+    const first = new Date(y, m, 1); const days = new Date(y, m + 1, 0).getDate();
+    const sessionDays = new Set((props.upcoming_sessions ?? []).map(s => {
+        const d = new Date(s.scheduled_at ?? s.starts_at ?? s.date ?? ''); return isNaN(d) ? null : d.getDate();
+    }).filter(Boolean));
+    const cells = Array.from({ length: first.getDay() }, () => null);
+    for (let d = 1; d <= days; d++) cells.push({ d, today: d === now.getDate(), session: sessionDays.has(d) });
+    return { label: now.toLocaleDateString('ar-QA-u-nu-latn', { month: 'long', year: 'numeric' }), cells };
 });
 </script>
 
@@ -30,6 +42,18 @@ defineProps({
                     مساحتك لإدارة المواد الدراسية، مواعيد المجموعات والبرايفت، وجدولة الحصص ونشر المحتوى بكل سلاسة.
                 </p>
             </header>
+
+            <section class="card p-5 max-w-sm">
+                <h2 class="font-extrabold text-base text-surface-800 dark:text-white mb-3">📅 التقويم — {{ calendar.label }}</h2>
+                <div class="grid grid-cols-7 gap-1 text-center text-xs font-bold text-surface-400 mb-1">
+                    <span v-for="d in ['أحد','اثنين','ثلاثاء','أربعاء','خميس','جمعة','سبت']" :key="d">{{ d }}</span>
+                </div>
+                <div class="grid grid-cols-7 gap-1 text-center text-sm">
+                    <span v-for="(c, i) in calendar.cells" :key="i" class="py-1.5 rounded-lg"
+                        :class="c?.today ? 'bg-accent-500 text-white font-black' : c?.session ? 'bg-accent-500/15 text-accent-500 font-black' : 'text-surface-500'">{{ c?.d ?? '' }}</span>
+                </div>
+                <p class="text-xs text-surface-400 mt-2">اليوم مميز، وأيام الحصص القادمة مظللة.</p>
+            </section>
 
             <!-- ── Upcoming Sessions Bar (Full Clear Info: Grade - Subject - Group + Exact Qatar Date & Time) ── -->
             <section v-if="upcoming_sessions.length" class="space-y-3">

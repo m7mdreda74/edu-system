@@ -44,11 +44,16 @@ class GroupGradingController extends Controller
                 'attempts as pending_count' => fn ($q) => $q->whereNotNull('submitted_at')->where('status', 'needs_grading'),
                 'attempts as graded_count' => fn ($q) => $q->whereNotNull('submitted_at')->where('status', 'graded'),
             ])
-            ->latest('id')->limit(100)->get()
+            ->with(['questions:id,quiz_id,points','attempts:id,quiz_id,score,submitted_at'])->latest('id')->limit(100)->get()
             ->map(fn (Quiz $quiz): array => [
                 'kind' => 'quiz', 'id' => $quiz->id, 'title' => $quiz->title,
                 'type_label' => 'اختبار إلكتروني', 'category_label' => Quiz::CATEGORIES[$quiz->category ?? 'formative'] ?? 'تقييم بنائي',
                 'questions_count' => $quiz->questions_count,
+                'available_from' => $quiz->available_from?->toIso8601String(),
+                'available_until' => $quiz->available_until?->toIso8601String(),
+                'max_score' => (int) $quiz->questions->sum(fn ($q) => max(1, (int) $q->points)),
+                'avg_percent' => $quiz->attempts->whereNotNull('submitted_at')->avg('score') !== null ? (int) round($quiz->attempts->whereNotNull('submitted_at')->avg('score')) : null,
+                'status_label' => $quiz->isOpen() ? 'مفتوح' : 'مغلق',
                 'submissions_count' => $quiz->submissions_count,
                 'pending_count' => $quiz->pending_count,
                 'graded_count' => $quiz->graded_count,
@@ -63,11 +68,15 @@ class GroupGradingController extends Controller
                 'submissions as pending_count' => fn ($q) => $q->whereNull('graded_at'),
                 'submissions as graded_count' => fn ($q) => $q->whereNotNull('graded_at'),
             ])
-            ->latest('id')->limit(100)->get()
+            ->with('submissions:id,worksheet_id,score')->latest('id')->limit(100)->get()
             ->map(fn (Worksheet $sheet): array => [
                 'kind' => 'worksheet', 'id' => $sheet->id, 'title' => $sheet->title,
                 'type_label' => $sheet->type === Worksheet::TYPE_PAPER_EXAM ? 'تقييم ورقي' : 'تقييم دوري', 'category_label' => Quiz::CATEGORIES[$sheet->category ?? 'formative'] ?? 'تقييم بنائي',
                 'max_score' => $sheet->max_score ?? 100,
+                'available_from' => $sheet->available_from?->toIso8601String(),
+                'available_until' => $sheet->due_date?->toIso8601String(),
+                'avg_percent' => $sheet->submissions->whereNotNull('score')->avg('score') !== null && ($sheet->max_score ?? 100) > 0 ? (int) round($sheet->submissions->whereNotNull('score')->avg('score') / ($sheet->max_score ?? 100) * 100) : null,
+                'status_label' => ($sheet->is_active ?? true) ? 'مفتوح' : 'مغلق',
                 'submissions_count' => $sheet->submissions_count,
                 'pending_count' => $sheet->pending_count,
                 'graded_count' => $sheet->graded_count,

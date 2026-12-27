@@ -160,6 +160,19 @@ class QuizController extends Controller
                 'total_points'  => $result->total_points,
                 'status'        => $result->status,
                 'needs_grading' => $result->needsGrading(),
+                'display' => [
+                    'question' => $quiz->result_show_question ?? true, 'answer' => $quiz->result_show_answer ?? true,
+                    'correct' => $quiz->show_correct_answer ?? true, 'score' => $quiz->result_show_score ?? true,
+                    'feedback' => $quiz->result_show_feedback ?? true,
+                ],
+                'review' => ($quiz->allow_review ?? true) ? $quiz->questions()->with('options')->get()->map(function ($q) use ($result) {
+                    $raw = ($result->answers ?? [])[$q->id] ?? [];
+                    $selected = array_map('intval', (array) ($raw['selected_options'] ?? []));
+                    return ['id' => $q->id, 'question_text' => $q->question_text, 'points' => $q->points,
+                        'earned_points' => $raw['earned_points'] ?? null, 'is_correct' => $raw['is_correct'] ?? null,
+                        'student_text' => $raw['text'] ?? null, 'feedback' => $raw['feedback'] ?? null,
+                        'options' => $q->options->map(fn ($o) => ['id' => $o->id, 'text' => $o->option_text, 'is_correct' => (bool) $o->is_correct, 'selected' => in_array($o->id, $selected, true)])->values()];
+                })->values() : [],
             ]);
         } catch (LogicException $e) {
             return response()->json(['error' => $e->getMessage()], 422);

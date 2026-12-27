@@ -103,7 +103,7 @@ onMounted(loadList);
             <div v-if="assessments.length" class="overflow-x-auto">
                 <table class="w-full text-sm">
                     <thead><tr class="text-surface-400 text-xs">
-                        <th class="text-start p-2">التقييم</th><th class="text-start p-2">النوع</th>
+                        <th class="text-start p-2">التقييم</th><th class="text-start p-2">النوع</th><th class="text-start p-2">من</th><th class="text-start p-2">إلى</th><th class="text-start p-2">الدرجة القصوى</th><th class="text-start p-2">متوسط %</th><th class="text-start p-2">الحالة</th>
                         <th class="text-start p-2">التسليمات</th><th class="text-start p-2">بانتظار التصحيح</th>
                         <th class="text-start p-2">تم تصحيحه</th><th class="p-2"></th>
                     </tr></thead>
@@ -111,6 +111,9 @@ onMounted(loadList);
                         <tr v-for="a in assessments" :key="a.kind + a.id" class="border-t border-surface-100 dark:border-surface-800">
                             <td class="p-2 font-bold text-surface-900 dark:text-white">{{ a.title }}</td>
                             <td class="p-2">{{ a.type_label }}<span v-if="a.category_label" class="block text-xs text-surface-400">{{ a.category_label }}</span></td>
+                            <td class="p-2 text-xs">{{ fmt(a.available_from) }}</td><td class="p-2 text-xs">{{ fmt(a.available_until) }}</td>
+                            <td class="p-2">{{ a.max_score ?? '—' }}</td><td class="p-2">{{ a.avg_percent !== null && a.avg_percent !== undefined ? a.avg_percent + '%' : '—' }}</td>
+                            <td class="p-2">{{ a.status_label ?? '—' }}</td>
                             <td class="p-2">{{ a.submissions_count }}</td>
                             <td class="p-2"><span v-if="a.pending_count" class="text-amber-500 font-black">{{ a.pending_count }}</span><span v-else>0</span></td>
                             <td class="p-2">{{ a.graded_count }}</td>

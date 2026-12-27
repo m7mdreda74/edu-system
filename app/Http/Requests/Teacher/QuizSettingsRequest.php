@@ -46,6 +46,8 @@ class QuizSettingsRequest extends FormRequest
             'allow_navigation'      => ['nullable', 'boolean'],
             'show_correct_answer'   => ['nullable', 'boolean'],
             'skip_correct_on_retry' => ['nullable', 'boolean'],
+            'result_show_question' => ['nullable', 'boolean'], 'result_show_answer' => ['nullable', 'boolean'],
+            'result_show_score' => ['nullable', 'boolean'], 'result_show_feedback' => ['nullable', 'boolean'],
         ];
 
         // `after:` falls back to reading its argument as a literal date when the
@@ -99,10 +101,10 @@ class QuizSettingsRequest extends FormRequest
             'passing_score',
             'is_active', 'category', 'grade_release', 'aggregation',
             'instant_feedback', 'shuffle_questions', 'allow_review',
-            'allow_navigation', 'show_correct_answer', 'skip_correct_on_retry',
+            'allow_navigation', 'show_correct_answer', 'skip_correct_on_retry', 'result_show_question', 'result_show_answer', 'result_show_score', 'result_show_feedback',
         ]);
 
-        foreach (['allow_late_submission','instant_feedback','shuffle_questions','allow_review','allow_navigation','show_correct_answer','skip_correct_on_retry'] as $flag) {
+        foreach (['allow_late_submission','instant_feedback','shuffle_questions','allow_review','allow_navigation','show_correct_answer','skip_correct_on_retry','result_show_question','result_show_answer','result_show_score','result_show_feedback'] as $flag) {
             if ($this->has($flag)) $data[$flag] = $this->boolean($flag);
         }
 

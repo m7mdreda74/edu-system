@@ -749,6 +749,26 @@ onUnmounted(() => {
                         </p>
                     </template>
 
+                    <div v-if="result.review?.length" class="w-full text-start space-y-3 my-6">
+                        <h3 class="font-black text-surface-900 dark:text-white">مراجعة إجاباتك</h3>
+                        <article v-for="(q, i) in result.review" :key="q.id" class="rounded-2xl border border-surface-200 dark:border-surface-700 p-4 space-y-2">
+                            <div class="flex justify-between gap-3">
+                                <h4 class="font-black">السؤال {{ i + 1 }}</h4>
+                                <span v-if="result.display?.score" class="text-sm font-black">{{ q.earned_points ?? '—' }} / {{ q.points }}</span>
+                            </div>
+                            <div v-if="result.display?.question" v-html="q.question_text" class="text-sm"></div>
+                            <div v-if="result.display?.answer && q.options.length" class="space-y-1">
+                                <div v-for="o in q.options" :key="o.id" class="rounded-lg px-3 py-2 text-sm"
+                                    :class="result.display?.correct && o.is_correct ? 'bg-emerald-500/10 font-bold' : o.selected ? 'bg-red-500/10' : 'bg-surface-50 dark:bg-surface-800'">
+                                    {{ o.selected ? '⬤' : '○' }} {{ o.text }}
+                                    <span v-if="result.display?.correct && o.is_correct" class="text-emerald-600 text-xs font-black"> — الإجابة الصحيحة</span>
+                                    <span v-if="o.selected" class="text-xs font-bold"> — إجابتك</span>
+                                </div>
+                            </div>
+                            <p v-if="result.display?.answer && q.student_text" class="text-sm whitespace-pre-wrap"><b>إجابتك:</b> {{ q.student_text }}</p>
+                            <p v-if="result.display?.feedback && q.feedback" class="text-sm text-amber-600"><b>تغذية المعلم:</b> {{ q.feedback }}</p>
+                        </article>
+                    </div>
                     <div class="flex flex-col sm:flex-row gap-3 justify-center">
                         <button type="button"
                             v-if="remainingAttempts > 0 && !result.needs_grading"

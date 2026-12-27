@@ -60,7 +60,8 @@ it('lists group assessments with pending counts and grades a quiz attempt per qu
         ->getJson(route('teacher.groups.grading.index', $group->id))
         ->assertOk()
         ->assertJsonPath('assessments.0.title', 'تقييم ختامي')
-        ->assertJsonPath('assessments.0.pending_count', 1);
+        ->assertJsonPath('assessments.0.pending_count', 1)
+        ->assertJsonStructure(['assessments' => [['available_from','available_until','max_score','avg_percent','status_label']]]);
 
     $this->actingAs($teacher)
         ->getJson(route('teacher.groups.grading.submissions', ['groupId' => $group->id, 'kind' => 'quiz', 'assessmentId' => $quiz->id]))

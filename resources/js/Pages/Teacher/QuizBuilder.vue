@@ -49,6 +49,10 @@ const settings = useForm({
     allow_navigation:      props.quiz.allow_navigation ?? true,
     show_correct_answer:   props.quiz.show_correct_answer ?? true,
     skip_correct_on_retry: Boolean(props.quiz.skip_correct_on_retry),
+    result_show_question:  props.quiz.result_show_question ?? true,
+    result_show_answer:    props.quiz.result_show_answer ?? true,
+    result_show_score:     props.quiz.result_show_score ?? true,
+    result_show_feedback:  props.quiz.result_show_feedback ?? true,
 });
 
 const availableUntilMin = computed(() => settings.available_from || undefined);
@@ -598,6 +602,11 @@ function optionError(draft, index) {
                         <label class="flex items-center gap-2 cursor-pointer"><input v-model="settings.show_correct_answer" type="checkbox" class="rounded text-primary-600" /> إظهار الإجابة الصحيحة في النتيجة</label>
                         <label class="flex items-center gap-2 cursor-pointer"><input v-model="settings.instant_feedback" type="checkbox" class="rounded text-primary-600" /> التصحيح الفوري للسؤال</label>
                         <label class="flex items-center gap-2 cursor-pointer"><input v-model="settings.skip_correct_on_retry" type="checkbox" class="rounded text-primary-600" /> تخطي الأسئلة الصحيحة عند إعادة المحاولة</label>
+                        <span class="sm:col-span-2 text-xs text-surface-400 font-black">ما يظهر للطالب في النتيجة:</span>
+                        <label class="flex items-center gap-2 cursor-pointer"><input v-model="settings.result_show_question" type="checkbox" class="rounded text-primary-600" /> السؤال</label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input v-model="settings.result_show_answer" type="checkbox" class="rounded text-primary-600" /> إجابة الطالب</label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input v-model="settings.result_show_score" type="checkbox" class="rounded text-primary-600" /> الدرجة</label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input v-model="settings.result_show_feedback" type="checkbox" class="rounded text-primary-600" /> التغذية الراجعة</label>
                     </div>
 
                     <label class="sm:col-span-2 flex items-center gap-2 text-sm text-surface-600 dark:text-surface-300">

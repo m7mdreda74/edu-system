@@ -70,6 +70,8 @@ class QuizBuilderController extends Controller
                 'allow_navigation' => $quiz->allow_navigation ?? true,
                 'show_correct_answer' => $quiz->show_correct_answer ?? true,
                 'skip_correct_on_retry' => (bool) $quiz->skip_correct_on_retry,
+                'result_show_question' => $quiz->result_show_question ?? true, 'result_show_answer' => $quiz->result_show_answer ?? true,
+                'result_show_score' => $quiz->result_show_score ?? true, 'result_show_feedback' => $quiz->result_show_feedback ?? true,
             ],
             'unit' => [
                 'id' => $unit->id,
