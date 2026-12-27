@@ -6,12 +6,17 @@ import Icon from '@/Components/Icon.vue';
 import DataTablePagination from '@/Components/DataTablePagination.vue';
 import { useConfirm } from '@/composables/useConfirm';
 import { useClientPagination } from '@/composables/useClientPagination';
+import { uploadDirectToBlob, contentTypeForFile, fileExtension, directUploadErrorMessage } from '@/lib/directBlobUpload';
 
 const props = defineProps({
     group:       { type: Object, required: true },
     worksheets:  { type: Array, required: true },
     lessons:     { type: Array, required: true },
     submissions: { type: Array, required: true },
+    directUploads: {
+        type: Object,
+        default: () => ({ enabled: false, handle_url: '/api/blob-upload', max_bytes: 10 * 1024 * 1024 }),
+    },
 });
 
 const isModalOpen = ref(false);
@@ -21,6 +26,8 @@ const form = useForm({
     title: '',
     lesson_id: '',
     file: null,
+    blob_url: '',
+    blob_pathname: '',
     type: 'study', // study | homework
     requires_submission: false,
     due_date: '',
@@ -46,12 +53,27 @@ function openAddModal() {
     isModalOpen.value = true;
 }
 
+const WORKSHEET_MIME_TYPES = {
+    pdf: 'application/pdf',
+    doc: 'application/msword',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    odt: 'application/vnd.oasis.opendocument.text',
+    ppt: 'application/vnd.ms-powerpoint',
+    pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    zip: 'application/zip',
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+};
+const worksheetUploading = ref(false);
+
 function handleFileUpload(e) {
     const file = e.target.files?.[0] ?? null;
     const allowedTypes = new Set([
         'application/pdf',
         'application/msword',
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.oasis.opendocument.text',
         'application/vnd.ms-powerpoint',
         'application/vnd.openxmlformats-officedocument.presentationml.presentation',
         'application/zip',
@@ -67,10 +89,40 @@ function handleFileUpload(e) {
     }
 
     form.file = file;
+    form.blob_url = '';
+    form.blob_pathname = '';
     form.clearErrors('file');
 }
 
-function submitWorksheet() {
+async function submitWorksheet() {
+    // Direct-to-Blob in production (same route as paper assessments):
+    // server-side storage has no Blob write token under OIDC and the
+    // serverless body limit caps multipart well below the promised 10MB.
+    if (form.file && props.directUploads.enabled) {
+        worksheetUploading.value = true;
+        form.clearErrors('file');
+        try {
+            const blob = await uploadDirectToBlob({
+                authorizeUrl: route('teacher.assessments.authorize-upload'),
+                handleUrl: props.directUploads.handle_url,
+                authorizePayload: {
+                    extension: fileExtension(form.file),
+                    content_type: contentTypeForFile(form.file, WORKSHEET_MIME_TYPES),
+                    file_size: form.file.size,
+                },
+                file: form.file,
+            });
+            form.blob_url = blob.url;
+            form.blob_pathname = blob.pathname;
+            form.file = null;
+        } catch (error) {
+            form.setError('file', directUploadErrorMessage(error));
+            worksheetUploading.value = false;
+            return;
+        }
+        worksheetUploading.value = false;
+    }
+
     form.post(route('teacher.worksheets.store', { groupId: props.group.id }), {
         onSuccess: () => {
             isModalOpen.value = false;
@@ -346,11 +398,12 @@ function applyFeedbackPreset(preset) {
 
                             <div>
                                 <label class="label mb-1">ملف الشيت (PDF/Word/صورة)</label>
-                                <input type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.zip,.png,.jpg,.jpeg,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/zip,image/png,image/jpeg" required @change="handleFileUpload" class="input py-2" />
+                                <input type="file" accept=".pdf,.doc,.docx,.odt,.ppt,.pptx,.zip,.png,.jpg,.jpeg,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/zip,image/png,image/jpeg" required @change="handleFileUpload" class="input py-2" />
+                                <p v-if="form.errors.file" class="error-msg">{{ form.errors.file }}</p>
                             </div>
 
                             <div class="flex gap-3 pt-4">
-                                <button type="submit" :disabled="form.processing" class="btn-primary flex-1">رفع الملف</button>
+                                <button type="submit" :disabled="form.processing || worksheetUploading" class="btn-primary flex-1">{{ worksheetUploading ? 'جارٍ رفع الملف...' : 'رفع الملف' }}</button>
                                 <button type="button" @click="isModalOpen = false" class="btn-ghost flex-1">إلغاء</button>
                             </div>
                         </form>

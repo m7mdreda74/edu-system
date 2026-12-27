@@ -128,4 +128,53 @@ class QaFixes20261227Test extends TestCase
             ->assertNotFound()
             ->assertSee('لا يوجد ملف مرفق');
     }
+
+    public function test_teacher_homework_dialog_finalizes_direct_blob_upload(): void
+    {
+        // Regression: «إدارة الواجبات» dialog posted multipart to server-side
+        // PrivateBlobStorage, which fails in production under OIDC
+        // («تعذر رفع الملف إلى التخزين الدائم»). It must accept a completed
+        // direct-to-Blob upload like the paper-assessment route.
+        foreach (['teacher'] as $role) {
+            Role::firstOrCreate(['name' => $role, 'guard_name' => 'web']);
+        }
+        $teacher = User::factory()->create(['email_verified_at' => now()]);
+        $teacher->assignRole('teacher');
+        $assignment = \App\Domain\Scheduling\Models\TeachingAssignment::factory()->create([
+            'teacher_id' => $teacher->id,
+            'subject_id' => \App\Domain\Academic\Models\Subject::factory()->create()->id,
+            'grade_level_id' => \App\Domain\Academic\Models\GradeLevel::query()->firstOrFail()->id,
+        ]);
+        $group = \App\Domain\Scheduling\Models\TeachingGroup::factory()->create([
+            'teaching_assignment_id' => $assignment->id,
+        ]);
+        \App\Domain\Academic\Models\CurriculumUnit::factory()->create([
+            'teaching_assignment_id' => $assignment->id,
+            'academic_term_id' => \App\Domain\Academic\Models\AcademicTerm::query()->firstOrFail()->id,
+        ]);
+
+        config()->set([
+            'app.key' => 'base64:'.base64_encode(str_repeat('k', 32)),
+            'services.vercel_blob.enabled' => true,
+            'services.vercel_blob.store_id' => '1sxstfwepd7zn41q',
+        ]);
+        $blobUrl = 'https://1sxstfwepd7zn41q.private.blob.vercel-storage.com/worksheets/'.$teacher->id.'/homework.pdf';
+
+        $this->actingAs($teacher)
+            ->post(route('teacher.worksheets.store', ['groupId' => $group->id]), [
+                'title' => 'واجب منزلي تجريبي',
+                'type' => 'homework',
+                'requires_submission' => true,
+                'blob_url' => $blobUrl,
+                'blob_pathname' => 'worksheets/'.$teacher->id.'/homework.pdf',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('worksheets', [
+            'title' => 'واجب منزلي تجريبي',
+            'type' => 'homework',
+            'file_path' => $blobUrl,
+        ]);
+    }
 }
