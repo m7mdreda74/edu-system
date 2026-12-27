@@ -62,7 +62,6 @@ const internalTabs = [
     { key: 'analytics', label: 'التحليلات' },
     { key: 'announcements', label: 'الإعلانات' },
     { key: 'assessments', label: 'التقييمات والاختبارات' },
-    { key: 'grading', label: 'تصحيح التقييمات' },
 ];
 
 function messageStudent(student) {
@@ -635,14 +634,14 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                             <button
                                 type="button"
                                 class="rounded-2xl border border-surface-200 p-4 text-start hover:border-accent-500/60 dark:border-surface-700 bg-surface-900/40 transition-colors"
-                                @click="activeView = 'grading'"
+                                @click="activeView = 'assessments'"
                             >
                                 <span class="flex items-center gap-2 font-black text-sm text-white">
                                     <Icon name="assignment" class="w-4 h-4 text-primary-400" />
-                                    <span>تصحيح التقييمات</span>
+                                    <span>التقييمات والاختبارات</span>
                                 </span>
                                 <span class="mt-1.5 block text-xs text-surface-400">
-                                    متابعة أوراق العمل وتصحيح تسليمات الطلاب داخل المجموعة.
+                                    إنشاء وتصحيح التقييمات والاختبارات وتسليمات الطلاب داخل المجموعة.
                                 </span>
                             </button>
 
@@ -1145,19 +1144,14 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                 <p v-else class="text-sm text-surface-400">لا توجد إعلانات لهذه المجموعة بعد.</p>
             </section>
 
+            <!-- كل ما يخص التقييمات والاختبارات هنا: إنشاء + تسليمات + تصحيح + سجل نتائج -->
             <section v-else-if="activeView === 'assessments'" class="card p-5 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
-                    <h2 class="font-black text-lg text-surface-900 dark:text-white">تقييمات واختبارات {{ group.name }}</h2>
-                    <Link :href="route('teacher.assessments.index', { group_id: group.id, from_group: group.id })" class="btn-outline btn-sm font-bold">إدارة التقييمات</Link>
+                    <h2 class="font-black text-lg text-surface-900 dark:text-white">التقييمات والاختبارات — {{ group.name }}</h2>
+                    <div class="flex flex-wrap gap-2">
+                        <Link :href="route('teacher.assessments.index', { group_id: group.id, from_group: group.id })" class="btn-primary btn-sm font-bold">إنشاء / إدارة التقييمات</Link>
+                    </div>
                 </div>
-                <div v-if="groupPanels.assessments.length" class="divide-y divide-surface-100 dark:divide-surface-800">
-                    <div v-for="item in groupPanels.assessments" :key="item.id" class="py-3 font-bold text-surface-900 dark:text-white">{{ item.title }}</div>
-                </div>
-                <p v-else class="text-sm text-surface-400">لا توجد اختبارات لهذه المجموعة بعد.</p>
-            </section>
-
-            <section v-else-if="activeView === 'grading'" class="card p-5 space-y-4">
-                <h2 class="font-black text-lg text-surface-900 dark:text-white">تصحيح تقييمات {{ group.name }}</h2>
                 <GradingPanel :group-id="group.id" />
             </section>
 
