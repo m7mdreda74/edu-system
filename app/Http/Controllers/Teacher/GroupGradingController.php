@@ -30,6 +30,18 @@ class GroupGradingController extends Controller
             ->firstOrFail();
     }
 
+    /**
+     * Server-side publish gate: grading (submissions list, grading screen,
+     * saving a grade) is only available once the assessment is published
+     * (is_active) — mirrors the UI, which hides the grading button and
+     * shows «انشر عشان تصحح» until then. The list and the settings/publish
+     * endpoints stay open so the teacher can publish.
+     */
+    private function ensurePublished(bool $isActive): void
+    {
+        abort_unless($isActive, 403, 'انشر التقييم أولًا عشان تقدر تصححه.');
+    }
+
     /** Assessments of this group with submission/grading counts. */
     public function index(int $groupId): JsonResponse
     {
@@ -94,6 +106,7 @@ class GroupGradingController extends Controller
 
         if ($kind === 'quiz') {
             $quiz = $this->quizInGroup($group, $assessmentId);
+            $this->ensurePublished((bool) $quiz->is_active);
             $attempts = QuizAttempt::query()
                 ->where('quiz_id', $quiz->id)->whereNotNull('submitted_at')
                 ->with('user:id,name,email')
@@ -121,6 +134,7 @@ class GroupGradingController extends Controller
 
         abort_unless($kind === 'worksheet', 404);
         $sheet = $this->worksheetInGroup($group, $assessmentId);
+        $this->ensurePublished((bool) ($sheet->is_active ?? true));
         $subs = WorksheetSubmission::query()
             ->where('worksheet_id', $sheet->id)
             ->with('student:id,name,email')
@@ -153,7 +167,8 @@ class GroupGradingController extends Controller
         $attempt = QuizAttempt::query()
             ->with(['quiz.questions.options', 'user:id,name,email'])
             ->whereNotNull('submitted_at')->findOrFail($attemptId);
-        $this->quizInGroup($group, (int) $attempt->quiz_id);
+        $quiz = $this->quizInGroup($group, (int) $attempt->quiz_id);
+        $this->ensurePublished((bool) $quiz->is_active);
 
         $answers = $attempt->answers ?? [];
         $questions = $attempt->quiz->questions->map(function ($question) use ($answers, $attempt): array {
@@ -202,7 +217,8 @@ class GroupGradingController extends Controller
         $attempt = QuizAttempt::query()
             ->with(['quiz.questions.options', 'user.parentLinks.parent'])
             ->whereNotNull('submitted_at')->findOrFail($attemptId);
-        $this->quizInGroup($group, (int) $attempt->quiz_id);
+        $quiz = $this->quizInGroup($group, (int) $attempt->quiz_id);
+        $this->ensurePublished((bool) $quiz->is_active);
 
         $validated = $request->validate([
             'scores' => ['required', 'array'],
@@ -249,6 +265,7 @@ class GroupGradingController extends Controller
         $group = $this->group($groupId);
         $sub = WorksheetSubmission::query()->with(['worksheet', 'student:id,name,email'])->findOrFail($submissionId);
         $sheet = $this->worksheetInGroup($group, (int) $sub->worksheet_id);
+        $this->ensurePublished((bool) ($sheet->is_active ?? true));
 
         $history = WorksheetSubmission::query()
             ->where('worksheet_id', $sheet->id)->where('student_id', $sub->student_id)
@@ -285,6 +302,7 @@ class GroupGradingController extends Controller
         $group = $this->group($groupId);
         $sub = WorksheetSubmission::query()->with(['worksheet', 'student.parentLinks.parent'])->findOrFail($submissionId);
         $sheet = $this->worksheetInGroup($group, (int) $sub->worksheet_id);
+        $this->ensurePublished((bool) ($sheet->is_active ?? true));
         $max = $sheet->max_score ?? 100;
 
         $validated = $request->validate([
