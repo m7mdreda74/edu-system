@@ -137,8 +137,19 @@ function attach(resource) {
     router.post(route('teacher.resource-library.attach', resource.id), { assignment_id: assignmentId });
 }
 
-function detach(resource, assignmentId) {
-    router.delete(route('teacher.resource-library.detach', { resource: resource.id, assignmentId }));
+async function detach(resource, assignment) {
+    if (await confirm({
+        title: 'إزالة المادة',
+        message: `سيتم فك ربط هذا المورد عن «${assignment.subject?.name ?? 'المادة'}» ولن يظهر لطلابها. المورد نفسه لن يُحذف من مكتبتك.`,
+        confirmLabel: 'إزالة المادة',
+        variant: 'danger',
+    })) {
+        router.delete(route('teacher.resource-library.detach', { resource: resource.id, assignmentId: assignment.id }));
+    }
+}
+
+function clearSelection(resource) {
+    selectedAssignment.value[resource.id] = '';
 }
 
 async function destroy(resource) {
@@ -442,7 +453,7 @@ const statusLabels = {
                         <div class="flex flex-wrap gap-2">
                             <span v-for="assignment in resource.assignments" :key="assignment.id" class="badge-green text-[10px]">
                                 {{ assignment.subject?.name ?? 'تكليف' }}<span v-if="assignment.grade?.name"> · {{ assignment.grade.name }}</span>
-                                <button v-if="resource.owner?.id === currentUserId" type="button" class="ms-1 underline" @click="detach(resource, assignment.id)">×</button>
+                                <button v-if="resource.owner?.id === currentUserId" type="button" class="ms-1 underline font-black text-red-600" title="إزالة هذه المادة" @click="detach(resource, assignment)">إزالة ×</button>
                             </span>
                         </div>
                     </div>
@@ -469,6 +480,14 @@ const statusLabels = {
                                 @click="attach(resource)"
                             >
                                 ربط بالطلاب
+                            </button>
+                            <button
+                                v-if="selectedAssignment[resource.id]"
+                                type="button"
+                                class="btn-ghost btn-sm text-red-500"
+                                @click="clearSelection(resource)"
+                            >
+                                إلغاء الاختيار
                             </button>
                             <button
                                 v-if="resource.owner?.id === currentUserId"

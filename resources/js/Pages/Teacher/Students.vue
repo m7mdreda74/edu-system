@@ -114,6 +114,7 @@ function formatDate(val) {
                         <thead class="bg-surface-50 dark:bg-surface-800 border-b border-surface-200 dark:border-surface-700">
                             <tr>
                                 <th class="text-start p-4 font-semibold text-surface-600 dark:text-surface-300">الطالب</th>
+                                <th class="text-start p-4 font-semibold text-surface-600 dark:text-surface-300">الصف</th>
                                 <th class="text-start p-4 font-semibold text-surface-600 dark:text-surface-300">المجموعات المشترك بها</th>
                                 <th class="text-start p-4 font-semibold text-surface-600 dark:text-surface-300">المواد</th>
                                 <th class="text-start p-4 font-semibold text-surface-600 dark:text-surface-300">النوع</th>
@@ -140,6 +141,7 @@ function formatDate(val) {
                                         </div>
                                     </div>
                                 </td>
+                                <td class="p-4 font-bold text-sm text-surface-800 dark:text-surface-200">{{ student.grade_label || '—' }}</td>
                                 <td class="p-4">
                                     <div v-if="student.groups?.length" class="flex flex-wrap gap-1">
                                         <span
