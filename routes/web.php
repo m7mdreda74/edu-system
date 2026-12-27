@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\AcademicTermController;
 use App\Http\Controllers\Admin\AnalyticsController;
 use App\Http\Controllers\Admin\CouponController;
 use App\Http\Controllers\Admin\GradeLevelController;
+use App\Http\Controllers\Admin\MigrationController;
 use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\PayoutController;
 use App\Http\Controllers\Admin\RecordedClassController;
@@ -676,6 +677,9 @@ Route::middleware(['auth', 'active', 'role:admin', 'admin.sensitive'])->prefix('
     Route::get('/grade-levels/{id}', [GradeLevelController::class, 'show'])->name('grade-levels.show');
     Route::put('/grade-levels/{id}', [GradeLevelController::class, 'update'])->name('grade-levels.update');
     Route::delete('/grade-levels/{id}', [GradeLevelController::class, 'destroy'])->name('grade-levels.destroy');
+
+    // Apply pending migrations explicitly (build-time migration is disabled).
+    Route::post('/run-migrations', [MigrationController::class, 'run'])->name('run-migrations');
 });
 
 // ─── Parent Routes ────────────────────────────────────────────────────────────

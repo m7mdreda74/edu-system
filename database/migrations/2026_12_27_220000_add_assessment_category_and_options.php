@@ -6,20 +6,28 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration {
     public function up(): void {
         // Categories: formative (بنائي) | unit_test (اختبار وحدة) | short (تقييمات قصيرة)
-        Schema::table('quizzes', function (Blueprint $t): void {
-            $t->string('category', 30)->default('formative');
-            $t->string('grade_release', 20)->default('instant'); // instant|manual
-            $t->string('aggregation', 20)->default('last'); // last|best
-            $t->boolean('instant_feedback')->default(false);
-            $t->boolean('shuffle_questions')->default(false);
-            $t->boolean('allow_review')->default(true);
-            $t->boolean('allow_navigation')->default(true);
-            $t->boolean('show_correct_answer')->default(true);
-            $t->boolean('skip_correct_on_retry')->default(false);
-        });
-        Schema::table('worksheets', function (Blueprint $t): void {
-            $t->string('category', 30)->default('formative');
-        });
+        // Idempotent: production may apply this after a partial manual run.
+        $quizColumns = [
+            'category' => fn (Blueprint $t) => $t->string('category', 30)->default('formative'),
+            'grade_release' => fn (Blueprint $t) => $t->string('grade_release', 20)->default('instant'),
+            'aggregation' => fn (Blueprint $t) => $t->string('aggregation', 20)->default('last'),
+            'instant_feedback' => fn (Blueprint $t) => $t->boolean('instant_feedback')->default(false),
+            'shuffle_questions' => fn (Blueprint $t) => $t->boolean('shuffle_questions')->default(false),
+            'allow_review' => fn (Blueprint $t) => $t->boolean('allow_review')->default(true),
+            'allow_navigation' => fn (Blueprint $t) => $t->boolean('allow_navigation')->default(true),
+            'show_correct_answer' => fn (Blueprint $t) => $t->boolean('show_correct_answer')->default(true),
+            'skip_correct_on_retry' => fn (Blueprint $t) => $t->boolean('skip_correct_on_retry')->default(false),
+        ];
+        foreach ($quizColumns as $column => $add) {
+            if (! Schema::hasColumn('quizzes', $column)) {
+                Schema::table('quizzes', $add);
+            }
+        }
+        if (! Schema::hasColumn('worksheets', 'category')) {
+            Schema::table('worksheets', function (Blueprint $t): void {
+                $t->string('category', 30)->default('formative');
+            });
+        }
     }
     public function down(): void {
         Schema::table('quizzes', fn (Blueprint $t) => $t->dropColumn(['category','grade_release','aggregation','instant_feedback','shuffle_questions','allow_review','allow_navigation','show_correct_answer','skip_correct_on_retry']));
