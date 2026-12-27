@@ -95,7 +95,7 @@ it('grades a worksheet submission inside the group and blocks other teachers', f
 
     $sheet = Worksheet::create([
         'curriculum_unit_id' => $unit->id, 'file_path' => 'private://worksheets/hw.pdf',
-        'title' => 'واجب تجريبي', 'type' => Worksheet::TYPE_HOMEWORK,
+        'title' => 'تقييم تجريبي', 'type' => Worksheet::TYPE_HOMEWORK,
         'requires_submission' => true, 'max_score' => 10,
     ]);
     $sub = WorksheetSubmission::create([

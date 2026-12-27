@@ -228,7 +228,7 @@ const statusClasses = {
                     </div>
                     <h1 class="text-2xl font-black text-surface-900 dark:text-white">سجل الدرجات</h1>
                     <p class="text-sm text-surface-500 dark:text-surface-400">
-                        نظرة موحّدة على الواجبات المسلّمة والاختبارات التي أجراها طلابك.
+                        نظرة موحّدة على التقييمات المسلّمة والاختبارات التي أجراها طلابك.
                     </p>
                 </div>
                 <div class="flex items-center gap-2">
@@ -401,7 +401,7 @@ const statusClasses = {
                 <Icon name="chart" class="mx-auto mb-3 h-10 w-10 text-surface-300" />
                 <h2 class="font-bold text-surface-800 dark:text-surface-100">لا توجد سجلات تقييم بعد</h2>
                 <p class="mt-1 text-sm text-surface-400">
-                    ستظهر هنا الواجبات المسلّمة والاختبارات المكتملة فقط؛ الواجب غير المسلّم لا يتحول تلقائيًا إلى صفر.
+                    ستظهر هنا التقييمات المسلّمة والاختبارات المكتملة فقط؛ التقييم غير المسلّم لا يتحول تلقائيًا إلى صفر.
                 </p>
             </div>
 

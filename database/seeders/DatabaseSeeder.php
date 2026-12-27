@@ -64,7 +64,7 @@ class DatabaseSeeder extends Seeder
         $this->step('🧹 تفريغ البيانات التجريبية (المنهج محفوظ)', fn () => $this->wipe());
         $this->step('👤 الحسابات — أدمن ومعلمين وطلاب وأولياء أمور', fn () => $this->call(AccountsSeeder::class));
         $this->step('📅 جداول التدريس والمجموعات والمواعيد',        fn () => $this->call(TeachingSeeder::class));
-        $this->step('📚 المحتوى — مواد وخطط واختبارات وواجبات وحصص', fn () => $this->call(ContentSeeder::class));
+        $this->step('📚 المحتوى — مواد وخطط واختبارات وتقييمات وحصص', fn () => $this->call(ContentSeeder::class));
         $this->step('⚙️  إعدادات المنصة وأرقام فودافون كاش',         fn () => $this->call(PlatformSettingsSeeder::class));
         $this->step('💳 الاشتراكات والمدفوعات والكوبونات والتسويات', fn () => $this->call(CommerceSeeder::class));
         $this->step('💬 التفاعل — تقدّم ومحاولات وأسئلة ورسائل وتقييمات', fn () => $this->call(EngagementSeeder::class));
@@ -134,7 +134,7 @@ class DatabaseSeeder extends Seeder
             ['مواعيد الحصص الخاصة', $count('private_session_slots')],
             ['المواد التعليمية',    $count('group_materials')],
             ['الاختبارات',          $count('quizzes')],
-            ['الواجبات والملازم',   $count('worksheets')],
+            ['التقييمات والملازم',   $count('worksheets')],
             ['الحصص المباشرة',      $count('live_sessions')],
             ['الاشتراكات',          $count('subscriptions')],
             ['المدفوعات',           $count('payments')],

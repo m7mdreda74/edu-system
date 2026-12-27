@@ -36,7 +36,7 @@ it('lists only active-subscription homework with real submission statuses', func
     $homework = Worksheet::create([
         'curriculum_unit_id' => $unit->id,
         'lesson_id' => $lesson->id,
-        'title' => 'واجب الجبر',
+        'title' => 'تقييم الجبر',
         'file_path' => 'private://worksheets/algebra.pdf',
         'type' => Worksheet::TYPE_HOMEWORK,
         'requires_submission' => true,
@@ -138,7 +138,7 @@ it('sends missing homework alert notification and marks assignment as late when 
     $homework = Worksheet::create([
         'curriculum_unit_id' => $unit->id,
         'lesson_id' => $lesson->id,
-        'title' => 'واجب متأخر',
+        'title' => 'تقييم متأخر',
         'file_path' => 'private://worksheets/late_hw.pdf',
         'type' => Worksheet::TYPE_HOMEWORK,
         'requires_submission' => true,
@@ -166,7 +166,7 @@ it('sends missing homework alert notification and marks assignment as late when 
     // Confirm that notification was created for student
     $notification = $student->notifications()->first();
     expect($notification)->not->toBeNull();
-    expect($notification->data['title'])->toContain('تأخرت في تسليم الواجب');
+    expect($notification->data['title'])->toContain('تأخرت في تسليم التقييم');
     expect($notification->data['alert_type'])->toBe('missing_assignment');
 });
 
@@ -187,7 +187,7 @@ it('marks submission as late and shows late notice even if submitted after deadl
     $homework = Worksheet::create([
         'curriculum_unit_id' => $unit->id,
         'lesson_id' => $lesson->id,
-        'title' => 'واجب الفيزياء المتأخر',
+        'title' => 'تقييم الفيزياء المتأخر',
         'file_path' => 'private://worksheets/physics.pdf',
         'type' => Worksheet::TYPE_HOMEWORK,
         'requires_submission' => true,

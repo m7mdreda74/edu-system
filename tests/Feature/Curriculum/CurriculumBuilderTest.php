@@ -191,7 +191,7 @@ it('accepts safe lesson files homework and a paper unit exam', function () {
 
     $this->actingAs($this->teacher)
         ->post(route('teacher.lessons.homework', ['lesson' => $lesson->id]), [
-            'file' => UploadedFile::fake()->create('الواجب.zip', 50, 'application/zip'),
+            'file' => UploadedFile::fake()->create('التقييم.zip', 50, 'application/zip'),
             'due_date' => now()->addWeek()->toDateString(),
             'max_score' => 20,
             'requires_submission' => true,
@@ -573,7 +573,7 @@ it('sends homework grades to every verified parent too', function () {
     ]);
     $homework = Worksheet::create([
         'curriculum_unit_id' => $unit->id,
-        'title' => 'واجب الدرس الأول',
+        'title' => 'تقييم الدرس الأول',
         'file_path' => '/storage/homework/unit-one.pdf',
         'type' => Worksheet::TYPE_HOMEWORK,
         'requires_submission' => true,
@@ -607,7 +607,7 @@ it('sends homework grades to every verified parent too', function () {
     Notification::assertSentTo($parent, GenericDatabaseNotification::class, function ($notification) use ($parent): bool {
         $data = $notification->toArray($parent);
 
-        return $data['title'] === 'تقييم واجب جديد'
+        return $data['title'] === 'تصحيح تقييم جديد'
             && str_contains($data['message'], '18/20')
             && str_contains($data['message'], 'أداء ممتاز');
     });

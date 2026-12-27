@@ -177,7 +177,7 @@ it('shows a linked parent attendance, assessment, quiz and payment-ready dashboa
     ]);
     $worksheet = Worksheet::create([
         'curriculum_unit_id' => $unit->id,
-        'title' => 'واجب الوحدة',
+        'title' => 'تقييم الوحدة',
         'file_path' => '/storage/homework.pdf',
         'type' => Worksheet::TYPE_HOMEWORK,
         'max_score' => 20,
@@ -235,7 +235,7 @@ it('shows linked parents active homework status without exposing a student submi
     ]);
     Worksheet::create([
         'curriculum_unit_id' => $unit->id,
-        'title' => 'واجب متأخر للمتابعة',
+        'title' => 'تقييم متأخر للمتابعة',
         'file_path' => '/storage/homework-late.pdf',
         'type' => Worksheet::TYPE_HOMEWORK,
         'requires_submission' => true,
@@ -275,7 +275,7 @@ it('shows a linked parent a seven-day report from the selected students real rec
     $worksheet = Worksheet::create([
         'curriculum_unit_id' => $unit->id,
         'lesson_id' => $lesson->id,
-        'title' => 'واجب التقرير الأسبوعي',
+        'title' => 'تقييم التقرير الأسبوعي',
         'file_path' => '/storage/weekly-homework.pdf',
         'type' => Worksheet::TYPE_HOMEWORK,
         'max_score' => 20,

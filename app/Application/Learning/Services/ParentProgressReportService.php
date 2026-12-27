@@ -174,9 +174,9 @@ class ParentProgressReportService
             $occurredAt = $gradedThisWeek ? $submission->graded_at : $submission->submitted_at;
             $recent->push([
                 'type' => 'assignment',
-                'title' => $submission->worksheet?->title ?? 'واجب',
+                'title' => $submission->worksheet?->title ?? 'تقييم',
                 'subject' => $subject['name'] ?? null,
-                'detail' => $gradedThisWeek ? 'تم تصحيح الواجب' : 'تم تسليم الواجب',
+                'detail' => $gradedThisWeek ? 'تم تصحيح التقييم' : 'تم تسليم التقييم',
                 'score' => $submission->score,
                 'max_score' => $submission->worksheet?->max_score,
                 'occurred_at' => $occurredAt?->toIso8601String(),
@@ -397,7 +397,7 @@ class ParentProgressReportService
             $insights[] = [
                 'type' => 'attention',
                 'key' => 'assignments_submitted',
-                'message' => 'تمت متابعة دروس خلال الفترة الحالية دون تسجيل تسليم واجبات.',
+                'message' => 'تمت متابعة دروس خلال الفترة الحالية دون تسجيل تسليم تقييمات.',
             ];
         }
 

@@ -755,7 +755,7 @@ class CurriculumController extends Controller
                         'curriculum_unit_id' => $unit->id,
                         'lesson_id' => $lesson->id,
                         'type' => Worksheet::TYPE_HOMEWORK,
-                        'title' => "واجب {$lesson->title}",
+                        'title' => "تقييم {$lesson->title}",
                         'file_path' => $path,
                     ]);
                 }
@@ -898,7 +898,7 @@ class CurriculumController extends Controller
         return back()->with('success', 'تم رفع فيديو الشرح وحفظه.');
     }
 
-    /** "الواجب" — one per lesson; posting again replaces the file in place. */
+    /** "التقييم" — one per lesson; posting again replaces the file in place. */
     public function storeHomework(UploadHomeworkRequest $request, int $lessonId): RedirectResponse
     {
         $lesson = $this->ownedLesson($lessonId);
@@ -909,7 +909,7 @@ class CurriculumController extends Controller
             'curriculum_unit_id' => $lesson->curriculum_unit_id,
             'lesson_id' => $lesson->id,
             'type' => Worksheet::TYPE_HOMEWORK,
-            ...$this->sheetAttributes($request, $homework, "واجب {$lesson->title}"),
+            ...$this->sheetAttributes($request, $homework, "تقييم {$lesson->title}"),
         ];
 
         $newPath = $this->storeUploadFromRequest(
@@ -929,7 +929,7 @@ class CurriculumController extends Controller
             $this->forgetUpload($oldPath, $newPath);
         }
 
-        return back()->with('success', 'تم حفظ واجب الدرس.');
+        return back()->with('success', 'تم حفظ تقييم الدرس.');
     }
 
     // ─── Unit exams ───────────────────────────────────────────────

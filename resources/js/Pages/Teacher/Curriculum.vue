@@ -731,7 +731,7 @@ async function uploadBooklet(lesson, event) {
     send('post', route('teacher.lessons.booklet', lesson.id), { booklet: file }, `lesson:${lesson.id}:booklet`, { forceFormData: true });
 }
 
-// ─── Lesson slot: الواجب ─────────────────────────────────────────────────────
+// ─── Lesson slot: التقييم ─────────────────────────────────────────────────────
 // Each control posts only the field it owns; an absent key keeps its stored
 // value, so moving the due date never wipes the score.
 async function uploadHomework(lesson, event) {
@@ -978,7 +978,7 @@ function chipsFor(unit) {
     ];
 }
 
-/** How much of the unit's upload work is done — video + ملزمة + واجب per lesson. */
+/** How much of the unit's upload work is done — video + ملزمة + تقييم per lesson. */
 function unitProgress(unit) {
     if (!unit.lessons.length) return 0;
     const done = unit.lessons.filter((lesson) => lesson.has_video && lesson.has_booklet && lesson.homework).length;

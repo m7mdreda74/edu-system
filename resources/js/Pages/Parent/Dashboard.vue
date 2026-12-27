@@ -168,7 +168,7 @@ function reportDateTime(value) {
 
 const reportEventLabels = {
     lesson: 'تقدم درس',
-    assignment: 'واجب',
+    assignment: 'تقييم',
     quiz: 'اختبار',
     attendance: 'حضور',
 };
@@ -183,7 +183,7 @@ function reportScore(event) {
 const comparisonMetricLabels = {
     study_minutes: 'دقائق المذاكرة',
     lessons_completed: 'الدروس المكتملة',
-    assignments_submitted: 'الواجبات المسلّمة',
+    assignments_submitted: 'التقييمات المسلّمة',
     quizzes_submitted: 'الاختبارات',
     average_quiz_score: 'متوسط الاختبارات',
     attendance_rate: 'نسبة الحضور',
@@ -192,7 +192,7 @@ const comparisonMetricLabels = {
 const comparisonMetricUnits = {
     study_minutes: ' د',
     lessons_completed: ' درس',
-    assignments_submitted: ' واجب',
+    assignments_submitted: ' تقييم',
     quizzes_submitted: ' اختبار',
     average_quiz_score: '%',
     attendance_rate: '%',
@@ -499,7 +499,7 @@ function payForRequest(requestId) {
                                 <p class="text-xs text-surface-400 mt-1">محاولة مسجلة</p>
                             </div>
                             <div class="card p-5">
-                                <p class="text-xs text-surface-500">الواجبات النشطة</p>
+                                <p class="text-xs text-surface-500">التقييمات النشطة</p>
                                 <p class="text-3xl font-black text-amber-600 mt-2">
                                     {{ (selectedStudent.assignmentSummary?.pending ?? 0) + (selectedStudent.assignmentSummary?.in_progress ?? 0) + (selectedStudent.assignmentSummary?.late ?? 0) }}
                                 </p>
@@ -529,7 +529,7 @@ function payForRequest(requestId) {
                                     <p class="mt-1 text-2xl font-black text-green-600">{{ selectedStudent.weeklyReport.summary.lessons_completed }}</p>
                                 </div>
                                 <div class="rounded-xl bg-amber-50 p-3 dark:bg-amber-950/20">
-                                    <p class="text-[11px] text-surface-500">واجبات مسلّمة</p>
+                                    <p class="text-[11px] text-surface-500">تقييمات مسلّمة</p>
                                     <p class="mt-1 text-2xl font-black text-amber-600">{{ selectedStudent.weeklyReport.summary.assignments_submitted }}</p>
                                 </div>
                                 <div class="rounded-xl bg-accent-50 p-3 dark:bg-accent-950/20">
@@ -579,7 +579,7 @@ function payForRequest(requestId) {
                                     <div class="space-y-2">
                                         <div v-for="day in selectedStudent.weeklyReport.daily" :key="day.date" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-surface-100 px-3 py-2 text-xs dark:border-surface-800">
                                             <span class="font-bold text-surface-700 dark:text-surface-200">{{ reportDate(day.date) }}</span>
-                                            <span class="text-surface-500">{{ day.study_minutes }} د · {{ day.lessons_completed }} درس · {{ day.assignments_submitted }} واجب · {{ day.quizzes_submitted }} اختبار</span>
+                                            <span class="text-surface-500">{{ day.study_minutes }} د · {{ day.lessons_completed }} درس · {{ day.assignments_submitted }} تقييم · {{ day.quizzes_submitted }} اختبار</span>
                                         </div>
                                     </div>
                                 </div>
@@ -589,7 +589,7 @@ function payForRequest(requestId) {
                                     <div v-if="selectedStudent.weeklyReport.by_subject?.length" class="space-y-2">
                                         <div v-for="subject in selectedStudent.weeklyReport.by_subject" :key="subject.id ?? subject.name" class="flex items-center justify-between gap-3 rounded-lg border border-surface-100 px-3 py-2 text-xs dark:border-surface-800">
                                             <span class="font-bold text-surface-700 dark:text-surface-200">{{ subject.name }}</span>
-                                            <span class="text-end text-surface-500">{{ subject.lessons_completed }} درس · {{ subject.assignments_submitted }} واجب · {{ subject.quizzes_submitted }} اختبار</span>
+                                            <span class="text-end text-surface-500">{{ subject.lessons_completed }} درس · {{ subject.assignments_submitted }} تقييم · {{ subject.quizzes_submitted }} اختبار</span>
                                         </div>
                                     </div>
                                     <p v-else class="text-xs text-surface-400">لا يوجد نشاط أكاديمي مسجل خلال الفترة.</p>
@@ -758,8 +758,8 @@ function payForRequest(requestId) {
                         <div class="card p-6">
                             <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
                                 <div>
-                                    <h3 class="text-lg font-bold text-surface-900 dark:text-white">متابعة الواجبات</h3>
-                                    <p class="text-xs text-surface-500 mt-1">حالة الواجبات المرتبطة بالاشتراكات الفعّالة للطالب.</p>
+                                    <h3 class="text-lg font-bold text-surface-900 dark:text-white">متابعة التقييمات</h3>
+                                    <p class="text-xs text-surface-500 mt-1">حالة التقييمات المرتبطة بالاشتراكات الفعّالة للطالب.</p>
                                 </div>
                                 <div class="flex flex-wrap gap-2 text-[11px] text-surface-500">
                                     <span>مطلوب: {{ selectedStudent.assignmentSummary?.pending ?? 0 }}</span>
@@ -784,13 +784,13 @@ function payForRequest(requestId) {
                                             <span v-if="assignment.submission?.score !== null && assignment.submission?.score !== undefined" class="font-black text-green-600">
                                                 {{ assignment.submission.score }} / {{ assignment.max_score ?? '—' }}
                                             </span>
-                                            <a v-if="assignment.worksheet_file" :href="assignment.worksheet_file" target="_blank" rel="noopener noreferrer" class="btn-outline btn-sm">عرض الواجب</a>
+                                            <a v-if="assignment.worksheet_file" :href="assignment.worksheet_file" target="_blank" rel="noopener noreferrer" class="btn-outline btn-sm">عرض التقييم</a>
                                         </div>
                                     </div>
                                     <p v-if="assignment.submission?.teacher_feedback" class="text-sm text-surface-600 dark:text-surface-300 mt-3">ملاحظات المدرس: {{ assignment.submission.teacher_feedback }}</p>
                                 </div>
                             </div>
-                            <p v-else class="text-sm text-surface-500 text-center py-4">لا توجد واجبات منشورة مرتبطة باشتراكات فعّالة.</p>
+                            <p v-else class="text-sm text-surface-500 text-center py-4">لا توجد تقييمات منشورة مرتبطة باشتراكات فعّالة.</p>
                         </div>
 
                         <!-- Quiz results -->
@@ -838,17 +838,17 @@ function payForRequest(requestId) {
 
                         <!-- Homework and paper exam grades -->
                         <div class="card p-6">
-                            <h3 class="text-lg font-bold mb-4">الواجبات وتقييم الاختبار الورقي</h3>
+                            <h3 class="text-lg font-bold mb-4">التقييمات والاختبار الورقي</h3>
                             <div class="space-y-3">
                                 <div v-for="submission in selectedStudent.submissions" :key="submission.id" class="rounded-xl border border-surface-200 dark:border-surface-700 p-4">
                                     <div class="flex flex-wrap items-center justify-between gap-3">
-                                        <div><p class="font-bold">{{ submission.title }}</p><p class="text-xs text-surface-500 mt-1">{{ submission.subject }} · {{ submission.type === 'paper_exam' ? 'اختبار ورقي' : 'واجب' }}</p></div>
+                                        <div><p class="font-bold">{{ submission.title }}</p><p class="text-xs text-surface-500 mt-1">{{ submission.subject }} · {{ submission.type === 'paper_exam' ? 'اختبار ورقي' : 'تقييم' }}</p></div>
                                         <b v-if="submission.score !== null">{{ submission.score }}/{{ submission.max_score }}</b><span v-else class="text-xs text-surface-400">بانتظار التقييم</span>
                                     </div>
                                     <p v-if="submission.teacher_feedback" class="text-sm text-surface-600 dark:text-surface-300 mt-3">ملاحظات المدرس: {{ submission.teacher_feedback }}</p>
                                 </div>
                             </div>
-                            <p v-if="!selectedStudent.submissions.length" class="text-sm text-surface-500 text-center py-4">لا توجد واجبات أو نماذج ورقية مسلّمة.</p>
+                            <p v-if="!selectedStudent.submissions.length" class="text-sm text-surface-500 text-center py-4">لا توجد تقييمات أو نماذج ورقية مسلّمة.</p>
                         </div>
 
                         <!-- Payments/Transactions -->

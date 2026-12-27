@@ -327,7 +327,7 @@ class TeacherGradebookService
         $kindLabel = match ($kind) {
             'paper_exam' => 'اختبار ورقي',
             'quiz' => 'اختبار إلكتروني',
-            default => 'واجب',
+            default => 'تقييم',
         };
 
         return [
@@ -381,7 +381,7 @@ class TeacherGradebookService
             'assessment_id' => $worksheet->id,
             'assignment_id' => $assignment?->id,
             'kind' => $worksheet->type === Worksheet::TYPE_PAPER_EXAM ? 'paper_exam' : 'homework',
-            'kind_label' => $worksheet->type === Worksheet::TYPE_PAPER_EXAM ? 'اختبار ورقي' : 'واجب',
+            'kind_label' => $worksheet->type === Worksheet::TYPE_PAPER_EXAM ? 'اختبار ورقي' : 'تقييم',
             'title' => $worksheet->title,
             'student' => $submission->student?->only(['id', 'name', 'email']),
             'subject' => $assignment?->subject?->only(['id', 'name']),

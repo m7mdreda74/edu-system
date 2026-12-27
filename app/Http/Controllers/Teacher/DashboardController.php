@@ -261,7 +261,7 @@ class DashboardController extends Controller
                 return [
                     'id' => $s->id,
                     'worksheet_id' => $s->worksheet_id,
-                    'worksheet_title' => $s->worksheet?->title ?? 'واجب دراسي',
+                    'worksheet_title' => $s->worksheet?->title ?? 'تقييم دراسي',
                     'subject_name' => $s->worksheet?->unit?->assignment?->subject?->name ?? 'مادة',
                     'group_id' => $group?->id,
                     'student_id' => $s->student_id,

@@ -168,7 +168,7 @@ class LearnController extends Controller
         ]);
     }
 
-    /** Handles both "الواجب" and the answers to a unit's paper exam. */
+    /** Handles both "التقييم" and the answers to a unit's paper exam. */
     public function submitHomework(Request $request, int $groupId, int $worksheetId): RedirectResponse
     {
         $validated = $request->validate([
@@ -193,7 +193,7 @@ class LearnController extends Controller
         $isLate = $worksheet->due_date !== null && now()->startOfDay()->isAfter($worksheet->due_date);
 
         if ($isLate && ! ($worksheet->allow_late_submission ?? true)) {
-            abort(403, 'عفواً، انتهى موعد التسليم المحدد ولا يُسمح بالتسليم المتأخر لهذا الواجب.');
+            abort(403, 'عفواً، انتهى موعد التسليم المحدد ولا يُسمح بالتسليم المتأخر لهذا التقييم.');
         }
 
         $existing = WorksheetSubmission::where('worksheet_id', $worksheet->id)
@@ -236,7 +236,7 @@ class LearnController extends Controller
             ],
         );
 
-        $typeLabel = $worksheet->type === Worksheet::TYPE_PAPER_EXAM ? 'إجابة الاختبار' : 'الواجب';
+        $typeLabel = $worksheet->type === Worksheet::TYPE_PAPER_EXAM ? 'إجابة الاختبار' : 'التقييم';
         $message = $isLate
             ? "تم تسليم {$typeLabel} بنجاح (ملاحظة: تم التسليم متأخراً بعد انتهاء الموعد المحدد)."
             : "تم تسليم {$typeLabel} بنجاح.";

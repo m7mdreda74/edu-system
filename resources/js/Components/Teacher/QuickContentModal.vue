@@ -183,7 +183,7 @@ function close() {
 
                     <!-- Homework Tab -->
                     <div v-show="activeTab === 'homework'" class="p-3.5 rounded-2xl bg-surface-50 dark:bg-surface-900/60 border border-surface-200 dark:border-surface-800 space-y-2">
-                        <label class="block text-xs font-bold text-surface-700 dark:text-surface-300">ملف ورقة الواجب (PDF أو صورة):</label>
+                        <label class="block text-xs font-bold text-surface-700 dark:text-surface-300">ملف ورقة التقييم (PDF أو صورة):</label>
                         <input
                             type="file"
                             accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"

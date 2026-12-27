@@ -65,7 +65,7 @@ class StudentAchievementService
             'breakdown' => [
                 ['key' => 'lessons', 'label' => 'دروس مكتملة', 'count' => $counts['lessons'], 'points' => $counts['lessons'] * self::POINTS['lessons']],
                 ['key' => 'quizzes', 'label' => 'اختبارات مجتازة', 'count' => $counts['quizzes'], 'points' => $counts['quizzes'] * self::POINTS['quizzes']],
-                ['key' => 'assignments', 'label' => 'واجبات مسلّمة', 'count' => $counts['assignments'], 'points' => $counts['assignments'] * self::POINTS['assignments']],
+                ['key' => 'assignments', 'label' => 'تقييمات مسلّمة', 'count' => $counts['assignments'], 'points' => $counts['assignments'] * self::POINTS['assignments']],
                 ['key' => 'attendance', 'label' => 'حصص حضرها', 'count' => $counts['attendance'], 'points' => $counts['attendance'] * self::POINTS['attendance']],
             ],
             'privacy' => [

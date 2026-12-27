@@ -340,7 +340,7 @@ class ComprehensiveDemoSeeder extends Seeder
         // 11. Worksheets with Deadlines & Submissions (Covering All Late/Overdue States)
         // HW 1: Submitted on time and graded
         $hw1 = Worksheet::updateOrCreate(
-            ['curriculum_unit_id' => $mathUnit1->id, 'title' => 'واجب الدرس الأول: حل المعادلات البسيطة'],
+            ['curriculum_unit_id' => $mathUnit1->id, 'title' => 'تقييم الدرس الأول: حل المعادلات البسيطة'],
             [
                 'lesson_id' => $mathLesson1->id,
                 'file_path' => 'private://worksheets/math_hw1.pdf',
@@ -364,7 +364,7 @@ class ComprehensiveDemoSeeder extends Seeder
 
         // HW 2: Submitted LATE (After deadline) -> Has is_late = true and badge
         $hw2 = Worksheet::updateOrCreate(
-            ['curriculum_unit_id' => $mathUnit1->id, 'title' => 'واجب الدرس الثاني: حل المعادلات متعددة الخطوات'],
+            ['curriculum_unit_id' => $mathUnit1->id, 'title' => 'تقييم الدرس الثاني: حل المعادلات متعددة الخطوات'],
             [
                 'lesson_id' => $mathLesson2->id,
                 'file_path' => 'private://worksheets/math_hw2.pdf',
@@ -381,14 +381,14 @@ class ComprehensiveDemoSeeder extends Seeder
                 'submitted_at' => $now->copy()->subDays(1), // Submitted 3 days late
                 'is_late' => true,
                 'score' => 16,
-                'teacher_feedback' => 'حل جيد جداً، لكن تم خصم درجتين بسبب التأخر في تسليم الواجب عن الموعد المحدد.',
+                'teacher_feedback' => 'حل جيد جداً، لكن تم خصم درجتين بسبب التأخر في تسليم التقييم عن الموعد المحدد.',
                 'graded_at' => $now->copy()->subHours(12),
             ]
         );
 
         // HW 3: OVERDUE and NOT submitted yet -> Student receives alert notification
         $hw3 = Worksheet::updateOrCreate(
-            ['curriculum_unit_id' => $mathUnit1->id, 'title' => 'واجب الدرس الثالث: أنظمة المعادلات'],
+            ['curriculum_unit_id' => $mathUnit1->id, 'title' => 'تقييم الدرس الثالث: أنظمة المعادلات'],
             [
                 'lesson_id' => $mathLesson3->id,
                 'file_path' => 'private://worksheets/math_hw3.pdf',
@@ -402,8 +402,8 @@ class ComprehensiveDemoSeeder extends Seeder
         // Notification for overdue homework
         $student1->notify(new AcademicAlertNotification([
             'alert_type' => 'missing_assignment',
-            'title' => '⚠️ تنبيه: تأخرت في تسليم الواجب',
-            'message' => "تأخرت في تسليم واجب {$hw3->title} في مادة الرياضيات وكان آخر موعد هو {$hw3->due_date->toDateString()}. يرجى إنجاز الواجب وتسليمه في أقرب وقت عبر مركز الواجبات.",
+            'title' => '⚠️ تنبيه: تأخرت في تسليم التقييم',
+            'message' => "تأخرت في تسليم تقييم {$hw3->title} في مادة الرياضيات وكان آخر موعد هو {$hw3->due_date->toDateString()}. يرجى إنجاز التقييم وتسليمه في أقرب وقت عبر مركز التقييمات.",
             'link' => route('student.assignments'),
             'parent_link' => route('parent.dashboard'),
             'icon' => 'warning',
@@ -413,7 +413,7 @@ class ComprehensiveDemoSeeder extends Seeder
 
         // HW 4: Upcoming deadline (Active/Pending)
         $hw4 = Worksheet::updateOrCreate(
-            ['curriculum_unit_id' => $mathUnit1->id, 'title' => 'واجب الدرس الرابع: النماذج الوزارية الشاملة'],
+            ['curriculum_unit_id' => $mathUnit1->id, 'title' => 'تقييم الدرس الرابع: النماذج الوزارية الشاملة'],
             [
                 'lesson_id' => $mathLesson4->id,
                 'file_path' => 'private://worksheets/math_hw4.pdf',
