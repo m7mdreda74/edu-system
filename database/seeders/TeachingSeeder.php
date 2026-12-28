@@ -104,7 +104,7 @@ class TeachingSeeder extends Seeder
             'academic_term_id'       => $this->termId,
             'name'                   => $spec['name'],
             'capacity'               => $spec['capacity'],
-            'monthly_price'          => $spec['price'],
+            'monthly_price'          => $spec['price'] ?? TeachingGroup::DEFAULT_MONTHLY_PRICE,
             'currency'               => 'QAR',
             'day_of_week'            => $day,
             'start_time'             => $start,

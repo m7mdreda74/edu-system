@@ -402,6 +402,22 @@ it('defaults a newly created group to five students when capacity is omitted', f
     expect(TeachingGroup::where('name', 'مجموعة بالسعة الافتراضية')->value('capacity'))->toBe(5);
 });
 
+it('defaults a newly created group price to 150 QAR when price is omitted', function () {
+    /** @var AdminControlTestCase $this */
+    $this->actingAs($this->admin)
+        ->post(route('admin.teaching-groups.store'), [
+            'teaching_assignment_id' => $this->assignment->id,
+            'name' => 'مجموعة بالسعر الافتراضي',
+            'timezone' => 'Asia/Qatar',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $group = TeachingGroup::where('name', 'مجموعة بالسعر الافتراضي')->firstOrFail();
+    expect($group->monthly_price)->toBe(15_000)
+        ->and($group->priceInMainUnit())->toBe(150.0);
+});
+
 it('keeps the teacher dashboard academic only', function () {
     /** @var AdminControlTestCase $this */
     $this->actingAs($this->teacher)

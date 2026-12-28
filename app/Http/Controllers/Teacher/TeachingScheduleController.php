@@ -662,7 +662,9 @@ class TeachingScheduleController extends Controller
             'name' => $name,
             'capacity' => 1,
             'is_private' => true,
-            'monthly_price' => (int) ($assignment->private_monthly_price ?? 0),
+            'monthly_price' => (int) $assignment->private_monthly_price > 0
+                ? (int) $assignment->private_monthly_price
+                : TeachingGroup::DEFAULT_MONTHLY_PRICE,
             'currency' => $assignment->currency ?? 'QAR',
             'day_of_week' => $first['day_of_week'],
             'start_time' => $first['start_time'],

@@ -50,6 +50,7 @@ it('lets a teacher create a group and a private group with default capacity', fu
         'name' => 'مجموعة السابع أ',
         'is_private' => false,
         'capacity' => 5,
+        'monthly_price' => TeachingGroup::DEFAULT_MONTHLY_PRICE,
     ]);
 
     $this->actingAs($this->teacher)
@@ -66,6 +67,7 @@ it('lets a teacher create a group and a private group with default capacity', fu
         'name' => 'برايفت مسائي',
         'is_private' => true,
         'capacity' => 1,
+        'monthly_price' => 30000,
     ]);
 });
 

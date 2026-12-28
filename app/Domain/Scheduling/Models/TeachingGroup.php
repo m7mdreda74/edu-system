@@ -28,6 +28,13 @@ class TeachingGroup extends Model
 {
     use HasFactory;
 
+    /** Default monthly group price: 150 QAR, stored in minor units. */
+    public const DEFAULT_MONTHLY_PRICE = 15_000;
+
+    protected $attributes = [
+        'monthly_price' => self::DEFAULT_MONTHLY_PRICE,
+    ];
+
     protected static function newFactory(): \Database\Factories\Domain\Scheduling\TeachingGroupFactory
     {
         return new \Database\Factories\Domain\Scheduling\TeachingGroupFactory();

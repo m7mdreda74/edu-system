@@ -214,7 +214,9 @@ class TeacherGroupController extends Controller
                 'name' => trim($data['name']),
                 'capacity' => $isPrivate ? 1 : 5,
                 'is_private' => $isPrivate,
-                'monthly_price' => $isPrivate ? (int) ($assignment->private_monthly_price ?? 0) : 0,
+                'monthly_price' => $isPrivate && (int) $assignment->private_monthly_price > 0
+                    ? (int) $assignment->private_monthly_price
+                    : TeachingGroup::DEFAULT_MONTHLY_PRICE,
                 'currency' => $assignment->currency ?? 'QAR',
                 'day_of_week' => $firstSlot['day_of_week'] ?? 0,
                 'start_time' => $firstSlot['start_time'] ?? '00:00',
