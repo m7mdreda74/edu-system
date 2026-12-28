@@ -95,7 +95,7 @@ const groupForm = useForm({
     academic_term_id: '',
     name: '',
     capacity: 5,
-    monthly_price_qar: 0,
+    monthly_price_qar: 150,
     timezone: 'Asia/Qatar',
 });
 
@@ -146,7 +146,7 @@ function storeGroup() {
         onSuccess: () => {
             groupForm.reset();
             groupForm.capacity = 5;
-            groupForm.monthly_price_qar = 0;
+            groupForm.monthly_price_qar = 150;
             groupForm.timezone = 'Asia/Qatar';
         },
     });

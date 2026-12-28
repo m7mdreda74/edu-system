@@ -287,12 +287,16 @@ class TeachingGroupController extends Controller
             'academic_term_id' => ['nullable', 'integer', 'min:1', 'exists:academic_terms,id'],
             'name' => ['required', 'string', 'max:100'],
             'capacity' => ['nullable', 'integer', 'min:1', 'max:1000'],
-            'monthly_price_qar' => ['required', 'numeric', 'min:0', 'max:1000000'],
+            'monthly_price_qar' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'timezone' => ['nullable', 'timezone'],
         ]);
 
         $assignment = TeachingAssignment::with('teacher')->where('is_active', true)->findOrFail($data['teaching_assignment_id']);
-        $groupPrice = $this->priceInMinorUnits($data['monthly_price_qar']);
+        // Default monthly price is 150 QAR so a new group is payable
+        // immediately; the admin can still set any explicit price.
+        $groupPrice = isset($data['monthly_price_qar']) && $data['monthly_price_qar'] !== ''
+            ? $this->priceInMinorUnits($data['monthly_price_qar'])
+            : TeachingGroup::DEFAULT_MONTHLY_PRICE;
 
         if ($assignment->offersPrivate() && $groupPrice >= $assignment->private_monthly_price) {
             throw ValidationException::withMessages([
