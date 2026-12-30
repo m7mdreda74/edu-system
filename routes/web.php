@@ -429,8 +429,6 @@ Route::middleware(['auth', 'active', 'role:teacher'])->prefix('teacher')->name('
     Route::post('/groups/{groupId}/grading/attempts/{attemptId}/grade', [GroupGradingController::class, 'gradeAttempt'])->name('groups.grading.attempt.grade')->whereNumber(['groupId', 'attemptId']);
     Route::get('/groups/{groupId}/grading/submissions/{submissionId}', [GroupGradingController::class, 'submission'])->name('groups.grading.submission')->whereNumber(['groupId', 'submissionId']);
     Route::patch('/groups/{groupId}/grading/{kind}/{assessmentId}/settings', [GroupGradingController::class, 'updateSettings'])->name('groups.grading.settings')->whereNumber(['groupId', 'assessmentId']);
-    Route::get('/groups/{groupId}/grading/quiz/{assessmentId}/copy-targets', [GroupGradingController::class, 'copyTargets'])->name('groups.grading.copy-targets')->whereNumber(['groupId', 'assessmentId']);
-    Route::post('/groups/{groupId}/grading/quiz/{assessmentId}/copy', [GroupGradingController::class, 'copyQuiz'])->name('groups.grading.copy')->whereNumber(['groupId', 'assessmentId']);
     Route::post('/groups/{groupId}/grading/submissions/{submissionId}/grade', [GroupGradingController::class, 'gradeSubmission'])->name('groups.grading.submission.grade')->whereNumber(['groupId', 'submissionId']);
     Route::get('/assessments', [TeacherAssessmentController::class, 'index'])->name('assessments.index');
     Route::post('/assessments', [TeacherAssessmentController::class, 'store'])->name('assessments.store');
