@@ -59,10 +59,13 @@ const settings = useForm({
 
 const availableUntilMin = computed(() => settings.available_from || undefined);
 
+const settingsOpen = ref(true);
+
 function saveSettings() {
     settings.put(route('teacher.quizzes.update', props.quiz.id), {
         preserveScroll: true,
         preserveState: true,
+        onSuccess: () => { settingsOpen.value = false; },
     });
 }
 
@@ -499,10 +502,22 @@ function optionError(draft, index) {
 
             <!-- Settings -->
             <form class="card p-5 space-y-4" @submit.prevent="saveSettings">
-                <div class="flex items-center gap-2">
-                    <Icon name="settings" class="w-5 h-5 text-primary-500" />
-                    <h2 class="font-bold text-surface-900 dark:text-white">إعدادات الاختبار</h2>
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <Icon name="settings" class="w-5 h-5 text-primary-500" />
+                        <h2 class="font-bold text-surface-900 dark:text-white">إعدادات الاختبار</h2>
+                    </div>
+                    <button type="button" class="btn-ghost btn-sm px-2 text-surface-400 hover:text-surface-600 dark:hover:text-surface-200"
+                            :aria-expanded="settingsOpen" aria-controls="quiz-settings-body"
+                            :title="settingsOpen ? 'طيّ الإعدادات' : 'فرد الإعدادات'"
+                            :aria-label="settingsOpen ? 'طيّ الإعدادات' : 'فرد الإعدادات'"
+                            @click="settingsOpen = ! settingsOpen">
+                        <svg class="w-4 h-4 transition-transform duration-300" :class="settingsOpen ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
                 </div>
+
+                <div id="quiz-settings-body" class="grid transition-all duration-300 ease-in-out" :class="settingsOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'">
+                <div class="overflow-hidden space-y-4">
 
                 <div class="grid sm:grid-cols-2 gap-4">
                     <div class="sm:col-span-2">
@@ -621,6 +636,8 @@ function optionError(draft, index) {
                     <button type="submit" class="btn-primary btn-sm" :disabled="settings.processing">
                         {{ settings.processing ? 'جارٍ الحفظ...' : 'حفظ الإعدادات' }}
                     </button>
+                </div>
+                </div>
                 </div>
             </form>
 
