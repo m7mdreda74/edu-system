@@ -53,6 +53,7 @@ class QuizQuestionRequest extends FormRequest
             'order'             => ['nullable', 'integer', 'min:1', 'max:999'],
             'allow_file_upload' => ['nullable', 'boolean'],
             'model_answer'      => ['nullable', 'string', 'max:50000'],
+            'shuffle_choices'   => ['nullable', 'boolean'],
         ];
 
         if ($this->input('type') === 'essay') {

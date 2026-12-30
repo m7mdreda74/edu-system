@@ -27,6 +27,7 @@ class QuizQuestion extends Model
         'order',
         'allow_file_upload',
         'model_answer',
+        'shuffle_choices',
     ];
 
     protected function casts(): array
@@ -35,6 +36,7 @@ class QuizQuestion extends Model
             'order' => 'integer',
             'points' => 'integer',
             'allow_file_upload' => 'boolean',
+            'shuffle_choices' => 'boolean',
         ];
     }
 

@@ -101,6 +101,7 @@ function makeDraft(question = null) {
         order:             question?.order ?? null,
         allow_file_upload: Boolean(question?.allow_file_upload),
         model_answer:      question?.model_answer ?? '',
+        shuffle_choices:   question?.shuffle_choices ?? null,
         options:           question?.options?.length
             ? question.options.map((option) => makeOption(option.option_text, !!option.is_correct))
             : [makeOption(), makeOption()],
@@ -302,6 +303,7 @@ function questionPayload(draft, order = null) {
         order:             order ?? draft.order,
         allow_file_upload: draft.allow_file_upload,
         model_answer:      draft.model_answer,
+        shuffle_choices:   draft.shuffle_choices,
         options:           draft.type === 'essay' ? [] : draft.options.map((option) => ({
             option_text: option.option_text,
             is_correct:  option.is_correct,
@@ -447,6 +449,7 @@ function optionError(draft, index) {
                 </div>
 
                 <div class="flex items-center gap-2">
+                    <Link :href="route('teacher.quizzes.preview', quiz.id)" class="btn-primary btn-sm">محاكاة كطالب</Link>
                     <button type="button" class="btn-ghost btn-sm text-red-400" @click="destroyQuiz">
                         <Icon name="trash" class="w-4 h-4" />
                         <span class="ms-1">حذف الاختبار</span>
@@ -837,6 +840,12 @@ function optionError(draft, index) {
 
                         <!-- Objective Questions Options -->
                         <div v-else>
+                            <div class="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
+                                <span class="input-label mb-0">ترتيب الاختيارات:</span>
+                                <label class="flex items-center gap-1.5 cursor-pointer text-sm"><input type="radio" :name="`choice-order-${draft.key}`" :checked="draft.shuffle_choices === true" @change="draft.shuffle_choices = true; draft.dirty = true" /> عشوائي</label>
+                                <label class="flex items-center gap-1.5 cursor-pointer text-sm"><input type="radio" :name="`choice-order-${draft.key}`" :checked="draft.shuffle_choices === false" @change="draft.shuffle_choices = false; draft.dirty = true" /> أصلي</label>
+                                <label class="flex items-center gap-1.5 cursor-pointer text-sm"><input type="radio" :name="`choice-order-${draft.key}`" :checked="draft.shuffle_choices === null" @change="draft.shuffle_choices = null; draft.dirty = true" /> حسب إعداد الاختبار</label>
+                            </div>
                             <div class="flex items-center justify-between gap-2 mb-2">
                                 <label class="input-label mb-0">الإجابات</label>
                                 <span class="text-[11px] text-surface-400">

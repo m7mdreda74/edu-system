@@ -319,7 +319,7 @@ class QuizController extends Controller
             // MCQ choices only; seeded by attempt+question so the order is
             // stable within an attempt (refresh-safe) yet differs per attempt.
             // Grading is by option id, so correctness is unaffected.
-            if ($shuffleChoices && in_array($question->type, ['single', 'multiple'], true)) {
+            if (($question->shuffle_choices ?? $shuffleChoices) && in_array($question->type, ['single', 'multiple'], true)) {
                 $options = $options->sortBy(fn ($option): string => hash('sha256', "{$attemptId}:{$question->id}:{$option->id}"));
             }
             return [

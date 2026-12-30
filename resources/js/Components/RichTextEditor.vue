@@ -786,8 +786,9 @@ const wordCount = computed(() => {
 
 <style>
 .toolbar-btn {
-    @apply min-w-7 h-7 px-1 shrink-0 whitespace-nowrap flex items-center justify-center gap-1 rounded text-xs text-surface-700 dark:text-surface-200 hover:bg-surface-100 dark:hover:bg-surface-700 transition-colors;
+    @apply h-7 px-1 shrink-0 whitespace-nowrap flex items-center justify-center gap-1 rounded text-xs text-surface-700 dark:text-surface-200 hover:bg-surface-100 dark:hover:bg-surface-700 transition-colors;
 }
+.toolbar-btn { min-width: 1.75rem; }
 .toolbar-btn-label { width: auto; padding-inline: 0.5rem; }
 .toolbar-btn svg { flex-shrink: 0; }
 .editor-content:empty:before {
