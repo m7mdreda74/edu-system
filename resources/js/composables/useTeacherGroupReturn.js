@@ -21,6 +21,8 @@ export function useTeacherGroupReturn(options = {}) {
         fallbackToSession = false,
         defaultHref = () => route('teacher.dashboard'),
         defaultLabel = 'العودة إلى لوحة المعلم',
+        tab = null,
+        groupLabel = null,
     } = options;
 
     const queryGroupId = ref(null);
@@ -57,14 +59,14 @@ export function useTeacherGroupReturn(options = {}) {
 
     const backHref = computed(() => {
         if (targetGroupId.value) {
-            return route('teacher.groups.workspace', { groupId: targetGroupId.value });
+            return route('teacher.groups.workspace', tab ? { groupId: targetGroupId.value, tab } : { groupId: targetGroupId.value });
         }
         return typeof defaultHref === 'function' ? defaultHref() : defaultHref;
     });
 
     const backLabel = computed(() => {
         if (targetGroupId.value) {
-            return 'العودة لتفاصيل المجموعة';
+            return groupLabel || 'العودة لتفاصيل المجموعة';
         }
         return defaultLabel;
     });

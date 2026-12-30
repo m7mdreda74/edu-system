@@ -52,7 +52,7 @@ onMounted(() => {
 const { confirm } = useConfirm();
 
 // ─── Active In-Group Section: 'overview' | 'content' ────────────────────────
-const activeView = ref('overview');
+const activeView = ref(['students','gradebook','live','analytics','announcements','assessments','content'].includes(new URLSearchParams(window.location.search).get('tab')) ? new URLSearchParams(window.location.search).get('tab') : 'overview');
 
 // ─── In-Group Tabs: everything stays inside this group's details ──────────
 const internalTabs = [
@@ -468,6 +468,7 @@ function createLessonQuiz(unit, lesson) {
     send('post', route('teacher.quizzes.store', { unit: unit.id }), {
         title: `كويز: ${lesson.title}`,
         lesson_id: lesson.id,
+        from_group: props.group.id,
         time_limit_minutes: 15,
         passing_score: 60,
         allow_late_submission: true,
@@ -479,6 +480,7 @@ function createLessonQuiz(unit, lesson) {
 function createUnitQuiz(unit) {
     send('post', route('teacher.quizzes.store', { unit: unit.id }), {
         title: `اختبار ${unit.title}`,
+        from_group: props.group.id,
         time_limit_minutes: 30,
         passing_score: 60,
         allow_late_submission: false,

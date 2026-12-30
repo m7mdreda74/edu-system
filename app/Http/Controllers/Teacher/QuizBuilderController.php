@@ -130,7 +130,7 @@ class QuizBuilderController extends Controller
         ]);
 
         return redirect()
-            ->route('teacher.quizzes.edit', $quiz->id)
+            ->route('teacher.quizzes.edit', array_filter(['quiz' => $quiz->id, 'from_group' => $request->integer('from_group') ?: null]))
             ->with('success', 'تم إنشاء الاختبار. أضف الأسئلة الآن.');
     }
 
