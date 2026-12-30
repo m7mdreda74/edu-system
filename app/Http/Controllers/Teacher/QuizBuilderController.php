@@ -98,6 +98,10 @@ class QuizBuilderController extends Controller
                 'allow_file_upload' => (bool) $question->allow_file_upload,
                 'model_answer' => $question->model_answer,
                 'shuffle_choices' => $question->shuffle_choices,
+                'feedback_enabled' => (bool) ($question->feedback_enabled ?? true),
+                'difficulty' => $question->difficulty,
+                'grade_level' => $question->grade_level,
+                'subject_name' => $question->subject_name,
                 'options' => $question->options->map(fn (QuizOption $option): array => [
                     'id' => $option->id,
                     'option_text' => $option->option_text,
@@ -193,7 +197,13 @@ class QuizBuilderController extends Controller
                 'order' => $request->integer('order') ?: (int) $quiz->questions()->max('order') + 1,
                 'allow_file_upload' => $request->boolean('allow_file_upload'),
                 'model_answer' => $request->validated('model_answer'),
-            ] + (Schema::hasColumn('quiz_questions','shuffle_choices') ? ['shuffle_choices' => $request->input('shuffle_choices') === null ? null : $request->boolean('shuffle_choices')] : []));
+            ] + (Schema::hasColumn('quiz_questions','shuffle_choices') ? [
+                'shuffle_choices' => $request->input('shuffle_choices') === null ? null : $request->boolean('shuffle_choices'),
+                'feedback_enabled' => $request->boolean('feedback_enabled', true),
+                'difficulty' => $request->validated('difficulty'),
+                'grade_level' => $request->validated('grade_level'),
+                'subject_name' => $request->validated('subject_name'),
+            ] : []));
 
             if (! $isEssay) {
                 $this->replaceOptions($question, $request->validated('options', []));
@@ -216,7 +226,13 @@ class QuizBuilderController extends Controller
                 'order' => $request->integer('order') ?: $question->order,
                 'allow_file_upload' => $request->boolean('allow_file_upload'),
                 'model_answer' => $request->validated('model_answer'),
-            ] + (Schema::hasColumn('quiz_questions','shuffle_choices') ? ['shuffle_choices' => $request->input('shuffle_choices') === null ? null : $request->boolean('shuffle_choices')] : []));
+            ] + (Schema::hasColumn('quiz_questions','shuffle_choices') ? [
+                'shuffle_choices' => $request->input('shuffle_choices') === null ? null : $request->boolean('shuffle_choices'),
+                'feedback_enabled' => $request->boolean('feedback_enabled', true),
+                'difficulty' => $request->validated('difficulty'),
+                'grade_level' => $request->validated('grade_level'),
+                'subject_name' => $request->validated('subject_name'),
+            ] : []));
 
             if (! $isEssay) {
                 $this->replaceOptions($question, $request->validated('options', []));

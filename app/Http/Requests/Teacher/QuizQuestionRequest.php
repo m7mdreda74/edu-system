@@ -20,7 +20,7 @@ class QuizQuestionRequest extends FormRequest
     /** Two is the smallest set that asks the student anything. */
     private const MIN_OPTIONS = 2;
 
-    private const MAX_OPTIONS = 6;
+    private const MAX_OPTIONS = 12;
 
     public function authorize(): bool
     {
@@ -54,6 +54,10 @@ class QuizQuestionRequest extends FormRequest
             'allow_file_upload' => ['nullable', 'boolean'],
             'model_answer'      => ['nullable', 'string', 'max:50000'],
             'shuffle_choices'   => ['nullable', 'boolean'],
+            'feedback_enabled'  => ['nullable', 'boolean'],
+            'difficulty'        => ['nullable', 'string', 'in:easy,medium,hard'],
+            'grade_level'       => ['nullable', 'string', 'max:100'],
+            'subject_name'      => ['nullable', 'string', 'max:100'],
         ];
 
         if ($this->input('type') === 'essay') {
@@ -81,7 +85,7 @@ class QuizQuestionRequest extends FormRequest
             'options.required'               => 'أضف إجابات السؤال.',
             'options.array'                  => 'صيغة الإجابات غير صحيحة.',
             'options.min'                    => 'يجب أن يحتوي السؤال على إجابتين على الأقل.',
-            'options.max'                    => 'لا يمكن أن يزيد عدد الإجابات عن ست إجابات.',
+            'options.max'                    => 'لا يمكن أن يزيد عدد الإجابات عن 12 إجابة.',
             'options.*.option_text.required' => 'نص الإجابة مطلوب.',
             'options.*.option_text.max'      => 'نص الإجابة طويل جداً.',
             'options.*.is_correct.required'  => 'حدد ما إذا كانت الإجابة صحيحة.',
