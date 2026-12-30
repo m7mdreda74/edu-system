@@ -500,6 +500,7 @@ Route::middleware(['auth', 'active', 'role:teacher'])->prefix('teacher')->name('
     Route::post('/units/{unit}/reorder', [CurriculumController::class, 'reorderUnit'])->name('units.reorder');
     Route::post('/units/{unit}/lessons', [CurriculumController::class, 'storeLesson'])->name('lessons.store');
     Route::put('/lessons/{lesson}', [CurriculumController::class, 'updateLesson'])->name('lessons.update');
+    Route::post('/lessons/{lesson}/publish', [CurriculumController::class, 'publishLesson'])->name('lessons.publish');
     Route::delete('/lessons/{lesson}', [CurriculumController::class, 'destroyLesson'])->name('lessons.destroy');
     Route::post('/curriculum-uploads/authorize', [CurriculumController::class, 'authorizeBlobUpload'])
         ->name('curriculum-uploads.authorize')
@@ -523,6 +524,7 @@ Route::middleware(['auth', 'active', 'role:teacher'])->prefix('teacher')->name('
     // Quiz builder — the electronic form of the unit exam
     Route::post('/units/{unit}/quizzes', [QuizBuilderController::class, 'store'])->name('quizzes.store');
     Route::get('/quizzes/{quiz}/edit', [QuizBuilderController::class, 'edit'])->name('quizzes.edit');
+    Route::get('/quizzes/{quiz}/preview', [QuizBuilderController::class, 'preview'])->name('quizzes.preview');
     Route::put('/quizzes/{quiz}', [QuizBuilderController::class, 'update'])->name('quizzes.update');
     Route::delete('/quizzes/{quiz}', [QuizBuilderController::class, 'destroy'])->name('quizzes.destroy');
     Route::post('/quizzes/{quiz}/questions', [QuizBuilderController::class, 'storeQuestion'])->name('quizzes.questions.store');

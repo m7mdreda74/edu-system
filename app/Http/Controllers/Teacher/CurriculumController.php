@@ -32,6 +32,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -805,7 +806,7 @@ class CurriculumController extends Controller
             'duration_seconds' => $request->integer('duration_seconds'),
             'description' => $request->input('description'),
             'is_free_preview' => $request->boolean('is_free_preview'),
-        ]);
+        ] + (Schema::hasColumn('group_materials','is_published') ? ['is_published' => false] : []));
 
         return back()->with('success', 'تمت إضافة الدرس.');
     }
@@ -836,6 +837,26 @@ class CurriculumController extends Controller
         $this->forgetUpload($oldVideoPath, $lesson->video_path);
 
         return back()->with('success', 'تم حفظ بيانات الدرس.');
+    }
+
+    public function publishLesson(Request $request, int $lessonId): RedirectResponse
+    {
+        $lesson = $this->ownedLesson($lessonId);
+        $data = $request->validate([
+            'mode' => ['required', 'in:now,schedule,unpublish'],
+            'publish_at' => ['nullable', 'required_if:mode,schedule', 'date', 'after:now'],
+        ]);
+        abort_unless(Schema::hasColumn('group_materials', 'is_published'), 503, 'نشر الدروس غير متاح بعد. حاول بعد اكتمال تحديث قاعدة البيانات.');
+        $lesson->update(match ($data['mode']) {
+            'now' => ['is_published' => true, 'publish_at' => now()],
+            'schedule' => ['is_published' => true, 'publish_at' => $data['publish_at']],
+            default => ['is_published' => false, 'publish_at' => null],
+        });
+        return back()->with('success', match ($data['mode']) {
+            'now' => 'تم نشر الدرس للطلاب.',
+            'schedule' => 'تمت جدولة نشر الدرس للطلاب.',
+            default => 'تم إخفاء الدرس عن الطلاب.',
+        });
     }
 
     public function destroyLesson(int $lessonId): RedirectResponse
@@ -1048,6 +1069,9 @@ class CurriculumController extends Controller
                 : null,
             'duration_seconds' => $lesson->duration_seconds,
             'is_free_preview' => $lesson->is_free_preview,
+            'is_published' => (bool) ($lesson->is_published ?? true),
+            'publish_at' => $lesson->publish_at?->toIso8601String(),
+            'is_visible_to_students' => $lesson->isVisibleToStudents(),
             'booklet_path' => filled($lesson->attachment_path)
                 ? route('learning.material.download', $lesson->id)
                 : null,

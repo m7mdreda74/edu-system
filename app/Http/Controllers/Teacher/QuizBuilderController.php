@@ -16,6 +16,7 @@ use App\Http\Requests\Teacher\QuizSettingsRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -96,6 +97,11 @@ class QuizBuilderController extends Controller
                 'order' => $question->order,
                 'allow_file_upload' => (bool) $question->allow_file_upload,
                 'model_answer' => $question->model_answer,
+                'shuffle_choices' => $question->shuffle_choices,
+                'feedback_enabled' => (bool) ($question->feedback_enabled ?? true),
+                'difficulty' => $question->difficulty,
+                'grade_level' => $question->grade_level,
+                'subject_name' => $question->subject_name,
                 'options' => $question->options->map(fn (QuizOption $option): array => [
                     'id' => $option->id,
                     'option_text' => $option->option_text,
@@ -103,6 +109,26 @@ class QuizBuilderController extends Controller
                 ])->values(),
             ])->values(),
             'bank_questions' => $questionBank->forQuiz(Auth::user(), $quiz),
+        ]);
+    }
+
+    /** Teacher simulation: exactly the student presentation, no attempt/grade rows. */
+    public function preview(int $quizId): Response
+    {
+        $quiz = $this->ownedQuizOrFail($quizId, ['questions.options']);
+        $questions = $quiz->shuffle_questions ? $quiz->questions->shuffle() : $quiz->questions;
+        $seed = random_int(1, PHP_INT_MAX);
+        return Inertia::render('Teacher/QuizPreview', [
+            'quiz' => ['id' => $quiz->id, 'title' => $quiz->title, 'time_limit_minutes' => $quiz->time_limit_minutes, 'instant_feedback' => (bool) $quiz->instant_feedback],
+            'questions' => $questions->map(function (QuizQuestion $q) use ($quiz, $seed): array {
+                $options = $q->options;
+                $shuffle = $q->shuffle_choices ?? (bool) ($quiz->shuffle_choices ?? false);
+                if ($shuffle && in_array($q->type, ['single','multiple'], true)) {
+                    $options = $options->sortBy(fn (QuizOption $o): string => hash('sha256', "{$seed}:{$q->id}:{$o->id}"));
+                }
+                return ['id'=>$q->id,'text'=>$q->question_text,'type'=>$q->type,'points'=>max(1,(int)$q->points),
+                    'options'=>$options->map(fn (QuizOption $o): array => ['id'=>$o->id,'text'=>$o->option_text,'is_correct'=>(bool)$o->is_correct])->values()->all()];
+            })->values()->all(),
         ]);
     }
 
@@ -171,7 +197,13 @@ class QuizBuilderController extends Controller
                 'order' => $request->integer('order') ?: (int) $quiz->questions()->max('order') + 1,
                 'allow_file_upload' => $request->boolean('allow_file_upload'),
                 'model_answer' => $request->validated('model_answer'),
-            ]);
+            ] + (Schema::hasColumn('quiz_questions','shuffle_choices') ? [
+                'shuffle_choices' => $request->input('shuffle_choices') === null ? null : $request->boolean('shuffle_choices'),
+                'feedback_enabled' => $request->boolean('feedback_enabled', true),
+                'difficulty' => $request->validated('difficulty'),
+                'grade_level' => $request->validated('grade_level'),
+                'subject_name' => $request->validated('subject_name'),
+            ] : []));
 
             if (! $isEssay) {
                 $this->replaceOptions($question, $request->validated('options', []));
@@ -194,7 +226,13 @@ class QuizBuilderController extends Controller
                 'order' => $request->integer('order') ?: $question->order,
                 'allow_file_upload' => $request->boolean('allow_file_upload'),
                 'model_answer' => $request->validated('model_answer'),
-            ]);
+            ] + (Schema::hasColumn('quiz_questions','shuffle_choices') ? [
+                'shuffle_choices' => $request->input('shuffle_choices') === null ? null : $request->boolean('shuffle_choices'),
+                'feedback_enabled' => $request->boolean('feedback_enabled', true),
+                'difficulty' => $request->validated('difficulty'),
+                'grade_level' => $request->validated('grade_level'),
+                'subject_name' => $request->validated('subject_name'),
+            ] : []));
 
             if (! $isEssay) {
                 $this->replaceOptions($question, $request->validated('options', []));

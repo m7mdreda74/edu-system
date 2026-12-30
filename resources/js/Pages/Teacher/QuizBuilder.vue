@@ -25,10 +25,10 @@ const props = defineProps({
 });
 
 const MIN_OPTIONS = 2;
-const MAX_OPTIONS = 6;
+const MAX_OPTIONS = 12;
 const { confirm } = useConfirm();
 
-const OPTION_LABELS = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة'];
+const OPTION_LABELS = ['الأولى','الثانية','الثالثة','الرابعة','الخامسة','السادسة','السابعة','الثامنة','التاسعة','العاشرة','الحادية عشرة','الثانية عشرة'];
 
 // ── Quiz settings ─────────────────────────────────────────────────
 
@@ -101,6 +101,11 @@ function makeDraft(question = null) {
         order:             question?.order ?? null,
         allow_file_upload: Boolean(question?.allow_file_upload),
         model_answer:      question?.model_answer ?? '',
+        shuffle_choices:   question?.shuffle_choices ?? null,
+        feedback_enabled:  question?.feedback_enabled ?? true,
+        difficulty:        question?.difficulty ?? '',
+        grade_level:       question?.grade_level ?? '',
+        subject_name:      question?.subject_name ?? '',
         options:           question?.options?.length
             ? question.options.map((option) => makeOption(option.option_text, !!option.is_correct))
             : [makeOption(), makeOption()],
@@ -180,8 +185,12 @@ function correctCount(draft) {
 
 // ── Editing ───────────────────────────────────────────────────────
 
-function addQuestion() {
-    drafts.value.push(makeDraft());
+function addQuestion(type = 'single') {
+    const draft = makeDraft();
+    draft.type = type;
+    if (type === 'essay') draft.options = [];
+    if (type === 'true_false') draft.options = [makeOption('صح', true), makeOption('خطأ', false)];
+    drafts.value.push(draft);
 }
 
 function attachBankQuestion(question) {
@@ -302,6 +311,11 @@ function questionPayload(draft, order = null) {
         order:             order ?? draft.order,
         allow_file_upload: draft.allow_file_upload,
         model_answer:      draft.model_answer,
+        shuffle_choices:   draft.shuffle_choices,
+        feedback_enabled:  draft.feedback_enabled,
+        difficulty:        draft.difficulty || null,
+        grade_level:       draft.grade_level || null,
+        subject_name:      draft.subject_name || null,
         options:           draft.type === 'essay' ? [] : draft.options.map((option) => ({
             option_text: option.option_text,
             is_correct:  option.is_correct,
@@ -309,7 +323,7 @@ function questionPayload(draft, order = null) {
     };
 }
 
-function saveQuestion(draft) {
+function saveQuestion(draft, after = null) {
     if (problemOf(draft) || draft.saving) return;
 
     draft.saving = true;
@@ -328,6 +342,9 @@ function saveQuestion(draft) {
             onSuccess: () => {
                 drafts.value = drafts.value.filter((row) => row !== draft);
                 syncDrafts();
+                if (after === 'same') addQuestion(draft.type);
+                if (after === 'other') addQuestion(draft.type === 'essay' ? 'single' : 'essay');
+                if (after === 'bank') router.visit(route('teacher.question-bank'));
             },
         });
 
@@ -339,6 +356,9 @@ function saveQuestion(draft) {
         onSuccess: () => {
             draft.dirty = false;
             syncDrafts();
+            if (after === 'same') addQuestion(draft.type);
+            if (after === 'other') addQuestion(draft.type === 'essay' ? 'single' : 'essay');
+            if (after === 'bank') router.visit(route('teacher.question-bank'));
         },
     });
 }
@@ -447,6 +467,7 @@ function optionError(draft, index) {
                 </div>
 
                 <div class="flex items-center gap-2">
+                    <Link :href="route('teacher.quizzes.preview', quiz.id)" class="btn-primary btn-sm">محاكاة كطالب</Link>
                     <button type="button" class="btn-ghost btn-sm text-red-400" @click="destroyQuiz">
                         <Icon name="trash" class="w-4 h-4" />
                         <span class="ms-1">حذف الاختبار</span>
@@ -837,6 +858,12 @@ function optionError(draft, index) {
 
                         <!-- Objective Questions Options -->
                         <div v-else>
+                            <div class="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
+                                <span class="input-label mb-0">ترتيب الاختيارات:</span>
+                                <label class="flex items-center gap-1.5 cursor-pointer text-sm"><input type="radio" :name="`choice-order-${draft.key}`" :checked="draft.shuffle_choices === true" @change="draft.shuffle_choices = true; draft.dirty = true" /> عشوائي</label>
+                                <label class="flex items-center gap-1.5 cursor-pointer text-sm"><input type="radio" :name="`choice-order-${draft.key}`" :checked="draft.shuffle_choices === false" @change="draft.shuffle_choices = false; draft.dirty = true" /> أصلي</label>
+                                <label class="flex items-center gap-1.5 cursor-pointer text-sm"><input type="radio" :name="`choice-order-${draft.key}`" :checked="draft.shuffle_choices === null" @change="draft.shuffle_choices = null; draft.dirty = true" /> حسب إعداد الاختبار</label>
+                            </div>
                             <div class="flex items-center justify-between gap-2 mb-2">
                                 <label class="input-label mb-0">الإجابات</label>
                                 <span class="text-[11px] text-surface-400">
@@ -889,6 +916,20 @@ function optionError(draft, index) {
                             </button>
                         </div>
 
+                        <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 border-t border-surface-100 dark:border-surface-800 pt-3">
+                            <label class="text-xs font-bold">التغذية الراجعة
+                                <select v-model="draft.feedback_enabled" class="input mt-1" @change="draft.dirty = true">
+                                    <option :value="true">نعم</option><option :value="false">لا</option>
+                                </select></label>
+                            <label class="text-xs font-bold">مستوى الصعوبة
+                                <select v-model="draft.difficulty" class="input mt-1" @change="draft.dirty = true">
+                                    <option value="">غير محدد</option><option value="easy">سهل</option><option value="medium">متوسط</option><option value="hard">صعب</option>
+                                </select></label>
+                            <label class="text-xs font-bold">المستوى الدراسي
+                                <input v-model="draft.grade_level" class="input mt-1" placeholder="مثال: الصف الثاني" @input="draft.dirty = true" /></label>
+                            <label class="text-xs font-bold">مواد أخرى
+                                <input v-model="draft.subject_name" class="input mt-1" placeholder="اسم المادة" @input="draft.dirty = true" /></label>
+                        </div>
                         <div class="flex items-center justify-end gap-3 flex-wrap border-t border-surface-100 dark:border-surface-800 pt-3">
                             <p v-if="problemOf(draft)" class="error-msg flex-1 min-w-0">
                                 <Icon name="error" class="w-4 h-4 shrink-0" />
@@ -898,6 +939,9 @@ function optionError(draft, index) {
                                 لم تُحفظ التعديلات بعد.
                             </p>
 
+                            <button type="button" class="btn-outline btn-sm" :disabled="!! problemOf(draft) || draft.saving" @click="saveQuestion(draft, 'bank')">حفظ والعودة إلى بنك الأسئلة</button>
+                            <button type="button" class="btn-outline btn-sm" :disabled="!! problemOf(draft) || draft.saving" @click="saveQuestion(draft, 'same')">حفظ وإضافة سؤال آخر من نفس النوع</button>
+                            <button type="button" class="btn-outline btn-sm" :disabled="!! problemOf(draft) || draft.saving" @click="saveQuestion(draft, 'other')">حفظ وإضافة سؤال من نوع آخر</button>
                             <button type="button" class="btn-primary btn-sm"
                                     :disabled="!! problemOf(draft) || draft.saving"
                                     @click="saveQuestion(draft)">

@@ -467,6 +467,10 @@ function saveLessonTitle(lesson) {
     send('put', route('teacher.lessons.update', lesson.id), { title: draft.title }, `lesson:${lesson.id}`);
 }
 
+const publishAt = ref({});
+function publishLesson(lesson, mode) {
+    send('post', route('teacher.lessons.publish', lesson.id), { mode, publish_at: mode === 'schedule' ? publishAt.value[lesson.id] : null }, `lesson:${lesson.id}:publish`);
+}
 function togglePreview(lesson) {
     send('put', route('teacher.lessons.update', lesson.id), { is_free_preview: !lesson.is_free_preview }, `lesson:${lesson.id}`);
 }
@@ -1327,6 +1331,15 @@ const SLOT_EMPTY = 'w-full rounded-xl border-2 border-dashed border-surface-300 
                                     </button>
                                 </div>
 
+                                <div class="flex flex-wrap items-center gap-2 pt-1">
+                                    <span v-if="lesson.is_visible_to_students" class="badge-green text-[11px]">منشور للطلاب</span>
+                                    <span v-else-if="lesson.is_published && lesson.publish_at" class="badge-amber text-[11px]">مجدول: {{ new Date(lesson.publish_at).toLocaleString('ar-EG') }}</span>
+                                    <span v-else class="badge-gray text-[11px]">غير منشور للطلاب</span>
+                                    <button type="button" class="btn-primary btn-sm text-xs" :disabled="busy === `lesson:${lesson.id}:publish`" @click="publishLesson(lesson, 'now')">نشر الدرس للطلاب</button>
+                                    <input v-model="publishAt[lesson.id]" type="datetime-local" class="input py-1 px-2 text-xs w-auto" aria-label="موعد نشر الدرس" />
+                                    <button type="button" class="btn-outline btn-sm text-xs" :disabled="!publishAt[lesson.id] || busy === `lesson:${lesson.id}:publish`" @click="publishLesson(lesson, 'schedule')">جدولة النشر</button>
+                                    <button v-if="lesson.is_published" type="button" class="btn-ghost btn-sm text-xs text-red-500" :disabled="busy === `lesson:${lesson.id}:publish`" @click="publishLesson(lesson, 'unpublish')">إخفاء عن الطلاب</button>
+                                </div>
                                 <p v-if="firstError(`lesson:${lesson.id}`)" class="error-msg">{{ firstError(`lesson:${lesson.id}`) }}</p>
                             </article>
 

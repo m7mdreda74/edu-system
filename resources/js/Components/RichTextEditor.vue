@@ -395,10 +395,10 @@ const wordCount = computed(() => {
         </div>
 
         <!-- ── Word-like Toolbar ──────────────────────────────── -->
-        <div class="bg-surface-50 dark:bg-surface-800/70 border-b border-surface-200 dark:border-surface-700 p-1.5 flex flex-wrap items-center gap-1 text-xs select-none">
+        <div class="bg-surface-50 dark:bg-surface-800/70 border-b border-surface-200 dark:border-surface-700 p-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs select-none">
 
             <!-- Formatting: Bold, Italic, Underline, Strikethrough -->
-            <div class="flex items-center bg-white dark:bg-surface-800 rounded-lg p-0.5 border border-surface-200 dark:border-surface-700 shadow-2xs">
+            <div class="flex flex-wrap items-center gap-0.5 bg-white dark:bg-surface-800 rounded-lg p-0.5 border border-surface-200 dark:border-surface-700 shadow-2xs shrink-0">
                 <button type="button" @click="exec('bold')" title="غامق (Ctrl+B)" aria-label="غامق (Ctrl+B)" class="toolbar-btn font-bold">
                     B
                 </button>
@@ -454,7 +454,7 @@ const wordCount = computed(() => {
             </div>
 
             <!-- Alignment -->
-            <div class="flex items-center bg-white dark:bg-surface-800 rounded-lg p-0.5 border border-surface-200 dark:border-surface-700 shadow-2xs">
+            <div class="flex flex-wrap items-center gap-0.5 bg-white dark:bg-surface-800 rounded-lg p-0.5 border border-surface-200 dark:border-surface-700 shadow-2xs shrink-0">
                 <button type="button" @click="exec('justifyRight')" title="محاذاة لليمين" aria-label="محاذاة لليمين" class="toolbar-btn">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 6H3M21 12H9M21 18H5"/></svg>
                 </button>
@@ -470,7 +470,7 @@ const wordCount = computed(() => {
             </div>
 
             <!-- Lists -->
-            <div class="flex items-center bg-white dark:bg-surface-800 rounded-lg p-0.5 border border-surface-200 dark:border-surface-700 shadow-2xs">
+            <div class="flex flex-wrap items-center gap-0.5 bg-white dark:bg-surface-800 rounded-lg p-0.5 border border-surface-200 dark:border-surface-700 shadow-2xs shrink-0">
                 <button type="button" @click="exec('insertUnorderedList')" title="قائمة نقطية" aria-label="قائمة نقطية" class="toolbar-btn">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
                 </button>
@@ -480,25 +480,25 @@ const wordCount = computed(() => {
             </div>
 
             <!-- Insert Rich Objects: Image, Table, Link, Line, Clear -->
-            <div class="flex items-center bg-white dark:bg-surface-800 rounded-lg p-0.5 border border-surface-200 dark:border-surface-700 shadow-2xs">
+            <div class="flex flex-wrap items-center gap-0.5 bg-white dark:bg-surface-800 rounded-lg p-0.5 border border-surface-200 dark:border-surface-700 shadow-2xs shrink-0">
                 <!-- Insert Image Button -->
                 <button
                     type="button"
                     @click="openImageModal"
                     title="إدراج صورة توضيحية أو مسألة مصورة (أو لصق من الحافظة Ctrl+V)" aria-label="إدراج صورة توضيحية أو مسألة مصورة (أو لصق من الحافظة Ctrl+V)"
-                    class="toolbar-btn text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1 px-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                    class="toolbar-btn toolbar-btn-label text-emerald-600 dark:text-emerald-400 font-bold hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
                 >
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
                         <circle cx="8.5" cy="8.5" r="1.5"/>
                         <polyline points="21 15 16 10 5 21"/>
                     </svg>
-                    <span class="text-[10px]">صورة</span>
+                    <span class="text-[11px] whitespace-nowrap">صورة</span>
                 </button>
 
-                <button type="button" @click="insertTable" title="إدراج جدول" aria-label="إدراج جدول" class="toolbar-btn text-primary-600 font-bold flex items-center gap-0.5 px-1.5">
+                <button type="button" @click="insertTable" title="إدراج جدول" aria-label="إدراج جدول" class="toolbar-btn toolbar-btn-label text-primary-600 font-bold">
                     <span>⊞</span>
-                    <span class="text-[10px]">جدول</span>
+                    <span class="text-[11px] whitespace-nowrap">جدول</span>
                 </button>
                 <button type="button" @click="insertLink" title="إدراج رابط" aria-label="إدراج رابط" class="toolbar-btn">
                     🔗
@@ -786,8 +786,11 @@ const wordCount = computed(() => {
 
 <style>
 .toolbar-btn {
-    @apply w-6 h-6 flex items-center justify-center rounded text-xs text-surface-700 dark:text-surface-200 hover:bg-surface-100 dark:hover:bg-surface-700 transition-colors;
+    @apply h-7 px-1 shrink-0 whitespace-nowrap flex items-center justify-center gap-1 rounded text-xs text-surface-700 dark:text-surface-200 hover:bg-surface-100 dark:hover:bg-surface-700 transition-colors;
 }
+.toolbar-btn { min-width: 1.75rem; }
+.toolbar-btn-label { width: auto; padding-inline: 0.5rem; }
+.toolbar-btn svg { flex-shrink: 0; }
 .editor-content:empty:before {
     content: attr(data-placeholder);
     @apply text-surface-400 dark:text-surface-500 pointer-events-none;
