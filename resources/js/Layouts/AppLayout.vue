@@ -6,6 +6,7 @@ import Icon from '@/Components/Icon.vue';
 import BrandLogo from '@/Components/BrandLogo.vue';
 import NotificationBell from '@/Components/NotificationBell.vue';
 import ValidationErrorBanner from '@/Components/ValidationErrorBanner.vue';
+import PwaInstallButton from '@/Components/PwaInstallButton.vue';
 import axios from 'axios';
 import { safeUrl } from '@/lib/sanitizeHtml';
 
@@ -395,6 +396,10 @@ const isActive = (link) => {
                             </a>
                         </div>
                     </div>
+                </div>
+                <!-- PWA install: footer, mobile only (hidden on desktop). -->
+                <div class="mb-8 flex w-full justify-center md:hidden">
+                    <PwaInstallButton />
                 </div>
                 <div class="divider border-surface-700 pt-6 text-center text-xs text-surface-500">
                     © {{ new Date().getFullYear() }} {{ $page.props.settings?.platform_name ?? 'بوابة المجد التعليمية' }} — جميع الحقوق محفوظة

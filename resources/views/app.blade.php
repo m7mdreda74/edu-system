@@ -115,6 +115,12 @@
         <link rel="icon" type="image/png" sizes="192x192" href="{{ asset('images/logo-icon-192.png') }}">
         <link rel="icon" type="image/svg+xml" href="{{ asset('images/logo.svg') }}">
         <link rel="apple-touch-icon" href="{{ asset('images/logo-icon-192.png') }}">
+        <!-- PWA: installable from the mobile browser (footer «حمّل كتطبيق») -->
+        <link rel="manifest" href="{{ asset('manifest.webmanifest') }}">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+        <meta name="apple-mobile-web-app-title" content="بوابة المجد">
 
         <title inertia>{{ $seoTitle }}</title>
         <script type="application/ld+json" nonce="{{ $cspNonce }}">{!! json_encode($structuredData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) !!}</script>
