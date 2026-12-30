@@ -353,6 +353,94 @@ class GroupGradingController extends Controller
         return response()->json(['ok'=>true,'is_active'=>(bool)($sheet->is_active ?? true)]);
     }
 
+
+    /** Groups the teacher can copy this quiz into: same grade + same subject. */
+    private function copyTargetGroups(TeachingGroup $source): \Illuminate\Database\Eloquent\Collection
+    {
+        $source->loadMissing('assignment');
+        return TeachingGroup::query()
+            ->whereKeyNot($source->id)
+            ->whereHas('assignment', fn ($q) => $q
+                ->where('teacher_id', Auth::id())
+                ->where('grade_level_id', $source->assignment->grade_level_id)
+                ->where('subject_id', $source->assignment->subject_id))
+            ->with('assignment:id,grade_level_id,subject_id')
+            ->orderBy('name')->get();
+    }
+
+    public function copyTargets(int $groupId, int $assessmentId): JsonResponse
+    {
+        $group = $this->group($groupId);
+        $quiz = $this->quizInGroup($group, $assessmentId);
+        $targets = $this->copyTargetGroups($group)->map(fn (TeachingGroup $g): array => [
+            'id' => $g->id, 'name' => $g->name,
+            'already_has' => Quiz::query()->where('teaching_group_id', $g->id)->where('title', $quiz->title)->exists(),
+        ])->values();
+        return response()->json(['groups' => $targets]);
+    }
+
+    /**
+     * Duplicate a quiz (settings + questions + options) into other groups of
+     * the same grade+subject, as an unpublished draft in each target.
+     * Body: {mode: all|selected, group_ids: []}
+     */
+    public function copyQuiz(Request $request, int $groupId, int $assessmentId): JsonResponse
+    {
+        $group = $this->group($groupId);
+        $quiz = $this->quizInGroup($group, $assessmentId)->load('questions.options', 'unit');
+        $data = $request->validate([
+            'mode' => ['required', 'in:all,selected'],
+            'group_ids' => ['nullable', 'array', 'max:100'],
+            'group_ids.*' => ['integer', 'min:1'],
+        ]);
+        $eligible = $this->copyTargetGroups($group);
+        $targets = $data['mode'] === 'all'
+            ? $eligible
+            : $eligible->whereIn('id', array_map('intval', $data['group_ids'] ?? []))->values();
+        abort_if($targets->isEmpty(), 422, 'اختر مجموعة واحدة على الأقل للنسخ إليها.');
+
+        $results = [];
+        foreach ($targets as $target) {
+            if (Quiz::query()->where('teaching_group_id', $target->id)->where('title', $quiz->title)->exists()) {
+                $results[] = ['group_id' => $target->id, 'group_name' => $target->name, 'status' => 'already_exists', 'message' => 'يوجد اختبار بنفس العنوان في هذه المجموعة — تم التخطي.'];
+                continue;
+            }
+            // Same assignment: same unit. Different assignment (same grade+
+            // subject): the unit with the same title there, else skip.
+            $unitId = $target->teaching_assignment_id === $group->teaching_assignment_id
+                ? $quiz->curriculum_unit_id
+                : \App\Domain\Academic\Models\CurriculumUnit::query()
+                    ->where('teaching_assignment_id', $target->teaching_assignment_id)
+                    ->where('title', $quiz->unit?->title)->value('id');
+            if (! $unitId) {
+                $results[] = ['group_id' => $target->id, 'group_name' => $target->name, 'status' => 'skipped', 'message' => 'لا توجد وحدة بنفس الاسم في هذه المجموعة — تم التخطي.'];
+                continue;
+            }
+            $copy = \Illuminate\Support\Facades\DB::transaction(function () use ($quiz, $target, $unitId): Quiz {
+                $copy = $quiz->replicate();
+                $copy->curriculum_unit_id = $unitId;
+                $copy->teaching_group_id = $target->id;
+                $copy->lesson_id = null;
+                $copy->is_active = false; // draft until the teacher publishes it there
+                if (! \Illuminate\Support\Facades\Schema::hasColumn('quizzes', 'shuffle_choices')) unset($copy->shuffle_choices);
+                $copy->save();
+                foreach ($quiz->questions as $question) {
+                    $newQuestion = $question->replicate();
+                    $newQuestion->quiz_id = $copy->id;
+                    $newQuestion->save();
+                    foreach ($question->options as $option) {
+                        $newOption = $option->replicate();
+                        $newOption->question_id = $newQuestion->id;
+                        $newOption->save();
+                    }
+                }
+                return $copy;
+            });
+            $results[] = ['group_id' => $target->id, 'group_name' => $target->name, 'status' => 'copied', 'quiz_id' => $copy->id, 'message' => 'تم النسخ كمسودة غير منشورة.'];
+        }
+        return response()->json(['results' => $results]);
+    }
+
     private function quizInGroup(TeachingGroup $group, int $quizId): Quiz
     {
         return $group->quizzes()->whereKey($quizId)->firstOrFail();

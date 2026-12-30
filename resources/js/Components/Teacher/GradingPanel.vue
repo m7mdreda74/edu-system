@@ -21,6 +21,23 @@ const worksheetScore = ref('');
 const saving = ref(false);
 const settingsFor = ref(null); const settingsForm = ref({});
 const savedMsg = ref('');
+const copyFor = ref(null); const copyGroups = ref([]); const copyMode = ref('selected');
+const copySelected = ref([]); const copyResults = ref([]); const copying = ref(false);
+async function openCopy(a) {
+    copyFor.value = a; copyResults.value = []; copySelected.value = []; copyMode.value = 'selected'; error.value = '';
+    try { const { data } = await axios.get(route('teacher.groups.grading.copy-targets', { groupId: props.groupId, assessmentId: a.id })); copyGroups.value = data.groups ?? []; }
+    catch { error.value = 'تعذر تحميل المجموعات.'; copyFor.value = null; }
+}
+async function doCopy() {
+    if (copyMode.value === 'selected' && !copySelected.value.length) { error.value = 'اختر مجموعة واحدة على الأقل.'; return; }
+    if (!confirm(copyMode.value === 'all' ? 'نسخ الاختبار لكل مجموعات نفس الصف والمادة كمسودة غير منشورة؟' : 'نسخ الاختبار للمجموعات المختارة كمسودة غير منشورة؟')) return;
+    copying.value = true; error.value = '';
+    try {
+        const { data } = await axios.post(route('teacher.groups.grading.copy', { groupId: props.groupId, assessmentId: copyFor.value.id }), { mode: copyMode.value, group_ids: copySelected.value });
+        copyResults.value = data.results ?? [];
+    } catch (e) { error.value = e.response?.data?.message ?? 'تعذر نسخ الاختبار.'; }
+    copying.value = false;
+}
 
 const fmt = (v) => v ? new Date(v).toLocaleString('ar-QA-u-nu-latn', { timeZone: 'Asia/Qatar', dateStyle: 'medium', timeStyle: 'short' }) : '—';
 const totalEarned = computed(() => Object.values(scores.value).reduce((s, v) => s + (Number(v) || 0), 0));
@@ -132,6 +149,7 @@ onMounted(loadList);
                             <td class="p-2 text-end"><div class="flex flex-wrap gap-1.5 justify-end">
                                 <button type="button" class="btn-outline btn-sm" @click="togglePublish(a)">{{ a.is_active ? 'إلغاء النشر' : 'نشر' }}</button>
                                 <button type="button" class="btn-outline btn-sm" @click="openSettings(a)">⚙️ الإعدادات</button>
+                                <button v-if="a.kind === 'quiz'" type="button" class="btn-outline btn-sm" @click="openCopy(a)">نسخ لمجموعات أخرى</button>
                                 <button v-if="a.is_active" type="button" class="btn-primary btn-sm" @click="openSubmissions(a)">تصحيح</button><span v-else class="text-xs text-surface-400 font-bold self-center">انشر عشان تصحح</span></div>
                             </td>
                         </tr>
@@ -262,6 +280,30 @@ onMounted(loadList);
                 </table>
             </section>
         </template>
+
+        <!-- نسخ الاختبار لمجموعات نفس الصف والمادة -->
+        <div v-if="copyFor" dir="rtl" class="fixed inset-0 z-[100] bg-black/60 flex items-start sm:items-center justify-center p-3 sm:p-6 overflow-y-auto" @click.self="copyFor = null">
+            <div class="card p-5 sm:p-6 w-full max-w-lg my-auto max-h-[calc(100dvh-1.5rem)] overflow-y-auto space-y-4 text-start">
+                <h3 class="font-black text-surface-900 dark:text-white">نسخ «{{ copyFor.title }}» لمجموعات أخرى</h3>
+                <p class="text-xs text-surface-400 font-bold">هيتنسخ بالأسئلة والإعدادات كمسودة غير منشورة في كل مجموعة، وانت تنشره من هناك وقت ما تحب.</p>
+                <label class="flex items-center gap-2 text-sm font-bold"><input v-model="copyMode" type="radio" value="all" class="rounded" /> كل مجموعات نفس الصف والمادة ({{ copyGroups.length }})</label>
+                <label class="flex items-center gap-2 text-sm font-bold"><input v-model="copyMode" type="radio" value="selected" class="rounded" /> مجموعات محددة</label>
+                <div v-if="copyMode === 'selected'" class="space-y-2 max-h-56 overflow-y-auto">
+                    <label v-for="g in copyGroups" :key="g.id" class="flex items-center gap-2 text-sm font-bold">
+                        <input v-model="copySelected" type="checkbox" :value="g.id" class="rounded" /> {{ g.name }}
+                        <span v-if="g.already_has" class="text-xs text-amber-500">— يوجد اختبار بنفس العنوان (هيتخطى)</span>
+                    </label>
+                    <p v-if="!copyGroups.length" class="text-sm text-surface-400">لا توجد مجموعات أخرى لنفس الصف والمادة.</p>
+                </div>
+                <div v-if="copyResults.length" class="space-y-1 text-sm font-bold">
+                    <p v-for="r in copyResults" :key="r.group_id" :class="r.status === 'copied' ? 'text-emerald-600' : 'text-amber-500'">{{ r.group_name }}: {{ r.message }}</p>
+                </div>
+                <div class="flex flex-wrap gap-2 justify-end">
+                    <button type="button" class="btn-outline btn-sm" @click="copyFor = null">إغلاق</button>
+                    <button type="button" class="btn-primary btn-sm" :disabled="copying || !copyGroups.length" @click="doCopy">{{ copying ? 'جارٍ النسخ…' : 'نسخ الاختبار' }}</button>
+                </div>
+            </div>
+        </div>
 
         <!-- إعدادات التقييم: نشر + وقت + سماح + خيارات -->
         <div v-if="settingsFor" dir="rtl" class="fixed inset-0 z-[100] bg-black/60 flex items-start sm:items-center justify-center p-3 sm:p-6 overflow-y-auto" @click.self="settingsFor = null">
