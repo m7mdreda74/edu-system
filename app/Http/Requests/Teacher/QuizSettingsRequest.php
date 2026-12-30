@@ -42,6 +42,7 @@ class QuizSettingsRequest extends FormRequest
             'aggregation'           => ['nullable', 'in:last,best'],
             'instant_feedback'      => ['nullable', 'boolean'],
             'shuffle_questions'     => ['nullable', 'boolean'],
+            'shuffle_choices'       => ['nullable', 'boolean'],
             'allow_review'          => ['nullable', 'boolean'],
             'allow_navigation'      => ['nullable', 'boolean'],
             'show_correct_answer'   => ['nullable', 'boolean'],
@@ -100,13 +101,16 @@ class QuizSettingsRequest extends FormRequest
             'max_attempts',
             'passing_score',
             'is_active', 'category', 'grade_release', 'aggregation',
-            'instant_feedback', 'shuffle_questions', 'allow_review',
+            'instant_feedback', 'shuffle_questions', 'shuffle_choices', 'allow_review',
             'allow_navigation', 'show_correct_answer', 'skip_correct_on_retry', 'result_show_question', 'result_show_answer', 'result_show_score', 'result_show_feedback',
         ]);
 
-        foreach (['allow_late_submission','instant_feedback','shuffle_questions','allow_review','allow_navigation','show_correct_answer','skip_correct_on_retry','result_show_question','result_show_answer','result_show_score','result_show_feedback'] as $flag) {
+        foreach (['allow_late_submission','instant_feedback','shuffle_questions','shuffle_choices','allow_review','allow_navigation','show_correct_answer','skip_correct_on_retry','result_show_question','result_show_answer','result_show_score','result_show_feedback'] as $flag) {
             if ($this->has($flag)) $data[$flag] = $this->boolean($flag);
         }
+
+        // Additive column: ignore until its migration has run in production.
+        if (! \Illuminate\Support\Facades\Schema::hasColumn('quizzes', 'shuffle_choices')) unset($data['shuffle_choices']);
 
         if ($this->has('lesson_id')) {
             $data['lesson_id'] = $this->filled('lesson_id') ? (int) $this->input('lesson_id') : null;

@@ -35,7 +35,7 @@ class Quiz extends Model
         'max_attempts',
         'is_active',
         'category', 'grade_release', 'aggregation', 'instant_feedback',
-        'shuffle_questions', 'allow_review', 'allow_navigation',
+        'shuffle_questions', 'shuffle_choices', 'allow_review', 'allow_navigation',
         'show_correct_answer', 'skip_correct_on_retry', 'result_show_question', 'result_show_answer', 'result_show_score', 'result_show_feedback',
     ];
 
@@ -51,7 +51,7 @@ class Quiz extends Model
             'allow_late_submission' => 'boolean',
             'max_attempts'          => 'integer',
             'is_active'             => 'boolean',
-            'instant_feedback' => 'boolean', 'shuffle_questions' => 'boolean',
+            'instant_feedback' => 'boolean', 'shuffle_questions' => 'boolean', 'shuffle_choices' => 'boolean',
             'allow_review' => 'boolean', 'allow_navigation' => 'boolean',
             'show_correct_answer' => 'boolean', 'skip_correct_on_retry' => 'boolean', 'result_show_question' => 'boolean', 'result_show_answer' => 'boolean', 'result_show_score' => 'boolean', 'result_show_feedback' => 'boolean',
             'teaching_group_id'     => 'integer',

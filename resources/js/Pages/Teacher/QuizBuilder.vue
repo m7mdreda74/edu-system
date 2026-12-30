@@ -47,6 +47,7 @@ const settings = useForm({
     aggregation:           props.quiz.aggregation ?? 'last',
     instant_feedback:      Boolean(props.quiz.instant_feedback),
     shuffle_questions:     Boolean(props.quiz.shuffle_questions),
+    shuffle_choices:       Boolean(props.quiz.shuffle_choices),
     allow_review:          props.quiz.allow_review ?? true,
     allow_navigation:      props.quiz.allow_navigation ?? true,
     show_correct_answer:   props.quiz.show_correct_answer ?? true,
@@ -614,6 +615,7 @@ function optionError(draft, index) {
                     </div>
                     <div class="sm:col-span-2 grid sm:grid-cols-2 gap-2 text-sm font-bold text-surface-800 dark:text-surface-100">
                         <label class="flex items-center gap-2 cursor-pointer"><input v-model="settings.shuffle_questions" type="checkbox" class="rounded text-primary-600" /> ترتيب الأسئلة عشوائيًا</label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input v-model="settings.shuffle_choices" type="checkbox" class="rounded text-primary-600" /> ترتيب الاختيارات عشوائيًا</label>
                         <label class="flex items-center gap-2 cursor-pointer"><input v-model="settings.allow_navigation" type="checkbox" class="rounded text-primary-600" /> السماح بالتنقل بين الأسئلة</label>
                         <label class="flex items-center gap-2 cursor-pointer"><input v-model="settings.allow_review" type="checkbox" class="rounded text-primary-600" /> السماح بمراجعة الإجابات</label>
                         <label class="flex items-center gap-2 cursor-pointer"><input v-model="settings.show_correct_answer" type="checkbox" class="rounded text-primary-600" /> إظهار الإجابة الصحيحة في النتيجة</label>

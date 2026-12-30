@@ -85,7 +85,7 @@ class QuizController extends Controller
                 'started_at' => $attempt->started_at->toIso8601String(),
                 // `is_correct` was not selected by the relationship above and
                 // is never serialized to the browser.
-                'questions'  => $this->presentQuestions($quiz),
+                'questions'  => $this->presentQuestions($quiz, $attempt->id),
                 'options' => [
                     'allow_navigation' => $quiz->allow_navigation ?? true,
                     'allow_review' => $quiz->allow_review ?? true,
@@ -301,19 +301,29 @@ class QuizController extends Controller
      *
      * @return array<int, array<string, mixed>>
      */
-    private function presentQuestions(Quiz $quiz): array
+    private function presentQuestions(Quiz $quiz, int $attemptId): array
     {
         $questions = $quiz->shuffle_questions ? $quiz->questions->shuffle() : $quiz->questions;
-        return $questions->map(fn ($question): array => [
-            'id'                => $question->id,
-            'text'              => $question->question_text,
-            'type'              => $question->type,
-            'points'            => max(1, (int) $question->points),
-            'allow_file_upload' => (bool) $question->allow_file_upload,
-            'options'           => $question->options->map(fn ($option): array => [
-                'id'   => $option->id,
-                'text' => $option->option_text,
-            ])->values()->all(),
-        ])->values()->all();
+        $shuffleChoices = (bool) ($quiz->shuffle_choices ?? false);
+        return $questions->map(function ($question) use ($shuffleChoices, $attemptId): array {
+            $options = $question->options;
+            // MCQ choices only; seeded by attempt+question so the order is
+            // stable within an attempt (refresh-safe) yet differs per attempt.
+            // Grading is by option id, so correctness is unaffected.
+            if ($shuffleChoices && in_array($question->type, ['single', 'multiple'], true)) {
+                $options = $options->sortBy(fn ($option): string => hash('sha256', "{$attemptId}:{$question->id}:{$option->id}"));
+            }
+            return [
+                'id'                => $question->id,
+                'text'              => $question->question_text,
+                'type'              => $question->type,
+                'points'            => max(1, (int) $question->points),
+                'allow_file_upload' => (bool) $question->allow_file_upload,
+                'options'           => $options->map(fn ($option): array => [
+                    'id'   => $option->id,
+                    'text' => $option->option_text,
+                ])->values()->all(),
+            ];
+        })->values()->all();
     }
 }

@@ -66,7 +66,7 @@ class GroupGradingController extends Controller
                 'max_score' => (int) $quiz->questions->sum(fn ($q) => max(1, (int) $q->points)),
                 'avg_percent' => $quiz->attempts->whereNotNull('submitted_at')->avg('score') !== null ? (int) round($quiz->attempts->whereNotNull('submitted_at')->avg('score')) : null,
                 'status_label' => $quiz->isOpen() ? 'منشور' : 'غير منشور', 'is_active' => (bool) $quiz->is_active,
-                'settings' => ['title'=>$quiz->title,'is_active'=>(bool)$quiz->is_active,'available_from'=>$quiz->available_from?->format('Y-m-d\TH:i'),'available_until'=>$quiz->available_until?->format('Y-m-d\TH:i'),'max_attempts'=>$quiz->max_attempts,'allow_late_submission'=>(bool)$quiz->allow_late_submission,'category'=>$quiz->category ?? 'formative','grade_release'=>$quiz->grade_release ?? 'instant','aggregation'=>$quiz->aggregation ?? 'last','time_limit_minutes'=>$quiz->time_limit_minutes,'passing_score'=>$quiz->passing_score,'shuffle_questions'=>(bool)$quiz->shuffle_questions,'allow_review'=>$quiz->allow_review ?? true,'allow_navigation'=>$quiz->allow_navigation ?? true,'show_correct_answer'=>$quiz->show_correct_answer ?? true,'instant_feedback'=>(bool)$quiz->instant_feedback,'skip_correct_on_retry'=>(bool)$quiz->skip_correct_on_retry],
+                'settings' => ['title'=>$quiz->title,'is_active'=>(bool)$quiz->is_active,'available_from'=>$quiz->available_from?->format('Y-m-d\TH:i'),'available_until'=>$quiz->available_until?->format('Y-m-d\TH:i'),'max_attempts'=>$quiz->max_attempts,'allow_late_submission'=>(bool)$quiz->allow_late_submission,'category'=>$quiz->category ?? 'formative','grade_release'=>$quiz->grade_release ?? 'instant','aggregation'=>$quiz->aggregation ?? 'last','time_limit_minutes'=>$quiz->time_limit_minutes,'passing_score'=>$quiz->passing_score,'shuffle_questions'=>(bool)$quiz->shuffle_questions,'shuffle_choices'=>(bool)($quiz->shuffle_choices ?? false),'allow_review'=>$quiz->allow_review ?? true,'allow_navigation'=>$quiz->allow_navigation ?? true,'show_correct_answer'=>$quiz->show_correct_answer ?? true,'instant_feedback'=>(bool)$quiz->instant_feedback,'skip_correct_on_retry'=>(bool)$quiz->skip_correct_on_retry],
                 'submissions_count' => $quiz->submissions_count,
                 'pending_count' => $quiz->pending_count,
                 'graded_count' => $quiz->graded_count,
@@ -335,11 +335,12 @@ class GroupGradingController extends Controller
             'time_limit_minutes' => ['nullable','integer','min:1','max:600'],
             'passing_score' => ['sometimes','integer','min:0','max:100'],
             'max_score' => ['sometimes','integer','min:1','max:1000'],
-            'shuffle_questions' => ['sometimes','boolean'], 'allow_review' => ['sometimes','boolean'],
+            'shuffle_questions' => ['sometimes','boolean'], 'shuffle_choices' => ['sometimes','boolean'], 'allow_review' => ['sometimes','boolean'],
             'allow_navigation' => ['sometimes','boolean'], 'show_correct_answer' => ['sometimes','boolean'],
             'instant_feedback' => ['sometimes','boolean'], 'skip_correct_on_retry' => ['sometimes','boolean'],
         ]);
         if ($kind === 'quiz') {
+            if (! \Illuminate\Support\Facades\Schema::hasColumn('quizzes', 'shuffle_choices')) unset($data['shuffle_choices']);
             $quiz = $this->quizInGroup($group, $assessmentId);
             $quiz->update(collect($data)->except('max_score')->all());
             return response()->json(['ok'=>true,'is_active'=>(bool)$quiz->is_active]);
