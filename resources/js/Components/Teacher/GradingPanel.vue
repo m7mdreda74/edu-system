@@ -112,8 +112,8 @@ onMounted(loadList);
 
         <!-- قائمة التقييمات -->
         <template v-else-if="view === 'list'">
-            <div v-if="assessments.length" class="overflow-x-auto">
-                <table class="w-full text-sm">
+            <div v-if="assessments.length" class="overflow-x-auto -mx-1 px-1">
+                <table class="w-full min-w-[880px] text-sm">
                     <thead><tr class="text-surface-400 text-xs">
                         <th class="text-start p-2">التقييم</th><th class="text-start p-2">النوع</th><th class="text-start p-2">من</th><th class="text-start p-2">إلى</th><th class="text-start p-2">الدرجة القصوى</th><th class="text-start p-2">متوسط %</th><th class="text-start p-2">الحالة</th>
                         <th class="text-start p-2">التسليمات</th><th class="text-start p-2">بانتظار التصحيح</th>
@@ -129,10 +129,10 @@ onMounted(loadList);
                             <td class="p-2">{{ a.submissions_count }}</td>
                             <td class="p-2"><span v-if="a.pending_count" class="text-amber-500 font-black">{{ a.pending_count }}</span><span v-else>0</span></td>
                             <td class="p-2">{{ a.graded_count }}</td>
-                            <td class="p-2 text-end whitespace-nowrap">
+                            <td class="p-2 text-end"><div class="flex flex-wrap gap-1.5 justify-end">
                                 <button type="button" class="btn-outline btn-sm" @click="togglePublish(a)">{{ a.is_active ? 'إلغاء النشر' : 'نشر' }}</button>
                                 <button type="button" class="btn-outline btn-sm" @click="openSettings(a)">⚙️ الإعدادات</button>
-                                <button v-if="a.is_active" type="button" class="btn-primary btn-sm" @click="openSubmissions(a)">تصحيح</button><span v-else class="text-xs text-surface-400 font-bold">انشر عشان تصحح</span>
+                                <button v-if="a.is_active" type="button" class="btn-primary btn-sm" @click="openSubmissions(a)">تصحيح</button><span v-else class="text-xs text-surface-400 font-bold self-center">انشر عشان تصحح</span></div>
                             </td>
                         </tr>
                     </tbody>
@@ -264,12 +264,12 @@ onMounted(loadList);
         </template>
 
         <!-- إعدادات التقييم: نشر + وقت + سماح + خيارات -->
-        <div v-if="settingsFor" class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" @click.self="settingsFor = null">
-            <div class="card p-5 w-full max-w-lg max-h-[90vh] overflow-y-auto space-y-3">
+        <div v-if="settingsFor" dir="rtl" class="fixed inset-0 z-[100] bg-black/60 flex items-start sm:items-center justify-center p-3 sm:p-6 overflow-y-auto" @click.self="settingsFor = null">
+            <div class="card p-5 sm:p-6 w-full max-w-2xl my-auto max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto space-y-4 text-start">
                 <h3 class="font-black text-surface-900 dark:text-white">إعدادات: {{ settingsFor.title }}</h3>
                 <label class="block text-sm font-bold">العنوان<input v-model="settingsForm.title" class="input w-full mt-1" /></label>
                 <label class="flex items-center gap-2 text-sm font-bold"><input v-model="settingsForm.is_active" type="checkbox" class="rounded" /> منشور للطلاب</label>
-                <div class="grid sm:grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 [&_label]:min-w-0 [&_input]:min-w-0 [&_select]:min-w-0">
                     <label class="text-sm font-bold">متاح من<input v-model="settingsForm.available_from" type="datetime-local" dir="ltr" class="input w-full mt-1" /></label>
                     <label class="text-sm font-bold">متاح إلى / موعد التسليم<input v-model="settingsForm.available_until" :type="settingsFor.kind === 'quiz' ? 'datetime-local' : 'date'" dir="ltr" class="input w-full mt-1" /></label>
                     <label class="text-sm font-bold">عدد المحاولات<input v-model.number="settingsForm.max_attempts" type="number" min="1" max="20" class="input w-full mt-1" /></label>
@@ -277,13 +277,13 @@ onMounted(loadList);
                 </div>
                 <label class="flex items-center gap-2 text-sm font-bold"><input v-model="settingsForm.allow_late_submission" type="checkbox" class="rounded" /> السماح بالتسليم المتأخر</label>
                 <template v-if="settingsFor.kind === 'quiz'">
-                    <div class="grid sm:grid-cols-2 gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 [&_label]:min-w-0 [&_input]:min-w-0 [&_select]:min-w-0">
                         <label class="text-sm font-bold">إصدار الدرجات<select v-model="settingsForm.grade_release" class="input w-full mt-1"><option value="instant">فوري</option><option value="manual">يدوي</option></select></label>
                         <label class="text-sm font-bold">احتساب الدرجة<select v-model="settingsForm.aggregation" class="input w-full mt-1"><option value="last">آخر محاولة</option><option value="best">أفضل درجة</option></select></label>
                         <label class="text-sm font-bold">مدة الاختبار (دقيقة)<input v-model.number="settingsForm.time_limit_minutes" type="number" min="1" max="600" class="input w-full mt-1" /></label>
                         <label class="text-sm font-bold">درجة النجاح %<input v-model.number="settingsForm.passing_score" type="number" min="0" max="100" class="input w-full mt-1" /></label>
                     </div>
-                    <div class="grid sm:grid-cols-2 gap-2 text-sm font-bold">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm font-bold">
                         <label class="flex gap-2"><input v-model="settingsForm.shuffle_questions" type="checkbox" class="rounded" /> ترتيب عشوائي</label>
                         <label class="flex gap-2"><input v-model="settingsForm.allow_navigation" type="checkbox" class="rounded" /> تنقل بين الأسئلة</label>
                         <label class="flex gap-2"><input v-model="settingsForm.allow_review" type="checkbox" class="rounded" /> مراجعة الإجابات</label>
@@ -293,7 +293,7 @@ onMounted(loadList);
                     </div>
                 </template>
                 <label v-else class="block text-sm font-bold">الدرجة القصوى<input v-model.number="settingsForm.max_score" type="number" min="1" max="1000" class="input w-full mt-1" /></label>
-                <div class="flex gap-2 justify-end">
+                <div class="flex flex-wrap gap-2 justify-end sticky bottom-0 bg-inherit pt-3 pb-1">
                     <button type="button" class="btn-outline btn-sm" @click="settingsFor = null">إلغاء</button>
                     <button type="button" class="btn-primary btn-sm" :disabled="saving" @click="saveSettings">حفظ الإعدادات</button>
                 </div>
