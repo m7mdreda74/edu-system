@@ -16,6 +16,26 @@ const applySiteTheme = (theme) => {
 
 const pages = import.meta.glob('./Pages/**/*.vue');
 
+// PWA install: capture beforeinstallprompt early — it can fire before the
+// footer button mounts. PwaInstallButton reads it from here.
+if (typeof window !== 'undefined') {
+    window.__almagdInstallPrompt = null;
+    window.addEventListener('beforeinstallprompt', (event) => {
+        event.preventDefault();
+        window.__almagdInstallPrompt = event;
+    });
+
+    // Minimal service worker (installability only; see public/sw.js —
+    // navigations/API/auth are never cached). Secure contexts only.
+    if ('serviceWorker' in navigator && window.isSecureContext) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
+                // Install prompt simply will not appear; the site is unaffected.
+            });
+        });
+    }
+}
+
 // Preload the page component chunk immediately when Inertia prefetches a page
 router.on('prefetched', (event) => {
     const component = event.detail?.response?.component;
