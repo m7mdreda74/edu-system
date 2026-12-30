@@ -61,7 +61,7 @@ class GroupMaterial extends Model
     public function isVisibleToStudents(): bool
     {
         if (! \Illuminate\Support\Facades\Schema::hasColumn($this->getTable(), 'is_published')) return true;
-        return (bool) $this->is_published && ($this->publish_at === null || $this->publish_at->lte(now()));
+        return ($this->is_published === null || (bool) $this->is_published) && ($this->publish_at === null || $this->publish_at->lte(now()));
     }
     public function scopeVisibleToStudents($query)
     {
