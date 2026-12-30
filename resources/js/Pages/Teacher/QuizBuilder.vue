@@ -11,6 +11,8 @@ import { useTeacherGroupReturn } from '@/composables/useTeacherGroupReturn';
 const { backHref, backLabel } = useTeacherGroupReturn({
     defaultHref: () => route('teacher.assessments.index'),
     defaultLabel: 'العودة للتقييمات والاختبارات',
+    tab: 'assessments',
+    groupLabel: 'العودة للمجموعة — التقييمات والاختبارات',
 });
 
 const props = defineProps({
