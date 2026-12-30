@@ -430,6 +430,37 @@ async function removeRawSetting(setting) {
     }
 }
 
+const isRunningMigrations = ref(false);
+const migrationsResult = ref(null);
+
+async function runMigrations() {
+    const ok = await confirm({
+        title: 'تشغيل تحديثات قاعدة البيانات',
+        message: 'سيتم تطبيق تحديثات قاعدة البيانات المعلّقة الآن. هل أنت متأكد؟',
+        confirmLabel: 'تشغيل التحديثات',
+    });
+    if (!ok) return;
+
+    isRunningMigrations.value = true;
+    migrationsResult.value = null;
+    try {
+        const { data } = await axios.post(route('admin.run-migrations'), {}, {
+            headers: { Accept: 'application/json' },
+        });
+        migrationsResult.value = {
+            ok: data?.ok !== false,
+            output: data?.output || 'تم تشغيل التحديثات بنجاح.',
+        };
+    } catch (error) {
+        migrationsResult.value = {
+            ok: false,
+            output: error.response?.data?.output || error.response?.data?.message || 'حدث خطأ أثناء تشغيل التحديثات.',
+        };
+    } finally {
+        isRunningMigrations.value = false;
+    }
+}
+
 // Global Submit
 async function saveSettings() {
     syncListsBeforeSubmit();
@@ -1008,6 +1039,21 @@ async function saveSettings() {
                         <p class="rounded-xl border border-primary-200 bg-primary-50/60 p-4 text-xs leading-6 text-primary-800 dark:border-primary-900 dark:bg-primary-950/30 dark:text-primary-200">
                             الإعدادات المتقدمة تقتصر على المفاتيح المعتمدة في المنصة، ولا تسمح بإضافة متغيرات عشوائية قد تُعرض في صفحات عامة.
                         </p>
+
+                        <div class="rounded-xl border border-surface-200 dark:border-surface-700 bg-surface-50/40 dark:bg-surface-800/40 p-4 space-y-3">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div>
+                                    <h4 class="font-bold text-sm text-surface-900 dark:text-white">تحديثات قاعدة البيانات</h4>
+                                    <p class="text-xs leading-6 text-surface-500 dark:text-surface-400">تطبيق التحديثات المعلّقة بعد نشر نسخة جديدة من المنصة.</p>
+                                </div>
+                                <button type="button" @click="runMigrations" :disabled="isRunningMigrations" class="btn-primary py-2.5 px-5 text-xs flex items-center gap-2 shrink-0 disabled:opacity-60">
+                                    <Icon v-if="isRunningMigrations" name="clock" class="w-4 h-4 text-white animate-spin shrink-0" />
+                                    <Icon v-else name="settings" class="w-4 h-4 text-white shrink-0" />
+                                    <span>{{ isRunningMigrations ? 'جاري التشغيل...' : 'تشغيل تحديثات قاعدة البيانات' }}</span>
+                                </button>
+                            </div>
+                            <pre v-if="migrationsResult" dir="ltr" class="whitespace-pre-wrap break-words rounded-lg p-3 text-xs leading-6 text-left" :class="migrationsResult.ok ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200' : 'bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-200'">{{ migrationsResult.output }}</pre>
+                        </div>
                         
                         <div class="space-y-6">
                             <div v-for="(setting, index) in advancedSettings" :key="setting.key || index" class="p-4 rounded-xl border border-surface-200 dark:border-surface-700 bg-surface-50/40 dark:bg-surface-800/40 space-y-3 relative">
