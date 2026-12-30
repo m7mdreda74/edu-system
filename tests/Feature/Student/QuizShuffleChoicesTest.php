@@ -15,7 +15,7 @@ uses(TestCase::class, RefreshDatabase::class);
 
 it('shuffles MCQ choices per attempt when enabled and grading by option id still works', function (): void {
     Role::findOrCreate('student', 'web');
-    $student = User::factory()->create(); $student->assignRole('student');
+    $student = User::factory()->create(['email_verified_at' => now()]); $student->assignRole('student');
     $assignment = TeachingAssignment::factory()->create(['grade_level_id' => GradeLevel::query()->firstOrFail()->id, 'subject_id' => Subject::query()->firstOrFail()->id]);
     $unit = CurriculumUnit::factory()->create(['teaching_assignment_id' => $assignment->id, 'is_published' => true]);
     $group = TeachingGroup::factory()->create(['teaching_assignment_id' => $assignment->id]);
@@ -48,7 +48,7 @@ it('shuffles MCQ choices per attempt when enabled and grading by option id still
 
 it('keeps stored choice order when shuffle_choices is off', function (): void {
     Role::findOrCreate('student', 'web');
-    $student = User::factory()->create(); $student->assignRole('student');
+    $student = User::factory()->create(['email_verified_at' => now()]); $student->assignRole('student');
     $assignment = TeachingAssignment::factory()->create(['grade_level_id' => GradeLevel::query()->firstOrFail()->id, 'subject_id' => Subject::query()->firstOrFail()->id]);
     $unit = CurriculumUnit::factory()->create(['teaching_assignment_id' => $assignment->id, 'is_published' => true]);
     $group = TeachingGroup::factory()->create(['teaching_assignment_id' => $assignment->id]);
