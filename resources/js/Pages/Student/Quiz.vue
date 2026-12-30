@@ -11,6 +11,7 @@ const props = defineProps({
     questions:          { type: Array,  required: true },
     attempts:           { type: Array,  default: () => [] },
     remainingAttempts:  { type: Number, default: 0 },
+    returnTo:           { type: Object, default: null },
 });
 
 // ── State ──────────────────────────────────────────────────────
@@ -777,7 +778,10 @@ onUnmounted(() => {
                         >
                             إعادة المحاولة (متبقي {{ remainingAttempts }})
                         </button>
-                        <Link :href="route('student.assessments')" class="btn-primary shadow-glow-primary">
+                        <Link v-if="returnTo" :href="returnTo.url" class="btn-primary shadow-glow-primary">
+                            العودة إلى نفس الدرس
+                        </Link>
+                        <Link v-else :href="route('student.assessments')" class="btn-primary shadow-glow-primary">
                             العودة إلى التقييمات والاختبارات
                         </Link>
                         <Link :href="route('dashboard')" class="btn-outline">

@@ -54,7 +54,7 @@ class LearnController extends Controller
         $activeTermId = $this->activeTermId($request, $group, $terms);
         $progress = $this->certificates->progressSummary($user, $group);
         $units = $this->presentUnits($user, $group, $activeTermId);
-        $initialLessonId = $this->initialLessonId($units, $request->integer('worksheet'));
+        $initialLessonId = $this->initialLessonId($units, $request->integer('worksheet'), $request->integer('lesson'));
 
         return Inertia::render('Student/Learn', [
             'group' => [
@@ -88,15 +88,14 @@ class LearnController extends Controller
      *
      * @param  array<int, array<string, mixed>>  $units
      */
-    private function initialLessonId(array $units, ?int $worksheetId): ?int
+    private function initialLessonId(array $units, ?int $worksheetId, ?int $lessonId = null): ?int
     {
-        if ($worksheetId === null || $worksheetId < 1) {
-            return null;
-        }
-
         foreach ($units as $unit) {
             foreach ($unit['lessons'] ?? [] as $lesson) {
-                if (($lesson['homework']['id'] ?? null) === $worksheetId) {
+                if ($lessonId !== null && $lessonId >= 1 && (int) $lesson['id'] === $lessonId) {
+                    return (int) $lesson['id'];
+                }
+                if ($worksheetId !== null && $worksheetId >= 1 && ($lesson['homework']['id'] ?? null) === $worksheetId) {
                     return (int) $lesson['id'];
                 }
             }

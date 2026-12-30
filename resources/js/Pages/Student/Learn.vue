@@ -482,13 +482,21 @@ watch(activeLessonId, async (lessonId) => {
             player = new Plyr(videoRef.value, {
                 autoplay: false,
                 playsinline: true,
+                // No 'download' control anywhere; native menu is blocked
+                // via controlsList + contextmenu on the <video> element.
                 controls: [
-                    'play-large', 'play', 'progress', 'current-time',
-                    'mute', 'volume', 'captions', 'settings', 'pip', 'airplay', 'fullscreen'
+                    'play-large', 'restart', 'rewind', 'play', 'fast-forward',
+                    'progress', 'current-time', 'duration', 'mute', 'volume',
+                    'captions', 'settings', 'pip', 'airplay', 'fullscreen'
                 ],
                 settings: ['captions', 'quality', 'speed', 'loop'],
-                speed: { selected: 1, options: [0.5, 0.75, 1, 1.25, 1.5, 2] },
-                keyboard: { focused: true, global: false },
+                speed: { selected: 1, options: [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] },
+                seekTime: 10,
+                keyboard: { focused: true, global: true },
+                tooltips: { controls: true, seek: true },
+                fullscreen: { enabled: true, fallback: true, iosNative: true },
+                clickToPlay: true,
+                disableContextMenu: true,
             });
 
             player.on('play', onVideoPlay);
@@ -691,7 +699,9 @@ async function uploadAnswer(sheetId) {
                             :key="activeLesson?.id"
                             ref="videoRef"
                             class="w-full h-full"
-                            controls
+                            controlslist="nodownload noremoteplayback"
+                            @contextmenu.prevent
+                            preload="metadata"
                             crossorigin
                             playsinline
                         >
@@ -875,7 +885,7 @@ async function uploadAnswer(sheetId) {
 
                                 <Link
                                     v-if="activeLesson.quiz.can_start"
-                                    :href="route('student.quiz', { quizId: activeLesson.quiz.id })"
+                                    :href="route('student.quiz', { quizId: activeLesson.quiz.id, from_group: group.id, lesson: activeLesson.id })"
                                     class="btn btn-sm bg-primary-600 hover:bg-primary-700 text-white font-bold flex-shrink-0 flex items-center gap-1.5"
                                 >
                                     <span>{{ activeLesson.quiz.best_attempt ? 'إعادة المحاولة' : 'بدء الكويز' }}</span>
@@ -938,13 +948,7 @@ async function uploadAnswer(sheetId) {
                                         <Icon name="download" class="w-4 h-4" />
                                         تحميل ورقة الأسئلة
                                     </a>
-                                    <Link
-                                        :href="route('student.assessments')"
-                                        class="btn btn-sm bg-amber-600 hover:bg-amber-700 text-white font-bold flex items-center gap-1.5"
-                                    >
-                                        <span>الانتقال لمركز التقييمات للتسليم</span>
-                                        <span>←</span>
-                                    </Link>
+                                    <span class="text-xs text-surface-400 font-bold">التسليم من هنا داخل الدرس 👇</span>
                                 </div>
                             </div>
 
@@ -972,11 +976,18 @@ async function uploadAnswer(sheetId) {
                                     تعليق المعلم: "{{ activeLesson.homework.submission.teacher_feedback }}"
                                 </div>
                             </div>
-                            <div v-else class="p-3 rounded-xl bg-surface-950 border border-surface-800 text-xs text-surface-400 flex items-center justify-between gap-3">
-                                <span>يتم رفع ملف الإجابة والتسليم عبر صفحة التقييمات المخصصة.</span>
-                                <Link :href="route('student.assessments')" class="text-primary-400 hover:underline font-bold shrink-0">
-                                    تسليم الإجابة ←
-                                </Link>
+                            <div v-if="activeLesson.homework.requires_submission" class="space-y-1.5">
+                                <input type="file" accept=".pdf,.docx,.png,.jpg,.jpeg"
+                                    :key="`hw-${activeLesson.homework.id}-${activeLesson.homework.submission?.submitted_at ?? 'new'}`"
+                                    @change="onFileChange($event, activeLesson.homework.id)"
+                                    class="w-full text-[11px] text-surface-400 bg-surface-950 border border-surface-800 rounded-lg px-2 py-1.5" />
+                                <button type="button" @click="uploadAnswer(activeLesson.homework.id)"
+                                    :disabled="uploadingSheet === activeLesson.homework.id"
+                                    class="btn-primary btn-sm w-full justify-center">
+                                    {{ uploadingSheet === activeLesson.homework.id ? 'جارٍ الرفع...' : (activeLesson.homework.submission ? 'إعادة رفع الإجابة' : 'تسليم الإجابة من هنا') }}
+                                </button>
+                                <p v-if="uploadNotices[activeLesson.homework.id]" class="text-[10px] text-red-400">{{ uploadNotices[activeLesson.homework.id] }}</p>
+                                <p class="text-[10px] text-surface-500">PDF أو Word أو صورة، بحد أقصى 10 ميجابايت — هتفضل في نفس الدرس بعد التسليم.</p>
                             </div>
                         </div>
 
@@ -1301,7 +1312,7 @@ async function uploadAnswer(sheetId) {
                                     </div>
 
                                     <Link v-if="unit.electronic_exam.can_start"
-                                          :href="route('student.quiz', { quizId: unit.electronic_exam.id })"
+                                          :href="route('student.quiz', { quizId: unit.electronic_exam.id, from_group: group.id, lesson: activeLesson?.id })"
                                           class="btn-primary btn-sm w-full justify-center">
                                         {{ unit.electronic_exam.attempts_count > 0 ? 'إعادة المحاولة' : 'ابدأ الاختبار' }}
                                     </Link>
@@ -1315,7 +1326,7 @@ async function uploadAnswer(sheetId) {
                                             <Icon name="info" class="w-3 h-3 flex-shrink-0 mt-0.5" />
                                             {{ examBlockReason(unit.electronic_exam) }}
                                         </p>
-                                        <Link :href="route('student.quiz', { quizId: unit.electronic_exam.id })"
+                                        <Link :href="route('student.quiz', { quizId: unit.electronic_exam.id, from_group: group.id, lesson: activeLesson?.id })"
                                               class="block text-center text-[10px] text-primary-400 hover:text-primary-300">
                                             عرض تفاصيل الاختبار
                                         </Link>

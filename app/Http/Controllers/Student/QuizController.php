@@ -27,7 +27,7 @@ class QuizController extends Controller
      * Deliberately renders outside the exam's window too: a student who arrives
      * early should read "متاح من …" rather than be shown a 403.
      */
-    public function show(int $quizId): Response
+    public function show(\Illuminate\Http\Request $request, int $quizId): Response
     {
         /** @var User $user */
         $user = auth()->user();
@@ -59,6 +59,14 @@ class QuizController extends Controller
             'questions'         => [],
             'attempts'          => $attempts,
             'remainingAttempts' => $remainingAttempts,
+            // Lesson/class context the student came from, so result/back
+            // returns to the same lesson instead of my-assessments.
+            'returnTo' => $request->integer('from_group') >= 1 ? [
+                'group_id' => $request->integer('from_group'),
+                'lesson_id' => $request->integer('lesson') >= 1 ? $request->integer('lesson') : null,
+                'url' => route('student.learn', ['groupId' => $request->integer('from_group')])
+                    . ($request->integer('lesson') >= 1 ? '?lesson=' . $request->integer('lesson') : ''),
+            ] : null,
         ]);
     }
 
