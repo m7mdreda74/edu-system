@@ -43,6 +43,8 @@ class GroupMaterial extends Model
         'is_free_preview',
         'attachment_path',
         'description',
+        'is_published',
+        'publish_at',
     ];
 
     protected function casts(): array
@@ -51,7 +53,20 @@ class GroupMaterial extends Model
             'duration_seconds' => 'integer',
             'order' => 'integer',
             'is_free_preview' => 'boolean',
+            'is_published' => 'boolean',
+            'publish_at' => 'datetime',
         ];
+    }
+
+    public function isVisibleToStudents(): bool
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasColumn($this->getTable(), 'is_published')) return true;
+        return (bool) $this->is_published && ($this->publish_at === null || $this->publish_at->lte(now()));
+    }
+    public function scopeVisibleToStudents($query)
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasColumn($this->getTable(), 'is_published')) return $query;
+        return $query->where('is_published', true)->where(fn($q)=>$q->whereNull('publish_at')->orWhere('publish_at','<=',now()));
     }
 
     // ─── Relationships ────────────────────────────────────────────

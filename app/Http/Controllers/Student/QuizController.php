@@ -293,6 +293,7 @@ class QuizController extends Controller
      */
     private function authorizeAccess(User $user, Quiz $quiz): void
     {
+        abort_if($quiz->lesson && ! $quiz->lesson->isVisibleToStudents(), 403, 'هذا الدرس لم يُنشر للطلاب بعد.');
         $assignmentId = $quiz->unit?->teaching_assignment_id;
 
         abort_unless(

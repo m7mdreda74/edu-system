@@ -500,6 +500,7 @@ Route::middleware(['auth', 'active', 'role:teacher'])->prefix('teacher')->name('
     Route::post('/units/{unit}/reorder', [CurriculumController::class, 'reorderUnit'])->name('units.reorder');
     Route::post('/units/{unit}/lessons', [CurriculumController::class, 'storeLesson'])->name('lessons.store');
     Route::put('/lessons/{lesson}', [CurriculumController::class, 'updateLesson'])->name('lessons.update');
+    Route::post('/lessons/{lesson}/publish', [CurriculumController::class, 'publishLesson'])->name('lessons.publish');
     Route::delete('/lessons/{lesson}', [CurriculumController::class, 'destroyLesson'])->name('lessons.destroy');
     Route::post('/curriculum-uploads/authorize', [CurriculumController::class, 'authorizeBlobUpload'])
         ->name('curriculum-uploads.authorize')

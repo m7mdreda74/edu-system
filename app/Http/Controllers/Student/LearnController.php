@@ -187,6 +187,8 @@ class LearnController extends Controller
 
         $worksheet = $group->worksheets()->findOrFail($worksheetId);
 
+        $lessonMaterial = $worksheet->lesson_id ? GroupMaterial::find($worksheet->lesson_id) : null;
+        abort_if($lessonMaterial && ! $lessonMaterial->isVisibleToStudents(), 403, 'هذا الدرس لم يُنشر للطلاب بعد.');
         abort_if(! $worksheet->requires_submission, 403, 'هذا الشيت لا يتطلب تسليماً.');
 
         $isLate = $worksheet->due_date !== null && now()->startOfDay()->isAfter($worksheet->due_date);
@@ -359,6 +361,7 @@ class LearnController extends Controller
                 $q->where('is_published', true)->orWhereNull('is_published');
             })
             ->with([
+                'lessons' => fn ($query) => $query->visibleToStudents(),
                 'lessons.homework',
                 'lessons.activeLessonVideo',
                 'lessons.quiz' => fn ($query) => $query->where('is_active', true)->withCount('questions'),

@@ -33,6 +33,10 @@ class MaterialPolicy
             return true;
         }
 
+        if (! $material->isVisibleToStudents()) {
+            return false;
+        }
+
         if ($material->is_free_preview) {
             return true;
         }
