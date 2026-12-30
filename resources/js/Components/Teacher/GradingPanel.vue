@@ -284,7 +284,8 @@ onMounted(loadList);
                         <label class="text-sm font-bold">درجة النجاح %<input v-model.number="settingsForm.passing_score" type="number" min="0" max="100" class="input w-full mt-1" /></label>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm font-bold">
-                        <label class="flex gap-2"><input v-model="settingsForm.shuffle_questions" type="checkbox" class="rounded" /> ترتيب عشوائي</label>
+                        <label class="flex gap-2"><input v-model="settingsForm.shuffle_questions" type="checkbox" class="rounded" /> ترتيب الأسئلة عشوائيًا</label>
+                        <label class="flex gap-2"><input v-model="settingsForm.shuffle_choices" type="checkbox" class="rounded" /> ترتيب الاختيارات عشوائيًا</label>
                         <label class="flex gap-2"><input v-model="settingsForm.allow_navigation" type="checkbox" class="rounded" /> تنقل بين الأسئلة</label>
                         <label class="flex gap-2"><input v-model="settingsForm.allow_review" type="checkbox" class="rounded" /> مراجعة الإجابات</label>
                         <label class="flex gap-2"><input v-model="settingsForm.show_correct_answer" type="checkbox" class="rounded" /> إظهار الإجابة الصحيحة</label>

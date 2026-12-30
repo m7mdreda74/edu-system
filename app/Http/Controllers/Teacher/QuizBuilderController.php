@@ -66,6 +66,7 @@ class QuizBuilderController extends Controller
                 'aggregation' => $quiz->aggregation ?? 'last',
                 'instant_feedback' => (bool) $quiz->instant_feedback,
                 'shuffle_questions' => (bool) $quiz->shuffle_questions,
+                'shuffle_choices' => (bool) ($quiz->shuffle_choices ?? false),
                 'allow_review' => $quiz->allow_review ?? true,
                 'allow_navigation' => $quiz->allow_navigation ?? true,
                 'show_correct_answer' => $quiz->show_correct_answer ?? true,
