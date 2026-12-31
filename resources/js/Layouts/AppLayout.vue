@@ -402,7 +402,7 @@ const isActive = (link) => {
                     <PwaInstallButton />
                 </div>
                 <div class="divider border-surface-700 pt-6 text-center text-xs text-surface-500">
-                    © 2027 {{ $page.props.settings?.platform_name ?? 'بوابة المجد التعليمية' }} — جميع الحقوق محفوظة
+                    © {{ new Date().getFullYear() }} {{ $page.props.settings?.platform_name ?? 'بوابة المجد التعليمية' }} — جميع الحقوق محفوظة
                     <span class="mx-1">|</span>
                     Developed by
                     <a href="https://keshk-portfolio.vercel.app/" target="_blank" rel="noopener noreferrer" class="text-primary-400 hover:text-primary-300 hover:underline">Eng. Mohamed Keshk</a>

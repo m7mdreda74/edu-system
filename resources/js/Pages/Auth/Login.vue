@@ -171,7 +171,7 @@ function resetToPhoneStep() {
 
             <!-- Footer Meta -->
             <div class="relative z-10 flex items-center justify-between text-white/40 text-[10px]">
-                <span>© 2027 بوابة المجد التعليمية — قطر</span>
+                <span>© {{ new Date().getFullYear() }} بوابة المجد التعليمية — قطر</span>
                 <span>جميع الحقوق محفوظة</span>
             </div>
         </div>
